@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+
+/* A monochrome theme: near-black is the only emphasis. */
+:root {
+  --background: #ffffff;
+  --foreground: #1b1b1b;
+  --accent: #1b1b1b;
+  --accent-foreground: #ffffff;
+  --focus: #1b1b1b;
+  --radius: 0.5rem;
+}
+
+@theme inline {
+  --color-ink: #1b1b1b;
+  --color-soft: #6b6b68;
+  --color-paper: #f5f6f0;
+  --color-line: #e4e4e1;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* Cards turn dark on hover, on focus and while waiting for the owner. */
+.business-card {
+  --card-bg: #ffffff;
+  --card-fg: #1b1b1b;
+  --card-soft: #6b6b68;
+  --card-line: #e4e4e1;
+  background: var(--card-bg);
+  border-color: var(--card-line);
+  color: var(--card-fg);
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+
+.business-card[data-closed] {
+  --card-bg: #f3f3f2;
+  --card-line: #f3f3f2;
+}
+
+.business-card:is(:hover, :focus-within, [data-handoff]) {
+  --card-bg: #222222;
+  --card-fg: #ffffff;
+  --card-soft: #c4c4c0;
+  --card-line: #222222;
+}
+
+.business-card .card-extra {
+  display: none;
+}
+
+.business-card:is(:hover, :focus-within, [data-handoff]) .card-extra {
+  display: grid;
+}
+
+/* The "contacted" series: diagonal hatching against the solid "replied" bar. */
+.hatched {
+  background: repeating-linear-gradient(
+    45deg,
+    #8f8f8a 0 1.5px,
+    transparent 1.5px 4px
+  );
+}

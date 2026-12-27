@@ -1,0 +1,504 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  createFakeAuditor,
+  createFakeMessenger,
+  createFakePlaces,
+  fixedClock,
+} from "@/src/adapters/memory/fakes";
+import { createMemoryStore, type MemoryData } from "@/src/adapters/memory/store";
+import type { Business, BusinessState } from "@/src/domain/types";
+import type { SiteAuditor } from "@/src/ports/auditor";
+import type { PlaceSummary } from "@/src/ports/places";
+import { createContainer } from "@/src/server/container";
+import { readEnv } from "@/src/server/env";
+import { appRouter } from "@/src/server/trpc/router";
+
+// 2026-12-27 21:30 in Argentina, already the 28th in UTC.
+const now = new Date("2026-12-28T00:30:00Z");
+
+const found: PlaceSummary[] = [
+  {
+    placeId: "new-1",
+    name: "Sin Web",
+    phone: "11 2222-0001",
+    website: null,
+    address: "Calle 1",
+  },
+  {
+    placeId: "new-2",
+    name: "Con Web",
+    phone: "11 2222-0002",
+    website: "https://conweb.com.ar",
+    address: "Calle 2",
+  },
+];
+
+const business = (
+  id: string,
+  state: BusinessState,
+  overrides: Partial<Business> = {},
+): Business => ({
+  id,
+  placeId: `place-${id}`,
+  state,
+  offer: "LANDING",
+  category: "bakery",
+  zone: "Palermo",
+  phone: "+5491100000001",
+  siteData: null,
+  handoff: false,
+  contactedAt: null,
+  createdAt: new Date("2026-12-01T00:00:00Z"),
+  ...overrides,
+});
+
+const places = (ids: string[]): PlaceSummary[] =>
+  ids.map((id) => ({
+    placeId: `place-${id}`,
+    name: `Name ${id}`,
+    phone: null,
+    website: `https://${id}.com.ar`,
+    address: `Address ${id}`,
+  }));
+
+function setup(data: MemoryData = {}, auditor?: SiteAuditor, owner = true) {
+  const clock = fixedClock(now);
+  const messenger = createFakeMessenger();
+  const fake = createFakePlaces(
+    () => found,
+    places(data.businesses?.map((b) => b.id) ?? []),
+  );
+  /** Every billed details call. */
+  const details: string[] = [];
+  const container = createContainer(readEnv({ NODE_ENV: "development" }), {
+    clock,
+    store: createMemoryStore(data),
+    places: {
+      ...fake,
+      details: (placeId) => {
+        details.push(placeId);
+        return fake.details(placeId);
+      },
+    },
+    auditor: auditor ?? createFakeAuditor(),
+    messenger,
+  });
+  const api = appRouter.createCaller({ container, isOwner: owner });
+  return { api, store: container.store, messenger, details };
+}
+
+describe("access", () => {
+  it("rejects anyone who is not the owner", async () => {
+    const { api, store } = setup({}, undefined, false);
+    const calls = [
+      () => api.pipeline.list(),
+      () => api.business.get({ id: "a" }),
+      () => api.business.setHandoff({ id: "a", handoff: true }),
+      () => api.business.markLost({ id: "a" }),
+      () => api.settings.get(),
+      () => api.settings.update({ paused: false }),
+      () => api.targets.list(),
+      () => api.targets.add({ category: "a", zone: "b" }),
+      () => api.targets.toggle({ id: "a", active: false }),
+      () => api.targets.remove({ id: "a" }),
+      () => api.run.findNow(),
+      () => api.run.dailyNow(),
+      () => api.business.reply({ id: "a", body: "hola" }),
+      () => api.stats.get(),
+      () => api.business.simulateReply({ id: "a", body: "hola" }),
+      () => api.business.simulatePayment({ id: "a" }),
+    ];
+    for (const call of calls) {
+      await expect(call()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    }
+    expect((await store.getSettings()).paused).toBe(true);
+  });
+});
+
+describe("run.findNow", () => {
+  it("creates NEW businesses, audits websites and sends nothing", async () => {
+    const { api, store } = setup();
+    await api.targets.add({ category: "bakery", zone: "Palermo" });
+
+    const result = await api.run.findNow();
+
+    expect(result).toEqual({
+      category: "bakery",
+      zone: "Palermo",
+      found: 2,
+      auditFailures: 0,
+    });
+    const businesses = await store.listBusinesses();
+    expect(businesses.map((b) => b.state)).toEqual(["NEW", "NEW"]);
+    expect(await store.getAudit(businesses[0].id)).toBeNull();
+    expect((await store.getAudit(businesses[1].id))?.findings).toHaveLength(2);
+    expect(await store.listMessages()).toEqual([]);
+  });
+
+  it("keeps the candidates when an audit fails", async () => {
+    const { api, store } = setup(
+      {},
+      createFakeAuditor(() => {
+        throw new Error("site down");
+      }),
+    );
+    await api.targets.add({ category: "bakery", zone: "Palermo" });
+
+    expect(await api.run.findNow()).toMatchObject({
+      found: 2,
+      auditFailures: 1,
+    });
+    expect(await store.listBusinesses()).toHaveLength(2);
+  });
+
+  it("takes the active target that ran longest ago", async () => {
+    const target = (id: string, active: boolean, lastRunAt: Date | null) => ({
+      id,
+      category: "bakery",
+      zone: id,
+      active,
+      lastRunAt,
+    });
+    const { api } = setup({
+      targets: [
+        target("recent", true, new Date("2026-12-26T00:00:00Z")),
+        target("paused", false, null),
+        target("oldest", true, new Date("2026-12-01T00:00:00Z")),
+      ],
+    });
+    expect((await api.run.findNow()).zone).toBe("oldest");
+  });
+
+  it("asks for a search target when there is none", async () => {
+    await expect(setup().api.run.findNow()).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  });
+});
+
+describe("pipeline.list and business", () => {
+  const data: MemoryData = {
+    businesses: [
+      business("a", "CONTACTED", { offer: "REDESIGN", contactedAt: now }),
+      business("b", "REPLIED", { siteData: { name: "Client's own name" } }),
+    ],
+    audits: [
+      { businessId: "a", score: 20, findings: ["lento"], createdAt: now },
+    ],
+    messages: [
+      {
+        id: "m1",
+        businessId: "a",
+        direction: "OUT",
+        author: "SYSTEM",
+        kind: "TEMPLATE",
+        body: "hola",
+        externalId: "x1",
+        status: "SENT",
+        createdAt: now,
+      },
+    ],
+  };
+
+  it("lists cards with name, address, first finding and message count", async () => {
+    const { pages } = await setup(data).api.pipeline.list({
+      withAddress: true,
+    });
+    const [a, b] = pages[0].cards;
+    expect(a).toMatchObject({
+      id: "a",
+      name: "Name a",
+      address: "Address a",
+      firstFinding: "lento",
+      messageCount: 1,
+      contactedAt: now,
+    });
+    expect(b).toMatchObject({
+      name: "Client's own name",
+      firstFinding: null,
+      messageCount: 0,
+    });
+  });
+
+  it("starts with the first ten and no lookup for stats", async () => {
+    const many = Array.from({ length: 25 }, (_, i) =>
+      business(`n${i}`, "CONTACTED", { handoff: true }),
+    );
+    const { api, details } = setup({ businesses: many });
+
+    expect((await api.stats.get()).waiting).toBe(25);
+    expect(details).toHaveLength(0);
+
+    const { pages, counts } = await api.pipeline.list();
+    expect(pages[0]).toMatchObject({ show: "all", total: 25 });
+    expect(pages[0].cards).toHaveLength(10);
+    expect(counts.waiting).toBe(25);
+    expect(details).toHaveLength(10);
+  });
+
+  it("returns the detail with audit and conversation", async () => {
+    const detail = await setup(data).api.business.get({ id: "a" });
+    expect(detail).toMatchObject({
+      name: "Name a",
+      website: "https://a.com.ar",
+      audit: { score: 20 },
+      order: null,
+    });
+    expect(detail.messages.map((m) => m.body)).toEqual(["hola"]);
+  });
+
+  it("answers NOT_FOUND for an unknown business", async () => {
+    await expect(setup().api.business.get({ id: "x" })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("takes over and releases a chat", async () => {
+    const { api, store } = setup(data);
+    await api.business.setHandoff({ id: "a", handoff: true });
+    expect((await store.getBusiness("a"))?.handoff).toBe(true);
+    await api.business.setHandoff({ id: "a", handoff: false });
+    expect((await store.getBusiness("a"))?.handoff).toBe(false);
+  });
+
+  it("marks a business lost and clears its handoff", async () => {
+    const { api, store } = setup({
+      businesses: [business("a", "REPLIED", { handoff: true })],
+    });
+    await api.business.markLost({ id: "a" });
+    expect(await store.getBusiness("a")).toMatchObject({
+      state: "LOST",
+      handoff: false,
+    });
+  });
+
+  it("refuses to mark a paid business lost", async () => {
+    const { api } = setup({ businesses: [business("a", "PAID")] });
+    await expect(api.business.markLost({ id: "a" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  });
+});
+
+describe("settings", () => {
+  let api: ReturnType<typeof setup>["api"];
+  beforeEach(() => {
+    api = setup().api;
+  });
+
+  it("returns settings and configured services", async () => {
+    const result = await api.settings.get();
+    expect(result.settings).toMatchObject({ paused: true, dailyCap: 10 });
+    expect(result.services).toContainEqual({
+      name: "Anthropic",
+      configured: false,
+    });
+  });
+
+  it("saves valid settings and normalizes the test recipient", async () => {
+    await api.settings.update({
+      paused: false,
+      dailyCap: 50,
+      testRecipient: "011 15-2345-6789",
+      priceLandingArs: 1,
+    });
+    expect((await api.settings.get()).settings).toEqual({
+      paused: false,
+      dailyCap: 50,
+      testRecipient: "+5491123456789",
+      priceLandingArs: 1,
+      priceRedesignArs: null,
+    });
+    await api.settings.update({ testRecipient: null, priceLandingArs: null });
+    expect((await api.settings.get()).settings).toMatchObject({
+      testRecipient: null,
+      priceLandingArs: null,
+    });
+  });
+
+  it.each([
+    { dailyCap: 0 },
+    { dailyCap: 51 },
+    { dailyCap: 1.5 },
+    { priceLandingArs: 0 },
+    { priceRedesignArs: -1 },
+    { testRecipient: "123" },
+  ])("rejects %j", async (input) => {
+    await expect(api.settings.update(input)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+    expect((await api.settings.get()).settings.dailyCap).toBe(10);
+  });
+});
+
+describe("targets", () => {
+  it("adds, toggles and removes", async () => {
+    const { api } = setup();
+    const target = await api.targets.add({
+      category: "  bakery ",
+      zone: "Palermo",
+    });
+    expect(target.category).toBe("bakery");
+    await api.targets.toggle({ id: target.id, active: false });
+    expect((await api.targets.list())[0].active).toBe(false);
+    await api.targets.remove({ id: target.id });
+    expect(await api.targets.list()).toEqual([]);
+  });
+
+  it("rejects blank values", async () => {
+    await expect(
+      setup().api.targets.add({ category: " ", zone: "Palermo" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});
+
+describe("stats.get", () => {
+  const reply = (businessId: string, id: string, createdAt: string) => ({
+    id,
+    businessId,
+    direction: "IN" as const,
+    author: "CLIENT" as const,
+    kind: "TEXT" as const,
+    body: "hola",
+    externalId: id,
+    status: "HANDLED" as const,
+    createdAt: new Date(createdAt),
+  });
+  const order = (
+    businessId: string,
+    status: "PENDING" | "PAID" | "DELIVERED",
+    amountArs: number,
+  ) => ({
+    id: `o-${businessId}`,
+    businessId,
+    amountArs,
+    status,
+    preferenceId: null,
+    paymentId: null,
+    paymentUrl: null,
+    downloadToken: `d-${businessId}`,
+    createdAt: now,
+  });
+
+  it("is all zeros with no contacts", async () => {
+    const stats = await setup().api.stats.get();
+    expect(stats).toMatchObject({ successRate: 0, waiting: 0, receivedArs: 0 });
+    expect(stats.days.map((d) => d.date)).toEqual([
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-25",
+      "2026-12-26",
+      "2026-12-27",
+    ]);
+    expect(stats.days.every((d) => d.contacted + d.replied === 0)).toBe(true);
+  });
+
+  it("counts by Argentina day and only paid money", async () => {
+    const { api } = setup({
+      businesses: [
+        // 23:00 on the 26th in Argentina, the 27th in UTC.
+        business("a", "PAID", {
+          contactedAt: new Date("2026-12-27T02:00:00Z"),
+        }),
+        business("b", "DELIVERED", { contactedAt: now }),
+        business("c", "PREVIEW_SENT", { contactedAt: now, handoff: true }),
+        business("d", "CONTACTED", {
+          contactedAt: new Date("2026-11-01T12:00:00Z"),
+        }),
+        business("e", "OPTED_OUT", { handoff: true }),
+      ],
+      messages: [
+        reply("a", "r1", "2026-12-27T02:30:00Z"),
+        reply("a", "r2", "2026-12-27T20:00:00Z"),
+        reply("c", "r3", "2026-12-27T20:00:00Z"),
+      ],
+      orders: [
+        order("a", "PAID", 100),
+        order("b", "DELIVERED", 200),
+        order("c", "PENDING", 400),
+      ],
+    });
+
+    const stats = await api.stats.get();
+
+    expect(stats.days.slice(3)).toEqual([
+      { date: "2026-12-26", contacted: 1, replied: 1 },
+      { date: "2026-12-27", contacted: 2, replied: 1 },
+    ]);
+    expect(stats.successRate).toBe(0.5);
+    expect(stats.waiting).toBe(1);
+    expect(stats.receivedArs).toBe(300);
+  });
+});
+
+describe("business.reply", () => {
+  const data = (inboundAt: Date): MemoryData => ({
+    settings: { paused: false },
+    businesses: [business("a", "REPLIED", { handoff: true })],
+    messages: [
+      {
+        id: "m1",
+        businessId: "a",
+        direction: "IN",
+        author: "CLIENT",
+        kind: "TEXT",
+        body: "hola",
+        externalId: "in-1",
+        status: "RECEIVED",
+        createdAt: inboundAt,
+      },
+    ],
+  });
+  const reply = { id: "a", body: "  Le respondo yo.  " };
+
+  it("sends the owner's message", async () => {
+    const { api, store, messenger } = setup(data(now));
+    await api.business.reply(reply);
+    expect(messenger.sent).toEqual([
+      { to: "+5491100000001", kind: "TEXT", body: "Le respondo yo." },
+    ]);
+    expect((await store.listMessages()).at(-1)).toMatchObject({
+      author: "OWNER",
+      status: "SENT",
+    });
+  });
+
+  it("says why a message after 24 hours is refused", async () => {
+    const { api, messenger } = setup(data(new Date("2026-12-26T00:00:00Z")));
+    await expect(api.business.reply(reply)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("24 hours"),
+    });
+    expect(messenger.sent).toEqual([]);
+  });
+
+  it("says why nothing is sent while paused", async () => {
+    const { api } = setup({ ...data(now), settings: { paused: true } });
+    await expect(api.business.reply(reply)).rejects.toMatchObject({
+      message: expect.stringContaining("paused"),
+    });
+  });
+
+  it("rejects an empty message and an unknown business", async () => {
+    const { api } = setup(data(now));
+    await expect(
+      api.business.reply({ id: "a", body: "   " }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      api.business.reply({ id: "x", body: "hola" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("run.dailyNow", () => {
+  it("contacts candidates once outreach is unpaused", async () => {
+    const { api, messenger } = setup();
+    await api.targets.add({ category: "bakery", zone: "Palermo" });
+    expect(await api.run.dailyNow()).toMatchObject({ reason: "PAUSED" });
+    expect(messenger.sent).toEqual([]);
+
+    await api.settings.update({ paused: false });
+    expect(await api.run.dailyNow()).toMatchObject({ contacted: 2 });
+    expect(messenger.sent).toHaveLength(2);
+  });
+});

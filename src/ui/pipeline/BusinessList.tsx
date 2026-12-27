@@ -1,0 +1,123 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { PAGE_SIZE, type Show } from "@/src/domain/pipeline";
+import type { BusinessState } from "@/src/domain/types";
+import { formatShortDate, stateLabel } from "@/src/ui/format";
+import { Notices } from "@/src/ui/Notices";
+import { summaryOf } from "@/src/ui/pipeline/BusinessCard";
+import { CardMenu } from "@/src/ui/pipeline/CardMenu";
+import { ShowMore } from "@/src/ui/pipeline/ShowMore";
+import { TopBar } from "@/src/ui/pipeline/TopBar";
+import { useBusinessData } from "@/src/ui/pipeline/useBusinessData";
+
+const STATES: BusinessState[] = [
+  "NEW",
+  "CONTACTED",
+  "REPLIED",
+  "PREVIEW_SENT",
+  "PAID",
+  "DELIVERED",
+  "LOST",
+  "UNREACHABLE",
+  "OPTED_OUT",
+];
+
+const TABS: Array<[Show, string]> = [
+  ["all", "All"],
+  ["waiting", "Waiting for you"],
+  ["paid", "Deal closed"],
+  ...STATES.map((state): [Show, string] => [state, stateLabel(state)]),
+];
+
+export function BusinessList({ show }: { show?: string }) {
+  const selected = TABS.find(([id]) => id === show)?.[0] ?? "all";
+  const [more, setMore] = useState({ show: selected, limit: PAGE_SIZE });
+  // Each tab starts again from its first page.
+  const limit = more.show === selected ? more.limit : PAGE_SIZE;
+  const data = useBusinessData({
+    pages: [{ show: selected, limit }],
+    withAddress: false,
+  });
+  // While another tab loads, the one left behind is still the data at hand.
+  const loaded = data.list.data?.pages[0];
+  const page = loaded?.show === selected ? loaded : undefined;
+  const rows = page?.cards ?? [];
+
+  return (
+    <div className="grid gap-5 px-5 py-5 md:px-8">
+      <TopBar
+        options={data.options}
+        filters={data.filters}
+        onFilters={data.setFilters}
+        sort={data.sort}
+        onSort={data.setSort}
+        onFind={data.find}
+        finding={data.finding}
+      />
+      <Notices notice={data.notice} error={data.error} />
+      <Notices notice={data.nameNotice} />
+      <h1 className="text-2xl font-medium tracking-tight">Businesses</h1>
+
+      <nav aria-label="State" className="flex flex-wrap gap-2">
+        {TABS.map(([id, label]) => (
+          <Link
+            key={id}
+            href={id === "all" ? "/businesses" : `/businesses?show=${id}`}
+            aria-current={id === selected ? "page" : undefined}
+            className="rounded-lg border border-line px-3 py-1.5 text-xs aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-white"
+          >
+            {label} {data.list.data?.counts[id] ?? 0}
+          </Link>
+        ))}
+      </nav>
+
+      <ul className="divide-y divide-line rounded-xl border border-line">
+        {rows.map((card) => (
+          <li
+            key={card.id}
+            className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3"
+          >
+            <div className="min-w-48 flex-1">
+              <Link
+                href={`/businesses/${card.id}`}
+                className="text-sm font-medium hover:underline"
+              >
+                {card.name}
+              </Link>
+              <p className="line-clamp-1 text-xs text-soft">
+                {summaryOf(card)}
+              </p>
+            </div>
+            {card.handoff && (
+              <span className="rounded-md bg-ink px-2 py-0.5 text-xs text-white">
+                Waiting for you
+              </span>
+            )}
+            <span className="w-28 text-xs">{stateLabel(card.state)}</span>
+            <span className="w-24 text-xs text-soft">
+              {card.contactedAt ? formatShortDate(card.contactedAt) : "—"}
+            </span>
+            <CardMenu
+              business={card}
+              actions={{ takeOver: data.takeOver, markLost: data.markLost }}
+            />
+          </li>
+        ))}
+        {rows.length === 0 && (
+          <li className="px-4 py-6 text-sm text-soft">
+            {page || data.list.isError ? "No businesses match." : "Loading..."}
+          </li>
+        )}
+      </ul>
+      {page && rows.length < page.total && (
+        <ShowMore
+          list="Businesses"
+          isDisabled={data.list.isPlaceholderData}
+          onPress={() => setMore({ show: selected, limit: limit + PAGE_SIZE })}
+        />
+      )}
+    </div>
+  );
+}

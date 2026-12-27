@@ -1,0 +1,100 @@
+import type {
+  Audit,
+  Business,
+  BusinessState,
+  Message,
+  MessageDirection,
+  MessageKind,
+  OptOut,
+  Order,
+  OrderStatus,
+  Preview,
+  SearchTarget,
+  Settings,
+} from "@/src/domain/types";
+
+export type NewBusiness = Omit<Business, "id">;
+export type BusinessPatch = Partial<
+  Pick<
+    Business,
+    "state" | "offer" | "phone" | "siteData" | "handoff" | "contactedAt"
+  >
+>;
+export type NewMessage = Omit<Message, "id">;
+export type MessagePatch = Partial<Pick<Message, "status" | "externalId">>;
+export interface MessageFilter {
+  businessId?: string;
+  direction?: MessageDirection;
+  kind?: MessageKind;
+  /** Inclusive lower bound of createdAt. */
+  since?: Date;
+}
+export type NewOrder = Omit<Order, "id">;
+export type OrderPatch = Partial<
+  Pick<Order, "status" | "preferenceId" | "paymentUrl">
+>;
+export type TargetPatch = Partial<Pick<SearchTarget, "active" | "lastRunAt">>;
+
+/** Persistence. Lists are ordered by createdAt, oldest first. */
+export interface Store {
+  /** Returns null when the placeId already exists. */
+  insertBusiness(input: NewBusiness): Promise<Business | null>;
+  getBusiness(id: string): Promise<Business | null>;
+  findBusinessByPlaceId(placeId: string): Promise<Business | null>;
+  findBusinessByPhone(phone: string): Promise<Business | null>;
+  listBusinesses(filter?: { state?: BusinessState }): Promise<Business[]>;
+  updateBusiness(id: string, patch: BusinessPatch): Promise<Business>;
+
+  saveAudit(audit: Audit): Promise<void>;
+  /** The latest audit of the business. */
+  getAudit(businessId: string): Promise<Audit | null>;
+
+  /** Returns null when the externalId already exists. */
+  insertMessage(input: NewMessage): Promise<Message | null>;
+  getMessage(id: string): Promise<Message | null>;
+  findMessageByExternalId(externalId: string): Promise<Message | null>;
+  listMessages(filter?: MessageFilter): Promise<Message[]>;
+  updateMessage(id: string, patch: MessagePatch): Promise<Message>;
+
+  insertPreview(preview: Preview): Promise<void>;
+  getPreview(token: string): Promise<Preview | null>;
+  listPreviews(businessId: string): Promise<Preview[]>;
+
+  insertOrder(input: NewOrder): Promise<Order>;
+  getOrder(id: string): Promise<Order | null>;
+  findOrderByDownloadToken(downloadToken: string): Promise<Order | null>;
+  findOrderByPaymentId(paymentId: string): Promise<Order | null>;
+  listOrders(filter?: {
+    businessId?: string;
+    status?: OrderStatus;
+  }): Promise<Order[]>;
+  updateOrder(id: string, patch: OrderPatch): Promise<Order>;
+  /**
+   * Atomically moves a PENDING order to PAID. Returns null when the order is
+   * not pending or the payment was already applied to an order.
+   */
+  markOrderPaid(id: string, paymentId: string): Promise<Order | null>;
+
+  addOptOut(optOut: OptOut): Promise<void>;
+  isOptedOut(phone: string): Promise<boolean>;
+
+  insertTarget(input: {
+    category: string;
+    zone: string;
+  }): Promise<SearchTarget>;
+  getTarget(id: string): Promise<SearchTarget | null>;
+  listTargets(): Promise<SearchTarget[]>;
+  updateTarget(id: string, patch: TargetPatch): Promise<SearchTarget>;
+  removeTarget(id: string): Promise<void>;
+
+  getSettings(): Promise<Settings>;
+  updateSettings(patch: Partial<Settings>): Promise<Settings>;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  paused: true,
+  dailyCap: 10,
+  testRecipient: null,
+  priceLandingArs: null,
+  priceRedesignArs: null,
+};

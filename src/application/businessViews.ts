@@ -1,0 +1,217 @@
+import type { PlaceDirectory } from "@/src/application/placeDirectory";
+import {
+  matchesFilters,
+  matchesQuery,
+  matchesShow,
+  SHOWS,
+  sortEntries,
+  type Filters,
+  type Show,
+  type Sort,
+} from "@/src/domain/pipeline";
+import type { Business } from "@/src/domain/types";
+import type { PlaceSummary } from "@/src/ports/places";
+import type { Store } from "@/src/ports/store";
+
+const LOOKUPS_AT_ONCE = 8;
+
+/** The name the client gave wins over the Maps listing. */
+function displayName(business: Business, place: PlaceSummary | null): string {
+  return (
+    business.siteData?.name ||
+    place?.name ||
+    business.phone ||
+    "Unnamed business"
+  );
+}
+
+/** The name available without a billed lookup, if any. */
+function knownName(
+  directory: PlaceDirectory,
+  business: Business,
+): string | null {
+  return (
+    business.siteData?.name || directory.peek(business.placeId)?.name || null
+  );
+}
+
+interface Entry {
+  business: Business;
+  name: string | null;
+  contactedAt: Date | null;
+  createdAt: Date;
+  messageCount: number;
+  owesDelivery: boolean;
+}
+
+async function toCard(
+  deps: { store: Store; directory: PlaceDirectory },
+  { business, messageCount, owesDelivery }: Entry,
+  withAddress: boolean,
+) {
+  // A lookup is billed: not needed for a client's own name with no address.
+  const needsPlace = withAddress || !business.siteData?.name;
+  const [place, audit] = await Promise.all([
+    needsPlace ? deps.directory.get(business.placeId) : null,
+    deps.store.getAudit(business.id),
+  ]);
+  return {
+    id: business.id,
+    name: displayName(business, place),
+    category: business.category,
+    zone: business.zone,
+    offer: business.offer,
+    state: business.state,
+    handoff: business.handoff,
+    phone: business.phone,
+    address: withAddress ? (place?.address ?? null) : null,
+    firstFinding: audit?.findings[0] ?? null,
+    contactedAt: business.contactedAt,
+    createdAt: business.createdAt,
+    messageCount,
+    owesDelivery,
+  };
+}
+
+export type PipelineCard = Awaited<ReturnType<typeof toCard>>;
+
+export interface ListRequest {
+  filters: Filters;
+  sort: Sort;
+  /** Only when the screen shows addresses: they always cost a lookup. */
+  withAddress: boolean;
+  /** The lists on screen, such as the columns of the board. */
+  pages: Array<{ show: Show; limit: number; reversed?: boolean }>;
+}
+
+async function listEntries(deps: {
+  store: Store;
+  directory: PlaceDirectory;
+}): Promise<Entry[]> {
+  const [businesses, messages, paidOrders] = await Promise.all([
+    deps.store.listBusinesses(),
+    deps.store.listMessages(),
+    deps.store.listOrders({ status: "PAID" }),
+  ]);
+  const owed = new Set(paidOrders.map((order) => order.businessId));
+  const counts = new Map<string, number>();
+  for (const { businessId } of messages) {
+    counts.set(businessId, (counts.get(businessId) ?? 0) + 1);
+  }
+  return businesses.map((business) => ({
+    business,
+    name: knownName(deps.directory, business),
+    contactedAt: business.contactedAt,
+    createdAt: business.createdAt,
+    messageCount: counts.get(business.id) ?? 0,
+    owesDelivery: owed.has(business.id),
+  }));
+}
+
+async function toCards(
+  deps: { store: Store; directory: PlaceDirectory },
+  entries: Entry[],
+  withAddress: boolean,
+) {
+  const cards = new Map<string, PipelineCard>();
+  for (let i = 0; i < entries.length; i += LOOKUPS_AT_ONCE) {
+    const batch = entries.slice(i, i + LOOKUPS_AT_ONCE);
+    for (const card of await Promise.all(
+      batch.map((entry) => toCard(deps, entry, withAddress)),
+    )) {
+      cards.set(card.id, card);
+    }
+  }
+  return cards;
+}
+
+/**
+ * The requested pages of the pipeline. Places are looked up only for the
+ * businesses in them; filtering, ordering and counting use what is known.
+ */
+export async function listPages(
+  deps: { store: Store; directory: PlaceDirectory },
+  { filters, sort, withAddress, pages }: ListRequest,
+) {
+  const entries = await listEntries(deps);
+  const shown = (entry: Entry, show: Show) =>
+    matchesShow(entry.business, show, entry.owesDelivery);
+
+  const selected = pages.map(({ show, limit, reversed }) => {
+    const matches = entries.filter(
+      (entry) =>
+        shown(entry, show) &&
+        matchesFilters(entry.business, filters) &&
+        matchesQuery({ ...entry.business, name: entry.name }, filters.query),
+    );
+    const page = sortEntries(matches, sort, reversed).slice(0, limit);
+    return { show, reversed, total: matches.length, page };
+  });
+
+  const cards = await toCards(
+    deps,
+    selected.flatMap(({ page }) => page),
+    withAddress,
+  );
+  const named = (entry: Entry) => ({
+    ...entry,
+    name: knownName(deps.directory, entry.business),
+  });
+
+  return {
+    pages: selected.map(({ show, reversed, total, page }) => ({
+      show,
+      total,
+      // Sorted again by name, with the names just loaded.
+      cards: (sort === "name"
+        ? sortEntries(page.map(named), sort, reversed)
+        : page
+      ).map((entry) => cards.get(entry.business.id)!),
+    })),
+    /** Businesses of these lists that name search and order cannot see. */
+    unnamed: entries.filter(
+      (entry) =>
+        pages.some(({ show }) => shown(entry, show)) &&
+        matchesFilters(entry.business, filters) &&
+        knownName(deps.directory, entry.business) === null,
+    ).length,
+    counts: Object.fromEntries(
+      SHOWS.map((show) => [
+        show,
+        entries.filter((entry) => shown(entry, show)).length,
+      ]),
+    ) as Record<Show, number>,
+    categories: [...new Set(entries.map((e) => e.business.category))].sort(),
+    zones: [...new Set(entries.map((e) => e.business.zone))].sort(),
+  };
+}
+
+export async function getBusinessDetail(
+  deps: { store: Store; directory: PlaceDirectory },
+  id: string,
+) {
+  const business = await deps.store.getBusiness(id);
+  if (!business) return null;
+  const [place, audit, messages, orders, previews] = await Promise.all([
+    deps.directory.get(business.placeId),
+    deps.store.getAudit(id),
+    deps.store.listMessages({ businessId: id }),
+    deps.store.listOrders({ businessId: id }),
+    deps.store.listPreviews(id),
+  ]);
+  const order = orders.at(-1) ?? null;
+  const preview = previews.at(-1);
+  return {
+    business,
+    name: displayName(business, place),
+    address: place?.address ?? null,
+    website: place?.website ?? null,
+    audit,
+    messages,
+    order,
+    // Relative links, so they work wherever the panel is open.
+    previewPath: preview ? `/p/${preview.token}` : null,
+    downloadPath:
+      order && order.status !== "PENDING" ? `/d/${order.downloadToken}` : null,
+  };
+}

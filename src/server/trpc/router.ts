@@ -1,0 +1,236 @@
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import { getBusinessDetail, listPages } from "@/src/application/businessViews";
+import { storeClientPhotos } from "@/src/application/clientPhotos";
+import { runDaily } from "@/src/application/dailyRun";
+import { findNow } from "@/src/application/findNow";
+import { getStats } from "@/src/application/getStats";
+import { sendToBusiness, type SendOutcome } from "@/src/application/outbox";
+import { normalizeArPhone } from "@/src/domain/phone";
+import {
+  NO_FILTERS,
+  PAGE_SIZE,
+  SHOWS,
+  SORT_IDS,
+} from "@/src/domain/pipeline";
+import { assertTransition } from "@/src/domain/state";
+import type { Store } from "@/src/ports/store";
+import type { Container } from "@/src/server/container";
+import { configuredServices } from "@/src/server/env";
+import { simulatePayment, simulateReply } from "@/src/server/simulation";
+import { ownerProcedure, router } from "@/src/server/trpc/init";
+
+const byId = z.object({ id: z.string().min(1) });
+const text = z.string().trim().min(1, "Required").max(80);
+const price = z.number().int().min(1, "A price must be at least 1").nullable();
+
+const settingsPatch = z
+  .object({
+    paused: z.boolean(),
+    dailyCap: z
+      .number()
+      .int()
+      .min(1, "The daily cap must be at least 1")
+      .max(50, "The daily cap cannot exceed 50"),
+    testRecipient: z
+      .string()
+      .transform((value, ctx) => {
+        const phone = normalizeArPhone(value);
+        if (phone) return phone;
+        ctx.addIssue({
+          code: "custom",
+          message: "Enter a valid Argentine mobile number",
+        });
+        return z.NEVER;
+      })
+      .nullable(),
+    priceLandingArs: price,
+    priceRedesignArs: price,
+  })
+  .partial();
+
+const listRequest = z
+  .object({
+    filters: z
+      .object({
+        query: z.string(),
+        offer: z.enum(["", "LANDING", "REDESIGN"]),
+        category: z.string(),
+        zone: z.string(),
+      })
+      .default(NO_FILTERS),
+    sort: z.enum(SORT_IDS).default("newest"),
+    withAddress: z.boolean().default(false),
+    pages: z
+      .array(
+        z.object({
+          show: z.enum(SHOWS),
+          // Each business shown may cost a billed lookup.
+          limit: z.number().int().min(0).max(10_000),
+          reversed: z.boolean().optional(),
+        }),
+      )
+      .max(SHOWS.length)
+      .default([{ show: "all", limit: PAGE_SIZE }]),
+  })
+  .prefault({});
+
+const SEND_ERRORS: Record<
+  Extract<SendOutcome, { ok: false }>["reason"],
+  string
+> = {
+  PAUSED: "Outreach is paused. Unpause it in Settings to send messages.",
+  OPTED_OUT: "This number opted out and cannot receive messages.",
+  WINDOW_CLOSED:
+    "WhatsApp only allows free text within 24 hours of the client's last message.",
+  ALREADY_SENT: "The first message was already sent.",
+  NOT_ON_WHATSAPP: "This number is not on WhatsApp.",
+  TRANSIENT: "WhatsApp did not confirm the message. Check before retrying.",
+  REJECTED: "WhatsApp refused the message.",
+};
+
+async function requireBusiness(store: Store, id: string) {
+  const business = await store.getBusiness(id);
+  if (!business) throw new TRPCError({ code: "NOT_FOUND" });
+  return business;
+}
+
+/** The owner answered: the agent must not answer these again. */
+async function markAnswered(container: Container, businessId: string) {
+  const { store } = container;
+  const inbound = await store.listMessages({ businessId, direction: "IN" });
+  const pending = inbound.filter((m) => m.status === "RECEIVED");
+  try {
+    // Their photos still belong in the site.
+    await storeClientPhotos(container, businessId, pending);
+  } catch (error) {
+    console.warn("Could not store the client's photos", businessId, error);
+  }
+  for (const { id } of pending) {
+    await store.updateMessage(id, { status: "HANDLED" });
+  }
+}
+
+export const appRouter = router({
+  pipeline: router({
+    list: ownerProcedure
+      .input(listRequest)
+      .query(({ ctx, input }) => listPages(ctx.container, input)),
+  }),
+
+  business: router({
+    get: ownerProcedure.input(byId).query(async ({ ctx, input }) => {
+      const detail = await getBusinessDetail(ctx.container, input.id);
+      if (!detail) throw new TRPCError({ code: "NOT_FOUND" });
+      const { canSimulateReply, simulatedPayments } = ctx.container;
+      return {
+        ...detail,
+        canSimulateReply,
+        canSimulatePayment: simulatedPayments !== null,
+      };
+    }),
+    setHandoff: ownerProcedure
+      .input(byId.extend({ handoff: z.boolean() }))
+      .mutation(async ({ ctx, input }) => {
+        const { store } = ctx.container;
+        await requireBusiness(store, input.id);
+        await store.updateBusiness(input.id, { handoff: input.handoff });
+      }),
+    reply: ownerProcedure
+      .input(byId.extend({ body: z.string().trim().min(1).max(4096) }))
+      .mutation(async ({ ctx, input }) => {
+        const { store } = ctx.container;
+        const business = await requireBusiness(store, input.id);
+        // Taken over first, so the agent does not answer while this is sent.
+        await store.updateBusiness(input.id, { handoff: true });
+        const result = await sendToBusiness(
+          ctx.container,
+          business,
+          { kind: "TEXT", body: input.body },
+          "OWNER",
+        );
+        if (!result.ok) {
+          // Nothing left, unless the outcome is unknown.
+          if (result.reason !== "TRANSIENT") {
+            await store.updateBusiness(input.id, { handoff: business.handoff });
+          }
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: SEND_ERRORS[result.reason],
+          });
+        }
+        await markAnswered(ctx.container, input.id);
+      }),
+    markLost: ownerProcedure.input(byId).mutation(async ({ ctx, input }) => {
+      const { store } = ctx.container;
+      const business = await requireBusiness(store, input.id);
+      assertTransition(business.state, "LOST");
+      await store.updateBusiness(input.id, { state: "LOST", handoff: false });
+    }),
+    simulateReply: ownerProcedure
+      .input(byId.extend({ body: z.string().trim().min(1).max(4096) }))
+      .mutation(async ({ ctx, input }) => {
+        const { container } = ctx;
+        const business = await requireBusiness(container.store, input.id);
+        await simulateReply(container, business, input.body);
+      }),
+    simulatePayment: ownerProcedure
+      .input(byId)
+      .mutation(async ({ ctx, input }) => {
+        await requireBusiness(ctx.container.store, input.id);
+        await simulatePayment(ctx.container, input.id);
+      }),
+  }),
+
+  settings: router({
+    get: ownerProcedure.query(async ({ ctx }) => ({
+      settings: await ctx.container.store.getSettings(),
+      services: configuredServices(ctx.container.env),
+      demo: ctx.container.demo,
+    })),
+    update: ownerProcedure
+      .input(settingsPatch)
+      .mutation(({ ctx, input }) =>
+        ctx.container.store.updateSettings(input),
+      ),
+  }),
+
+  targets: router({
+    list: ownerProcedure.query(({ ctx }) => ctx.container.store.listTargets()),
+    add: ownerProcedure
+      .input(z.object({ category: text, zone: text }))
+      .mutation(({ ctx, input }) => ctx.container.store.insertTarget(input)),
+    toggle: ownerProcedure
+      .input(byId.extend({ active: z.boolean() }))
+      .mutation(async ({ ctx, input }) => {
+        await ctx.container.store.updateTarget(input.id, {
+          active: input.active,
+        });
+      }),
+    remove: ownerProcedure.input(byId).mutation(async ({ ctx, input }) => {
+      await ctx.container.store.removeTarget(input.id);
+    }),
+  }),
+
+  run: router({
+    dailyNow: ownerProcedure.mutation(({ ctx }) => runDaily(ctx.container)),
+    findNow: ownerProcedure
+      .input(z.object({ targetId: z.string().optional() }).optional())
+      .mutation(async ({ ctx, input }) => {
+        const result = await findNow(ctx.container, input?.targetId);
+        if (!result) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Add an active search target in Settings first",
+          });
+        }
+        return result;
+      }),
+  }),
+
+  stats: router({
+    get: ownerProcedure.query(({ ctx }) => getStats(ctx.container)),
+  }),
+});
+
+export type AppRouter = typeof appRouter;

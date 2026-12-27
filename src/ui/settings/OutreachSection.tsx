@@ -1,0 +1,110 @@
+"use client";
+
+import { Button, Switch } from "@heroui/react";
+import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
+import { Notices } from "@/src/ui/Notices";
+import { Panel } from "@/src/ui/Panel";
+import { Field } from "@/src/ui/settings/Field";
+import { RunNow } from "@/src/ui/settings/RunNow";
+import { useTRPC, type Outputs } from "@/src/ui/trpc";
+
+type Settings = Outputs["settings"]["get"]["settings"];
+
+const numberOrNull = (value: string) =>
+  value.trim() === "" ? null : Number(value);
+
+export function OutreachSection({ settings }: { settings: Settings }) {
+  const trpc = useTRPC();
+  const update = useMutation(trpc.settings.update.mutationOptions());
+  const [dailyCap, setDailyCap] = useState(String(settings.dailyCap));
+  const [testRecipient, setTestRecipient] = useState(
+    settings.testRecipient ?? "",
+  );
+  const [landing, setLanding] = useState(
+    String(settings.priceLandingArs ?? ""),
+  );
+  const [redesign, setRedesign] = useState(
+    String(settings.priceRedesignArs ?? ""),
+  );
+
+  return (
+    <Panel
+      title="Outreach and prices"
+      description="While paused, no message leaves the system."
+    >
+      <Switch
+        isSelected={settings.paused}
+        isDisabled={update.isPending}
+        onChange={(paused) => update.mutate({ paused })}
+      >
+        <Switch.Content className="flex items-center gap-3 text-sm font-medium">
+          <Switch.Control>
+            <Switch.Thumb />
+          </Switch.Control>
+          {settings.paused ? "Paused" : "Sending enabled"}
+        </Switch.Content>
+      </Switch>
+
+      <form
+        className="grid gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          update.mutate({
+            dailyCap: Number(dailyCap),
+            testRecipient: testRecipient.trim() || null,
+            priceLandingArs: numberOrNull(landing),
+            priceRedesignArs: numberOrNull(redesign),
+          });
+        }}
+      >
+        <Field
+          label="Daily cap (first messages per day)"
+          type="number"
+          min={1}
+          max={50}
+          required
+          value={dailyCap}
+          onChange={setDailyCap}
+        />
+        <Field
+          label="Test recipient"
+          type="tel"
+          placeholder="11 2345-6789"
+          hint="When set, every message goes to this number instead."
+          value={testRecipient}
+          onChange={setTestRecipient}
+        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field
+            label="Landing page price (ARS)"
+            type="number"
+            min={1}
+            value={landing}
+            onChange={setLanding}
+          />
+          <Field
+            label="Redesign price (ARS)"
+            type="number"
+            min={1}
+            value={redesign}
+            onChange={setRedesign}
+          />
+        </div>
+        <Button
+          type="submit"
+          variant="primary"
+          className="justify-self-start rounded-lg"
+          isDisabled={update.isPending}
+        >
+          Save
+        </Button>
+      </form>
+      <Notices
+        error={update.error?.message}
+        notice={update.isSuccess ? "Saved." : null}
+      />
+      <RunNow paused={settings.paused} />
+    </Panel>
+  );
+}

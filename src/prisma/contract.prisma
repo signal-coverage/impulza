@@ -1,0 +1,104 @@
+// use prisma-8
+
+capabilities {
+  +postgres17
+  +postgresDriver
+}
+
+// No relations on purpose: the Store port links records by id only.
+// `seq` breaks createdAt ties, so lists keep insertion order.
+
+model Business {
+  id          String                @id
+  seq         Int                   @default(autoincrement())
+  placeId     String                @unique
+  state       String
+  offer       String
+  category    String
+  zone        String
+  phone       String?
+  siteData    Json(storage: jsonb)?
+  handoff     Boolean
+  contactedAt DateTime?
+  createdAt   DateTime
+
+  @@index([phone])
+}
+
+model Audit {
+  id         String   @id
+  seq        Int      @default(autoincrement())
+  businessId String
+  score      Int
+  findings   String[]
+  createdAt  DateTime
+
+  @@index([businessId])
+}
+
+model Message {
+  id         String   @id
+  seq        Int      @default(autoincrement())
+  businessId String
+  direction  String
+  author     String
+  kind       String
+  body       String
+  externalId String?  @unique
+  status     String
+  createdAt  DateTime
+  mediaId    String?
+
+  @@index([businessId])
+  @@index([createdAt])
+}
+
+model Preview {
+  token      String               @id
+  seq        Int                  @default(autoincrement())
+  businessId String
+  data       Json(storage: jsonb)
+  createdAt  DateTime
+  expiresAt  DateTime
+
+  @@index([businessId])
+}
+
+model Order {
+  id            String  @id
+  seq           Int     @default(autoincrement())
+  businessId    String
+  amountArs     BigInt(as: number)
+  status        String
+  preferenceId  String?
+  paymentId     String? @unique
+  paymentUrl    String?
+  downloadToken String  @unique
+  createdAt     DateTime
+
+  @@index([businessId])
+}
+
+model OptOut {
+  phone     String   @id
+  createdAt DateTime
+}
+
+model SearchTarget {
+  id        String    @id
+  seq       Int       @default(autoincrement())
+  category  String
+  zone      String
+  active    Boolean
+  lastRunAt DateTime?
+}
+
+// A single row, id = 1.
+model Settings {
+  id               Int                 @id
+  paused           Boolean
+  dailyCap         Int
+  testRecipient    String?
+  priceLandingArs  BigInt(as: number)?
+  priceRedesignArs BigInt(as: number)?
+}

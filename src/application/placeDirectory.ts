@@ -1,0 +1,63 @@
+import type { Clock } from "@/src/ports/clock";
+import type { PlacesClient, PlaceSummary } from "@/src/ports/places";
+
+const TEN_MINUTES = 10 * 60_000;
+
+/** Place content may not be stored, only kept in memory for a short time. */
+export interface PlaceDirectory {
+  /** Fetches the place, which is billed, unless it is cached. */
+  get(placeId: string): Promise<PlaceSummary | null>;
+  /** Only what is cached: never fetches. */
+  peek(placeId: string): PlaceSummary | null;
+  remember(place: PlaceSummary): void;
+}
+
+export function createPlaceDirectory(
+  places: PlacesClient,
+  clock: Clock,
+  ttlMs = TEN_MINUTES,
+): PlaceDirectory {
+  const cache = new Map<string, { place: PlaceSummary; expiresAt: number }>();
+  const pending = new Map<string, Promise<PlaceSummary | null>>();
+
+  const remember = (place: PlaceSummary) => {
+    cache.set(place.placeId, {
+      place,
+      expiresAt: clock.now().getTime() + ttlMs,
+    });
+  };
+
+  const peek = (placeId: string) => {
+    const cached = cache.get(placeId);
+    if (cached && cached.expiresAt > clock.now().getTime()) return cached.place;
+    cache.delete(placeId);
+    return null;
+  };
+
+  const fetchPlace = async (placeId: string) => {
+    try {
+      const place = await places.details(placeId);
+      if (place) remember(place);
+      return place;
+    } catch (error) {
+      // The panel still works without names; the lookup is retried later.
+      console.warn("Place lookup failed", error);
+      return null;
+    }
+  };
+
+  return {
+    remember,
+    peek,
+    async get(placeId) {
+      const cached = peek(placeId);
+      if (cached) return cached;
+      let lookup = pending.get(placeId);
+      if (!lookup) {
+        lookup = fetchPlace(placeId).finally(() => pending.delete(placeId));
+        pending.set(placeId, lookup);
+      }
+      return lookup;
+    },
+  };
+}

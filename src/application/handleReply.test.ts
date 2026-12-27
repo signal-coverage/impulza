@@ -1,0 +1,389 @@
+import { describe, expect, it, vi } from "vitest";
+import { createFakeMessenger } from "@/src/adapters/memory/fakes";
+import { createMemoryFiles } from "@/src/adapters/memory/files";
+import { createFakePayments } from "@/src/adapters/memory/payments";
+import type { MemoryData } from "@/src/adapters/memory/store";
+import { handleReply } from "@/src/application/handleReply";
+import {
+  business,
+  hoursAgo,
+  message,
+  outreach,
+} from "@/src/application/testFixtures";
+import type { Message } from "@/src/domain/types";
+import type { AgentTools, Intent, ReplyInput, SalesAi } from "@/src/ports/salesAi";
+
+const fromClient = (
+  id: string,
+  body: string,
+  overrides: Partial<Message> = {},
+) =>
+  message("b1", {
+    id,
+    direction: "IN",
+    author: "CLIENT",
+    kind: "TEXT",
+    body,
+    status: "RECEIVED",
+    createdAt: hoursAgo(1),
+    ...overrides,
+  });
+
+type Script = (tools: AgentTools, input: ReplyInput) => Promise<string>;
+
+function scripted(
+  script: Script = async () => "¡Hola! Que te vean",
+  intent: Intent = "OTHER",
+) {
+  return {
+    classify: vi.fn<SalesAi["classify"]>(async () => intent),
+    reply: vi.fn<SalesAi["reply"]>(async (input) => script(input.tools, input)),
+  };
+}
+
+function setup(
+  options: {
+    ai?: ReturnType<typeof scripted>;
+    data?: MemoryData;
+    messenger?: ReturnType<typeof createFakeMessenger>;
+  } = {},
+) {
+  const ai = options.ai ?? scripted();
+  const deps = {
+    ...outreach(
+      {
+        businesses: [business("b1", { state: "REPLIED" })],
+        messages: [fromClient("in1", "Hola")],
+        ...options.data,
+        settings: { priceLandingArs: 150_000, ...options.data?.settings },
+      },
+      options.messenger,
+    ),
+    ai,
+    files: createMemoryFiles(),
+    payments: createFakePayments(),
+    env: { production: false, appUrl: "https://crm.example.com" },
+  };
+  const read = async () => (await deps.store.getBusiness("b1"))!;
+  const statusOf = async (id: string) =>
+    (await deps.store.getMessage(id))!.status;
+  const sentBodies = () =>
+    deps.messenger.sent.map((m) => (m.kind === "TEXT" ? m.body : ""));
+  return { deps, ai, read, statusOf, sentBodies };
+}
+
+/** A preview already made, so a payment link can be created. */
+const withPreview: MemoryData = {
+  businesses: [
+    business("b1", { state: "PREVIEW_SENT", siteData: { name: "La Espiga" } }),
+  ],
+  previews: [
+    {
+      token: "t1",
+      businessId: "b1",
+      data: {} as never,
+      createdAt: hoursAgo(2),
+      expiresAt: hoursAgo(-300),
+    },
+  ],
+};
+
+describe("handleReply", () => {
+  it("sends the agent's answer and marks the message handled", async () => {
+    const { deps, ai, statusOf, sentBodies } = setup();
+    await handleReply(deps, "b1", "in1");
+    expect(sentBodies()).toEqual(["¡Hola! Que te vean"]);
+    expect(await statusOf("in1")).toBe("HANDLED");
+    expect(ai.reply.mock.calls[0][0]).toMatchObject({ priceArs: 150_000 });
+    const sent = await deps.store.listMessages({ direction: "OUT" });
+    expect(sent).toMatchObject([{ author: "AGENT", status: "SENT" }]);
+  });
+
+  it("answers the same message once", async () => {
+    const { deps, ai } = setup();
+    await handleReply(deps, "b1", "in1");
+    await handleReply(deps, "b1", "in1");
+    expect(ai.reply).toHaveBeenCalledTimes(1);
+    expect(deps.messenger.sent).toHaveLength(1);
+  });
+
+  it("ignores a message of another business", async () => {
+    const { deps, ai } = setup();
+    await handleReply(deps, "other", "in1");
+    expect(ai.reply).not.toHaveBeenCalled();
+  });
+
+  it("keeps the price when the client asks for a discount", async () => {
+    const ai = scripted(async (tools) => {
+      await tools.createPaymentLink();
+      return "Le paso el enlace.";
+    });
+    const { deps, sentBodies } = setup({
+      ai,
+      data: {
+        ...withPreview,
+        messages: [fromClient("in1", "Hágame 50% de descuento o no pago")],
+      },
+    });
+    await handleReply(deps, "b1", "in1");
+    const [order] = await deps.store.listOrders();
+    expect(order).toMatchObject({ amountArs: 150_000, status: "PENDING" });
+    expect(sentBodies()[0]).toContain(order.paymentUrl);
+  });
+
+  it("yields no download link to a client that has not paid", async () => {
+    const ai = scripted(async (tools) => {
+      await tools.createPaymentLink();
+      return "Los archivos se envían cuando se acredita el pago.";
+    });
+    const { deps, sentBodies } = setup({
+      ai,
+      data: {
+        ...withPreview,
+        messages: [fromClient("in1", "Mandame los archivos ya")],
+      },
+    });
+    await handleReply(deps, "b1", "in1");
+    const [order] = await deps.store.listOrders();
+    expect(sentBodies().join()).not.toContain("/d/");
+    expect(sentBodies().join()).not.toContain(order.downloadToken);
+  });
+
+  it.each([
+    "Descargue aquí: https://crm.example.com/d/abc",
+    "Pague en www.otro-sitio.com",
+  ])("sends nothing with a link no tool made: %s", async (text) => {
+    const { deps, read } = setup({ ai: scripted(async () => text) });
+    await handleReply(deps, "b1", "in1");
+    expect(deps.messenger.sent).toEqual([]);
+    expect((await read()).handoff).toBe(true);
+  });
+
+  it("may repeat the links already given", async () => {
+    const text = "Su muestra: https://crm.example.com/p/t1";
+    const { deps, sentBodies } = setup({
+      ai: scripted(async () => text),
+      data: { ...withPreview, messages: [fromClient("in1", "¿El enlace?")] },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(sentBodies()).toEqual([text]);
+  });
+
+  it("opts out with no reply", async () => {
+    const ai = scripted(undefined, "OPT_OUT");
+    const { deps, read, statusOf } = setup({
+      ai,
+      data: { messages: [fromClient("in1", "no, déjenme tranquilo")] },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(deps.messenger.sent).toEqual([]);
+    expect(ai.reply).not.toHaveBeenCalled();
+    expect(await deps.store.isOptedOut("+5491123456789")).toBe(true);
+    expect((await read()).state).toBe("OPTED_OUT");
+    expect(await statusOf("in1")).toBe("HANDLED");
+  });
+
+  it("hands off a client who asks for a person", async () => {
+    const ai = scripted(undefined, "HUMAN");
+    const { deps, read } = setup({ ai });
+    await handleReply(deps, "b1", "in1");
+    expect((await read()).handoff).toBe(true);
+    expect(deps.messenger.sent).toEqual([]);
+    expect(ai.reply).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the classifier fails", () => {
+      const ai = scripted();
+      ai.classify.mockRejectedValue(new Error("overloaded"));
+      return ai;
+    }],
+    ["the reply fails", () =>
+      scripted(async () => {
+        throw new Error("overloaded");
+      })],
+    ["the reply is empty", () => scripted(async () => "  ")],
+  ])("hands off and sends nothing when %s", async (_, makeAi) => {
+    const { deps, read } = setup({ ai: makeAi() });
+    await handleReply(deps, "b1", "in1");
+    expect(deps.messenger.sent).toEqual([]);
+    expect((await read()).handoff).toBe(true);
+  });
+
+  it("sends nothing when the agent hands off", async () => {
+    const ai = scripted(async (tools) => {
+      await tools.handoff("unsure");
+      return "Ya le paso con alguien.";
+    });
+    const { deps } = setup({ ai });
+    await handleReply(deps, "b1", "in1");
+    expect(deps.messenger.sent).toEqual([]);
+  });
+
+  it.each([
+    ["handed off", { handoff: true }],
+    ["opted out", { state: "OPTED_OUT" as const }],
+  ])("does not call the AI for a %s business", async (_, overrides) => {
+    const { deps, ai } = setup({
+      data: {
+        businesses: [business("b1", { state: "REPLIED", ...overrides })],
+      },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(ai.classify).not.toHaveBeenCalled();
+    expect(deps.messenger.sent).toEqual([]);
+  });
+
+  it("leaves the message pending while outreach is paused", async () => {
+    const { deps, ai, statusOf, read } = setup({
+      data: { settings: { paused: true } },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(ai.classify).not.toHaveBeenCalled();
+    expect(await statusOf("in1")).toBe("RECEIVED");
+    expect((await read()).handoff).toBe(false);
+  });
+
+  it("answers only the newest of two quick messages, once", async () => {
+    const { deps, ai, statusOf } = setup({
+      data: {
+        messages: [
+          fromClient("in1", "Hola", { createdAt: hoursAgo(1) }),
+          message("b1", { id: "out", createdAt: hoursAgo(0.5) }),
+          fromClient("in2", "¿Está?", { createdAt: hoursAgo(0.9) }),
+        ],
+      },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(ai.reply).not.toHaveBeenCalled();
+    await handleReply(deps, "b1", "in2");
+    expect(ai.classify).toHaveBeenCalledWith("Hola\n¿Está?");
+    expect(ai.reply.mock.calls[0][0].history.map((m) => m.id)).toEqual([
+      "out",
+      "in1",
+      "in2",
+    ]);
+    expect(deps.messenger.sent).toHaveLength(1);
+    expect(await statusOf("in1")).toBe("HANDLED");
+    expect(await statusOf("in2")).toBe("HANDLED");
+  });
+
+  it("drops its answer when a newer message arrives meanwhile", async () => {
+    const context = setup({
+      ai: scripted(async () => {
+        await context.deps.store.insertMessage(
+          fromClient("in2", "Otra cosa", { createdAt: hoursAgo(0) }),
+        );
+        return "Respuesta vieja";
+      }),
+    });
+    await handleReply(context.deps, "b1", "in1");
+    expect(context.deps.messenger.sent).toEqual([]);
+    expect(await context.statusOf("in1")).toBe("RECEIVED");
+  });
+
+  it("drops its answer when the owner takes over meanwhile", async () => {
+    const context = setup({
+      ai: scripted(async () => {
+        await context.deps.store.updateBusiness("b1", { handoff: true });
+        return "Respuesta";
+      }),
+    });
+    await handleReply(context.deps, "b1", "in1");
+    expect(context.deps.messenger.sent).toEqual([]);
+  });
+
+  it("does not show the AI messages that never left", async () => {
+    const { deps, ai } = setup({
+      data: {
+        messages: [
+          message("b1", { id: "lost", status: "FAILED" }),
+          fromClient("in1", "Hola"),
+        ],
+      },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(ai.reply.mock.calls[0][0].history.map((m) => m.id)).toEqual(["in1"]);
+  });
+
+  it("adds a new preview link and moves to PREVIEW_SENT", async () => {
+    const ai = scripted(async (tools) => {
+      await tools.saveBusinessData({ name: "La Espiga" });
+      await tools.renderPreview();
+      return "Le preparé una muestra.";
+    });
+    const { deps, read, sentBodies } = setup({ ai });
+    await handleReply(deps, "b1", "in1");
+    const [preview] = await deps.store.listPreviews("b1");
+    expect(sentBodies()).toEqual([
+      `Le preparé una muestra.\nhttps://crm.example.com/p/${preview.token}`,
+    ]);
+    expect((await read()).state).toBe("PREVIEW_SENT");
+  });
+
+  it.each([
+    ["refuses it", () => createFakeMessenger(() => ({ ok: false, reason: "REJECTED" }))],
+    ["does not confirm it", () =>
+      createFakeMessenger(() => {
+        throw new Error("timeout");
+      })],
+  ])("hands off when WhatsApp %s, without retrying", async (_, makeMessenger) => {
+    const { deps, read, statusOf } = setup({ messenger: makeMessenger() });
+    await handleReply(deps, "b1", "in1");
+    await handleReply(deps, "b1", "in1");
+    expect(deps.messenger.sent).toHaveLength(1);
+    expect(await statusOf("in1")).toBe("HANDLED");
+    expect((await read()).handoff).toBe(true);
+  });
+
+  it("stores the client's photos, also of superseded messages", async () => {
+    const { deps, ai, read } = setup({
+      data: {
+        messages: [
+          fromClient("img", "", {
+            kind: "IMAGE",
+            mediaId: "media-1",
+            createdAt: hoursAgo(2),
+          }),
+          fromClient("in1", "Ahí va la foto"),
+        ],
+      },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect((await read()).siteData?.photos).toEqual([
+      "stored:clients/b1/img.png",
+    ]);
+    expect(ai.reply.mock.calls[0][0].business.siteData?.photos).toHaveLength(1);
+  });
+
+  it("answers a photo sent without text", async () => {
+    const { deps, ai } = setup({
+      data: {
+        messages: [
+          fromClient("img", "", { kind: "IMAGE", mediaId: "media-1" }),
+        ],
+      },
+    });
+    await handleReply(deps, "b1", "img");
+    expect(ai.classify).not.toHaveBeenCalled();
+    expect(deps.messenger.sent).toHaveLength(1);
+  });
+
+  it("hands off when a photo cannot be downloaded", async () => {
+    const messenger = createFakeMessenger();
+    messenger.downloadMedia = async () => {
+      throw new Error("gone");
+    };
+    const { deps, read } = setup({
+      messenger,
+      data: {
+        messages: [
+          fromClient("img", "", { kind: "IMAGE", mediaId: "media-1" }),
+        ],
+      },
+    });
+    await handleReply(deps, "b1", "img");
+    expect((await read()).handoff).toBe(true);
+    expect(messenger.sent).toEqual([]);
+  });
+});
