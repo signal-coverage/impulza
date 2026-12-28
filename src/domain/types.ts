@@ -83,7 +83,12 @@ export interface Order {
   businessId: string;
   amountArs: number;
   status: OrderStatus;
+  /**
+   * The Mercado Pago order of the current payment link. The name is older than
+   * the Orders API; renaming it means changing the database.
+   */
   preferenceId: string | null;
+  /** The Mercado Pago order that paid. */
   paymentId: string | null;
   paymentUrl: string | null;
   downloadToken: string;

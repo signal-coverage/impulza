@@ -76,7 +76,7 @@ Needed on top of the builder:
 | Business search | Google Places API (New) |
 | Site audit | Google PageSpeed Insights API, mobile strategy |
 | Messaging | WhatsApp Business Cloud API (official) |
-| Payments | Mercado Pago (Checkout Pro and webhooks). The builder's "No Payments" option only means none of its providers |
+| Payments | Mercado Pago (Checkout Pro with the Orders API, and webhooks). The builder's "No Payments" option only means none of its providers |
 | Files | Vercel Blob, fflate (ZIP) |
 | Hosting of the CRM | Vercel |
 | Tests | Vitest, Playwright |
@@ -118,7 +118,7 @@ Each one has a single job and is testable on its own.
 - **Outreach.** Sends the template, enforces the daily cap, records delivery status. A number that is not on WhatsApp becomes `UNREACHABLE` and does not count toward the 10.
 - **Sales agent.** Answers inside WhatsApp. It can only: save business data, render a preview, create a payment link for a defined price, mark the business as opted out, and hand off to the owner.
 - **Page renderer.** Template plus structured data (JSON) gives one `index.html`, a CSS file and images. React components rendered to static markup.
-- **Billing and delivery.** Creates the Mercado Pago preference, verifies the webhook, builds the ZIP, sends a download link.
+- **Billing and delivery.** Creates the Mercado Pago order, verifies the webhook, builds the ZIP, sends a download link.
 - **Panel.** Pipeline by state, conversations, take over a chat, category and zone queue, daily cap, pause switch.
 
 Data: `Business`, `Audit`, `Message`, `Preview`, `Order`, `OptOut`.

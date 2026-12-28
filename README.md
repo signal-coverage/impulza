@@ -84,7 +84,7 @@ Local values go in `.env.local`. Never commit them.
 | Variable | Used for | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | PostgreSQL 17 or newer | Without it, development keeps data in memory |
-| `APP_URL` | Links to previews and downloads, Mercado Pago notifications | **Required in production.** Development default: `http://localhost:3000` |
+| `APP_URL` | Links to previews and downloads. Its host is also used in the payer email sent to [Mercado Pago](#mercado-pago) | **Required in production.** Development default: `http://localhost:3000` |
 | `GOOGLE_PLACES_API_KEY` | Finding businesses, names shown in the panel | Billed by Google |
 | `GOOGLE_PAGESPEED_API_KEY` | Auditing existing sites | Optional, falls back to the Places key |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Sign-in | **Required.** Also read at build time |
@@ -99,6 +99,7 @@ Local values go in `.env.local`. Never commit them.
 | `WHATSAPP_TEMPLATE_LANGUAGE` | First message | Optional, default `es_AR` |
 | `MERCADOPAGO_ACCESS_TOKEN` | Payment links | Without it, development can simulate payments, except when WhatsApp is real |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Webhook signatures | |
+| `MERCADOPAGO_PAYER_EMAIL` | Payer email of every payment link | Optional, **for tests only**, see [Mercado Pago](#mercado-pago) |
 | `BLOB_READ_WRITE_TOKEN` | Client photos and ZIP files | The Blob store **must be private** |
 | `INNGEST_EVENT_KEY` | Background jobs | Needs both keys |
 | `INNGEST_SIGNING_KEY` | Background jobs | Needs both keys |
@@ -153,12 +154,29 @@ All three are public and check their own signatures.
 | Path | Configure in | Notes |
 | --- | --- | --- |
 | `/api/webhooks/whatsapp` | Meta app, subscribe to `messages` | Verified with `WHATSAPP_VERIFY_TOKEN`, signed with `WHATSAPP_APP_SECRET` |
-| `/api/webhooks/mercadopago` | Mercado Pago, **payment** events | Signed with `MERCADOPAGO_WEBHOOK_SECRET` |
+| `/api/webhooks/mercadopago` | Mercado Pago, **Order (Mercado Pago)** event, see [Mercado Pago](#mercado-pago) | Signed with `MERCADOPAGO_WEBHOOK_SECRET` |
 | `/api/inngest` | Inngest app sync | Needs both Inngest keys |
 
 With Inngest, the daily run happens at 10:00 (America/Argentina/Buenos_Aires). Without it, development runs jobs inline and there is no daily run: use **Send today's messages**.
 
+## Mercado Pago
+
+Payments use **Checkout Pro with the Orders API**: create the application that way. Payment links carry no notification address, so without the panel setup below a payment is never noticed.
+
+1. In [Your integrations](https://www.mercadopago.com.ar/developers/panel/app), open the application and choose **Webhooks configuration**.
+2. At the top, pick **Test** or **Production**, and enter `https://<your domain>/api/webhooks/mercadopago`.
+3. Select the **Order (Mercado Pago)** event and save.
+4. Reveal the **Secret signature** and set it as `MERCADOPAGO_WEBHOOK_SECRET`.
+5. Set `MERCADOPAGO_ACCESS_TOKEN` to the Access Token of the same environment, then redeploy.
+
+Mercado Pago requires a payer email, and clients are not asked for one. Each link carries `pedido-<order id>@<APP_URL host>`, or `@example.com` when there is no public host, so whatever Mercado Pago writes to that address reaches no client.
+
+To test, Mercado Pago may refuse any email that does not end in `@testuser.com` (`invalid_email_for_sandbox`): set `MERCADOPAGO_PAYER_EMAIL`, for example to `test_payer@testuser.com`. **Remove it before going live.**
+
 ## Behaviors to know
+
+- **A payment link can stop working.** It lasts 7 days, and Mercado Pago may close it after a rejected payment. When the client says so, the agent asks for a link again and gets a new one for the same order.
+- **Refunds and chargebacks change nothing here.** Handle them in Mercado Pago.
 
 - **A test run still uses up real businesses.** With a test recipient set, messages go to your number, but the businesses are marked contacted and will **never** get a real first message later.
 - **A message that is only "No" opts that number out permanently.** So do other exact phrases such as "baja", "stop" or "no gracias".
@@ -174,7 +192,9 @@ Check each of these yourself; no test covers them.
 - [ ] A Places search returns businesses with usable phone numbers
 - [ ] The template is approved, and a send with a test recipient arrives
 - [ ] An incoming WhatsApp message passes signature verification
-- [ ] A Mercado Pago test payment reaches the webhook with a valid signature
+- [ ] A payment link opens the Mercado Pago checkout with the price in ARS
+- [ ] A Mercado Pago test payment reaches the webhook with a valid signature and marks the sale as paid
+- [ ] A rejected test payment followed by a new request gives a link that works
 - [ ] A ZIP can be written to and read from the private Blob store
 - [ ] Inngest syncs `/api/inngest` and runs the daily function
 - [ ] You can sign up, sign in and sign out, and a second account only sees "Not authorized"

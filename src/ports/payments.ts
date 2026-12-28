@@ -1,22 +1,33 @@
-export interface PaymentPreference {
-  preferenceId: string;
+export interface CheckoutLink {
+  checkoutId: string;
   url: string;
 }
 
-export interface Payment {
-  status: string;
+/** CLOSED: it can no longer be paid. OPEN: neither paid nor closed. */
+export type CheckoutStatus = "OPEN" | "PAID" | "CLOSED";
+
+export interface Checkout {
+  status: CheckoutStatus;
+  /** What the checkout charges. */
   amount: number;
+  /** What the client has paid. */
+  paidAmount: number;
   currency: string;
-  /** The order the preference was created for. */
+  /** The order the checkout was created for. */
   orderId: string | null;
 }
 
 export interface Payments {
-  createPreference(order: {
+  /**
+   * Safe to retry: asking again for the same order makes no second checkout.
+   * `replaces` asks for a new one in place of a closed one.
+   */
+  createCheckout(order: {
     id: string;
     amountArs: number;
     title: string;
-  }): Promise<PaymentPreference>;
-  /** Null when the payment does not exist. */
-  getPayment(id: string): Promise<Payment | null>;
+    replaces?: string | null;
+  }): Promise<CheckoutLink>;
+  /** Null when the checkout does not exist. */
+  getCheckout(checkoutId: string): Promise<Checkout | null>;
 }

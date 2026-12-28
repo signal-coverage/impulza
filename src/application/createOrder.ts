@@ -16,7 +16,8 @@ export class NoPriceError extends Error {
 
 /**
  * The order the client pays. The amount always comes from Settings, and a
- * pending order keeps the amount of the link already sent.
+ * pending order keeps the amount of the link already sent. That link is
+ * replaced once it can no longer be paid: a rejected or expired one is dead.
  */
 export async function createOrder(
   deps: { store: Store; clock: Clock; payments: Payments },
@@ -29,7 +30,10 @@ export async function createOrder(
   const pending = (
     await store.listOrders({ businessId, status: "PENDING" })
   ).at(-1);
-  if (pending?.paymentUrl) return pending;
+  if (pending?.paymentUrl && pending.preferenceId) {
+    const checkout = await payments.getCheckout(pending.preferenceId);
+    if (checkout && checkout.status !== "CLOSED") return pending;
+  }
 
   let order = pending;
   if (!order) {
@@ -47,13 +51,14 @@ export async function createOrder(
     });
   }
 
-  const preference = await payments.createPreference({
+  const link = await payments.createCheckout({
     id: order.id,
     amountArs: order.amountArs,
     title: ORDER_TITLE,
+    replaces: order.preferenceId,
   });
   return store.updateOrder(order.id, {
-    preferenceId: preference.preferenceId,
-    paymentUrl: preference.url,
+    preferenceId: link.checkoutId,
+    paymentUrl: link.url,
   });
 }

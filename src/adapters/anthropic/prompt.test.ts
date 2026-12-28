@@ -25,6 +25,13 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("Que te vean");
   });
 
+  it("asks for a new link when the payment link stops working", () => {
+    const prompt = buildSystemPrompt(lead, null);
+    expect(prompt).toMatch(
+      /payment link[^.]*not work[^.]*createPaymentLink again/i,
+    );
+  });
+
   it("asks for Argentine voseo, in the chat and in the site copy", () => {
     const prompt = buildSystemPrompt(lead, null);
     expect(prompt).toMatch(/Argentine Spanish/i);

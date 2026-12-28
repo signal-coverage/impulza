@@ -6,17 +6,18 @@ import type { Store } from "@/src/ports/store";
 const CURRENCY = "ARS";
 
 /**
- * Applies a payment reported by a webhook. Everything is read from the payments
- * API, and calling it again with the same payment is safe.
+ * Applies a payment reported by a webhook. `paymentId` is the id of the paid
+ * checkout. Everything is read from the payments API, and calling it again with
+ * the same id is safe.
  */
 export async function confirmPayment(
   deps: { store: Store; payments: Payments; jobs: Jobs },
   paymentId: string,
 ): Promise<void> {
   const { store, payments, jobs } = deps;
-  const payment = await payments.getPayment(paymentId);
-  if (payment?.status !== "approved" || !payment.orderId) return;
-  const order = await store.getOrder(payment.orderId);
+  const checkout = await payments.getCheckout(paymentId);
+  if (checkout?.status !== "PAID" || !checkout.orderId) return;
+  const order = await store.getOrder(checkout.orderId);
   if (!order) return;
 
   const handOff = () =>
@@ -24,8 +25,10 @@ export async function confirmPayment(
 
   if (order.status === "PENDING") {
     if (
-      payment.amount !== order.amountArs ||
-      payment.currency !== CURRENCY
+      checkout.amount !== order.amountArs ||
+      // Financing costs may add to what was paid, never take from it.
+      !(checkout.paidAmount >= order.amountArs) ||
+      checkout.currency !== CURRENCY
     ) {
       console.warn("Payment does not match its order", order.id, paymentId);
       await handOff();

@@ -8,7 +8,7 @@ import type { Env } from "@/src/server/env";
 const answer = (status: number) => new Response(null, { status });
 
 /**
- * Only the signed payment id is taken from the notification. A failure throws,
+ * Only the signed order id is taken from the notification. A failure throws,
  * so Mercado Pago delivers again; confirming is idempotent.
  */
 export async function receivePaymentWebhook(
@@ -26,6 +26,6 @@ export async function receivePaymentWebhook(
     secret,
   });
   if (!signed) return answer(401);
-  if (query.get("type") === "payment") await confirmPayment(deps, dataId!);
+  if (query.get("type") === "order") await confirmPayment(deps, dataId!);
   return answer(200);
 }

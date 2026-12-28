@@ -142,8 +142,8 @@ describe("markOptOut and handoff", () => {
 describe("a tool that fails", () => {
   it("hands off when the payment link cannot be made", async () => {
     const { tools, result, read, deps } = setup({ previews: [preview] });
-    deps.payments.createPreference = async () => {
-      throw new Error("Mercado Pago preference failed: 500");
+    deps.payments.createCheckout = async () => {
+      throw new Error("Mercado Pago order failed: 500");
     };
     await tools.createPaymentLink();
     expect(result()).toMatchObject({ paymentUrl: null, handedOff: true });

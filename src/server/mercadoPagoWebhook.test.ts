@@ -38,7 +38,7 @@ function notify(
   dataId: string,
   options: { secret?: string; type?: string; signedId?: string } = {},
 ) {
-  const { secret = "mp-secret", type = "payment", signedId = dataId } = options;
+  const { secret = "mp-secret", type = "order", signedId = dataId } = options;
   const manifest = `id:${signedId.toLowerCase()};request-id:req-1;ts:1700000000;`;
   const hash = createHmac("sha256", secret).update(manifest).digest("hex");
   return new Request(
@@ -75,15 +75,31 @@ describe("receivePaymentWebhook", () => {
     expect((await deps.store.getOrder("o1"))?.status).toBe("PENDING");
   });
 
-  it("ignores other notification types", async () => {
+  it.each(["payment", "plan"])("ignores %s notifications", async (type) => {
     const { deps, payments } = setup();
     const id = payments.approve(order);
-    const response = await receivePaymentWebhook(
-      deps,
-      notify(id, { type: "plan" }),
-    );
+    const response = await receivePaymentWebhook(deps, notify(id, { type }));
     expect(response.status).toBe(200);
     expect((await deps.store.getOrder("o1"))?.status).toBe("PENDING");
+  });
+
+  it("looks the order up with the id as sent, though it is signed in lowercase", async () => {
+    const { deps, payments } = setup();
+    const lookup = vi.spyOn(payments, "getCheckout");
+    const response = await receivePaymentWebhook(deps, notify("ORD01ABC"));
+    expect(response.status).toBe(200);
+    expect(lookup).toHaveBeenCalledWith("ORD01ABC");
+  });
+
+  it("pays once when the same notification arrives twice", async () => {
+    const { deps, payments } = setup();
+    const id = payments.approve(order);
+    await receivePaymentWebhook(deps, notify(id));
+    await deps.store.updateOrder("o1", { status: "DELIVERED" });
+    deps.jobs.deliverOrder.mockClear();
+    const response = await receivePaymentWebhook(deps, notify(id));
+    expect(response.status).toBe(200);
+    expect(deps.jobs.deliverOrder).not.toHaveBeenCalled();
   });
 
   it("fails loudly so Mercado Pago delivers again", async () => {
