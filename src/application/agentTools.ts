@@ -2,6 +2,10 @@
 import { advanceBusiness } from "@/src/application/advanceBusiness";
 import { createOrder, NoPriceError } from "@/src/application/createOrder";
 import { createPreview } from "@/src/application/createPreview";
+import {
+  handOffToOwner,
+  type OwnerAlerts,
+} from "@/src/application/ownerAlerts";
 import type { Business, SiteData } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
 import type { Payments } from "@/src/ports/payments";
@@ -13,6 +17,7 @@ interface Deps {
   clock: Clock;
   payments: Payments;
   env: { production: boolean; appUrl?: string };
+  alerts?: OwnerAlerts;
 }
 
 export interface ToolsResult {
@@ -82,7 +87,7 @@ export function createAgentTools(
 
   const handoff = async (reason: string) => {
     console.info("Handoff", businessId, reason);
-    await store.updateBusiness(businessId, { handoff: true });
+    await handOffToOwner(deps, businessId);
     made.handedOff = true;
     return "The chat now belongs to the owner. Do not answer.";
   };

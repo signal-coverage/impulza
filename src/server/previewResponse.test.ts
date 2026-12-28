@@ -56,6 +56,18 @@ describe("previewResponse", () => {
     expect(page).not.toContain("<script>");
   });
 
+  // The page carries what a client typed: it may load nothing but its own.
+  it("runs no script and sends nothing anywhere", async () => {
+    const response = await previewResponse(
+      deps(lastMinute),
+      "tok",
+      "index.html",
+    );
+    expect(response.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; style-src 'self'; img-src data: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    );
+  });
+
   it("serves its stylesheet", async () => {
     const response = await previewResponse(
       deps(lastMinute),

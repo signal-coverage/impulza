@@ -44,6 +44,17 @@ export interface Store {
   findBusinessByPhone(phone: string): Promise<Business | null>;
   listBusinesses(filter?: { state?: BusinessState }): Promise<Business[]>;
   updateBusiness(id: string, patch: BusinessPatch): Promise<Business>;
+  /**
+   * Forgets what is known about a business: its messages, audits, previews,
+   * orders that never got a payment link, and the links of the others. Orders
+   * that were paid, or still can be, stay. Safe to repeat.
+   */
+  eraseBusinessData(id: string): Promise<void>;
+  /**
+   * Takes a business out of every lookup, list and update, keeping only its
+   * placeId taken so a search cannot bring it back. Safe to repeat.
+   */
+  removeBusiness(id: string): Promise<void>;
 
   saveAudit(audit: Audit): Promise<void>;
   /** The latest audit of the business. */

@@ -19,6 +19,9 @@ const VARIABLES = {
   inngestEventKey: "INNGEST_EVENT_KEY",
   inngestSigningKey: "INNGEST_SIGNING_KEY",
   appUrl: "APP_URL",
+  resendApiKey: "RESEND_API_KEY",
+  ownerNotificationEmail: "OWNER_NOTIFICATION_EMAIL",
+  notificationFromEmail: "NOTIFICATION_FROM_EMAIL",
   publicLegalName: "PUBLIC_LEGAL_NAME",
   publicContactEmail: "PUBLIC_CONTACT_EMAIL",
   publicAddress: "PUBLIC_ADDRESS",
@@ -67,6 +70,10 @@ const SERVICES: Array<{ name: string; needs: EnvKey[] }> = [
   { name: "Vercel Blob", needs: ["blobReadWriteToken"] },
   { name: "Inngest", needs: ["inngestEventKey", "inngestSigningKey"] },
   { name: "App URL", needs: ["appUrl"] },
+  {
+    name: "Email alerts (Resend)",
+    needs: ["resendApiKey", "ownerNotificationEmail"],
+  },
 ];
 
 export function inngestConfigured(env: Env): boolean {

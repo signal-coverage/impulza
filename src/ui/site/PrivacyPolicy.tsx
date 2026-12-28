@@ -219,6 +219,12 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
             Ordena tareas automáticas. Recibe identificadores internos, no tus
             mensajes.
           </Item>
+          <Item term="Resend">
+            Nos avisa por correo cuando algo necesita a una persona: una
+            conversación, un pedido de borrado o un pago. Recibe un
+            identificador interno y, si es un pago, el monto y los números de
+            operación; no tus mensajes, tu número ni tu nombre.
+          </Item>
         </Items>
         <p>
           También podemos entregar datos cuando una ley o una autoridad judicial
@@ -294,10 +300,12 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
         </p>
         <p>
           Podemos conservar tu número en la lista de bajas, para no volver a
-          escribirte, y los datos de un pago que las normas contables o
-          impositivas obliguen a guardar. Tampoco podemos borrar lo que quede en
-          tu propio WhatsApp ni lo que Meta, Mercado Pago u otras empresas
-          conserven según sus propias reglas.
+          escribirte; el identificador de la ficha de Google Maps de tu negocio,
+          sin ningún otro dato tuyo, para que la búsqueda no lo vuelva a sumar;
+          y los datos de un pago que las normas contables o impositivas obliguen
+          a guardar. Tampoco podemos borrar lo que quede en tu propio WhatsApp
+          ni lo que Meta, Mercado Pago u otras empresas conserven según sus
+          propias reglas.
         </p>
       </Section>
 

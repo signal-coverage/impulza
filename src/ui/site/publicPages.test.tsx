@@ -85,6 +85,15 @@ describe("the privacy policy", () => {
     expect(privacy()).toContain('id="data-deletion"');
   });
 
+  // Deleting keeps the listing's id, so the search does not add it again.
+  it("says everything that deleting keeps", () => {
+    const [, section] = privacy().split('id="data-deletion"');
+    const [deletion] = section.split('id="rights"');
+    expect(deletion).toContain("lista de bajas");
+    expect(deletion).toContain("identificador de la ficha de Google Maps");
+    expect(deletion).toContain("contables o impositivas");
+  });
+
   it("names Argentina's law and its control body", () => {
     const html = privacy();
     expect(html).toContain("25.326");
@@ -102,6 +111,7 @@ describe("the privacy policy", () => {
       "Vercel",
       "Neon",
       "Inngest",
+      "Resend",
     ]) {
       expect(html).toContain(provider);
     }

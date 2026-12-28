@@ -95,6 +95,7 @@ describe("access", () => {
       () => api.business.get({ id: "a" }),
       () => api.business.setHandoff({ id: "a", handoff: true }),
       () => api.business.markLost({ id: "a" }),
+      () => api.business.remove({ id: "a", confirm: true }),
       () => api.settings.get(),
       () => api.settings.update({ paused: false }),
       () => api.targets.list(),
@@ -112,6 +113,38 @@ describe("access", () => {
       await expect(call()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     }
     expect((await store.getSettings()).paused).toBe(true);
+  });
+});
+
+describe("business.remove", () => {
+  const data = () => ({ businesses: [business("a", "REPLIED")] });
+
+  it("deletes the business and opts its number out", async () => {
+    const { api, store } = setup(data());
+    await api.business.remove({ id: "a", confirm: true });
+    expect(await store.getBusiness("a")).toBeNull();
+    expect(await store.isOptedOut("+5491100000001")).toBe(true);
+    await expect(api.business.get({ id: "a" })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("does nothing without the explicit confirmation", async () => {
+    const { api, store } = setup(data());
+    for (const input of [{ id: "a" }, { id: "a", confirm: false }]) {
+      await expect(api.business.remove(input as never)).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+    }
+    expect(await store.getBusiness("a")).not.toBeNull();
+    expect(await store.isOptedOut("+5491100000001")).toBe(false);
+  });
+
+  it("says when there is no such business", async () => {
+    const { api } = setup();
+    await expect(
+      api.business.remove({ id: "a", confirm: true }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
 

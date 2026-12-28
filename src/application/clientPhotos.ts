@@ -11,6 +11,10 @@ export const MAX_PHOTOS = 8;
 const MAX_BYTES = 5 * 1024 * 1024;
 const PREFIX = "stored:";
 
+/** Where everything a client sent is kept. */
+export const clientFilesPrefix = (businessId: string) =>
+  `clients/${businessId}/`;
+
 const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -32,7 +36,7 @@ export async function storeClientPhotos(
     if (!business) return;
     const photos = business.siteData?.photos ?? [];
     if (photos.length >= MAX_PHOTOS) return;
-    const base = `clients/${businessId}/${id}.`;
+    const base = `${clientFilesPrefix(businessId)}${id}.`;
     if (photos.some((photo) => photo.startsWith(PREFIX + base))) continue;
 
     const { bytes, mime } = await messenger.downloadMedia(mediaId);
@@ -40,6 +44,12 @@ export async function storeClientPhotos(
     if (!extension || bytes.length > MAX_BYTES) continue;
     const key = base + extension;
     await files.put(key, bytes, mime);
+    // Deleting a business opts its number out first: a photo that arrived
+    // meanwhile is taken back.
+    if (business.phone && (await store.isOptedOut(business.phone))) {
+      await files.removeByPrefix(key);
+      return;
+    }
     await store.updateBusiness(businessId, {
       siteData: { ...business.siteData, photos: [...photos, PREFIX + key] },
     });

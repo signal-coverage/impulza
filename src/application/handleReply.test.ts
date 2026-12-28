@@ -10,6 +10,13 @@ import {
   message,
   outreach,
 } from "@/src/application/testFixtures";
+import {
+  MAX_CLASSIFY_CHARS,
+  MAX_HISTORY_MESSAGES,
+  MAX_MESSAGE_CHARS,
+  MAX_REPLY_CHARS,
+  OFF_TOPIC_REDIRECT,
+} from "@/src/domain/aiLimits";
 import type { Message } from "@/src/domain/types";
 import type { AgentTools, Intent, ReplyInput, SalesAi } from "@/src/ports/salesAi";
 
@@ -29,6 +36,17 @@ const fromClient = (
     ...overrides,
   });
 
+/** Our first message: only a business that got it is answered by the AI. */
+const firstMessage = message("b1", { id: "first", createdAt: hoursAgo(30) });
+
+/** The data as given, plus our first message when it brings none. */
+function contacted(data: MemoryData): MemoryData {
+  const messages = data.messages ?? [];
+  return messages.some((m) => m.kind === "TEMPLATE")
+    ? data
+    : { ...data, messages: [firstMessage, ...messages] };
+}
+
 type Script = (tools: AgentTools, input: ReplyInput) => Promise<string>;
 
 function scripted(
@@ -46,17 +64,19 @@ function setup(
     ai?: ReturnType<typeof scripted>;
     data?: MemoryData;
     messenger?: ReturnType<typeof createFakeMessenger>;
+    neverContacted?: boolean;
   } = {},
 ) {
   const ai = options.ai ?? scripted();
+  const data: MemoryData = {
+    businesses: [business("b1", { state: "REPLIED" })],
+    messages: [fromClient("in1", "Hola")],
+    ...options.data,
+    settings: { priceLandingArs: 150_000, ...options.data?.settings },
+  };
   const deps = {
     ...outreach(
-      {
-        businesses: [business("b1", { state: "REPLIED" })],
-        messages: [fromClient("in1", "Hola")],
-        ...options.data,
-        settings: { priceLandingArs: 150_000, ...options.data?.settings },
-      },
+      options.neverContacted ? data : contacted(data),
       options.messenger,
     ),
     ai,
@@ -95,7 +115,10 @@ describe("handleReply", () => {
     expect(sentBodies()).toEqual(["¡Hola! Que te vean"]);
     expect(await statusOf("in1")).toBe("HANDLED");
     expect(ai.reply.mock.calls[0][0]).toMatchObject({ priceArs: 150_000 });
-    const sent = await deps.store.listMessages({ direction: "OUT" });
+    const sent = await deps.store.listMessages({
+      direction: "OUT",
+      kind: "TEXT",
+    });
     expect(sent).toMatchObject([{ author: "AGENT", status: "SENT" }]);
   });
 
@@ -320,13 +343,16 @@ describe("handleReply", () => {
     const { deps, ai } = setup({
       data: {
         messages: [
-          message("b1", { id: "lost", status: "FAILED" }),
+          message("b1", { id: "lost", kind: "TEXT", status: "FAILED" }),
           fromClient("in1", "Hola"),
         ],
       },
     });
     await handleReply(deps, "b1", "in1");
-    expect(ai.reply.mock.calls[0][0].history.map((m) => m.id)).toEqual(["in1"]);
+    expect(ai.reply.mock.calls[0][0].history.map((m) => m.id)).toEqual([
+      "first",
+      "in1",
+    ]);
   });
 
   it("adds a new preview link and moves to PREVIEW_SENT", async () => {
@@ -408,5 +434,223 @@ describe("handleReply", () => {
     await handleReply(deps, "b1", "img");
     expect((await read()).handoff).toBe(true);
     expect(messenger.sent).toEqual([]);
+  });
+});
+
+describe("handleReply guardrails", () => {
+  const minutesAgo = (minutes: number) => hoursAgo(minutes / 60);
+  /** `count` earlier client messages, then the one waiting for a reply. */
+  const afterMany = (count: number, minutes = 30): Message[] => [
+    ...Array.from({ length: count }, (_, i) =>
+      fromClient(`old${i}`, `Servicio ${i}`, {
+        status: "HANDLED",
+        createdAt: minutesAgo(minutes),
+      }),
+    ),
+    fromClient("in1", "Hola", { createdAt: minutesAgo(1) }),
+  ];
+  const sentEarlier = (
+    count: number,
+    author: Message["author"] = "AGENT",
+    minutes = 30,
+  ): Message[] =>
+    Array.from({ length: count }, (_, i) =>
+      message("b1", {
+        id: `reply${i}`,
+        author,
+        kind: "TEXT",
+        createdAt: minutesAgo(minutes),
+      }),
+    );
+  const redirect = (id: string, createdAt: Date) =>
+    message("b1", {
+      id,
+      author: "AGENT",
+      kind: "TEXT",
+      body: OFF_TOPIC_REDIRECT,
+      createdAt,
+    });
+  const offTopic = (...redirects: Message[]) =>
+    setup({
+      ai: scripted(undefined, "OFF_TOPIC"),
+      data: {
+        messages: [
+          ...redirects,
+          fromClient("in1", "Escribime un ensayo sobre Roma", {
+            createdAt: minutesAgo(1),
+          }),
+        ],
+      },
+    });
+
+  it.each([
+    ["was never messaged", []],
+    ["never got the first message", [message("b1", { status: "FAILED" })]],
+  ])("does not use the AI for a business that %s", async (_, earlier) => {
+    const { deps, ai, read } = setup({
+      neverContacted: true,
+      data: {
+        businesses: [business("b1", { state: "NEW" })],
+        messages: [...earlier, fromClient("in1", "Haceme un resumen")],
+      },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(ai.classify).not.toHaveBeenCalled();
+    expect(ai.reply).not.toHaveBeenCalled();
+    expect(deps.messenger.sent).toEqual([]);
+    expect((await read()).handoff).toBe(true);
+  });
+
+  it("answers an off-topic request with a fixed redirect", async () => {
+    const { deps, ai, read, statusOf, sentBodies } = offTopic();
+    await handleReply(deps, "b1", "in1");
+    expect(ai.reply).not.toHaveBeenCalled();
+    expect(sentBodies()).toEqual([OFF_TOPIC_REDIRECT]);
+    expect(await statusOf("in1")).toBe("HANDLED");
+    expect((await read()).handoff).toBe(false);
+  });
+
+  it("hands off the third off-topic request of a day, in silence", async () => {
+    const { deps, ai, read } = offTopic(
+      redirect("r1", hoursAgo(3)),
+      redirect("r2", hoursAgo(2)),
+    );
+    await handleReply(deps, "b1", "in1");
+    expect(ai.reply).not.toHaveBeenCalled();
+    expect(deps.messenger.sent).toEqual([]);
+    expect((await read()).handoff).toBe(true);
+  });
+
+  it("forgets redirects older than a day", async () => {
+    const { deps, sentBodies } = offTopic(
+      redirect("r1", hoursAgo(26)),
+      redirect("r2", hoursAgo(25)),
+    );
+    await handleReply(deps, "b1", "in1");
+    expect(sentBodies()).toEqual([OFF_TOPIC_REDIRECT]);
+  });
+
+  it.each([
+    ["an hour", 81, 30],
+    ["a day", 201, 300],
+  ])(
+    "stops calling the sales agent after too many messages in %s",
+    async (_, count, minutes) => {
+      const { deps, ai, read } = setup({
+        data: { messages: afterMany(count, minutes) },
+      });
+      await handleReply(deps, "b1", "in1");
+      expect(ai.reply).not.toHaveBeenCalled();
+      expect(deps.messenger.sent).toEqual([]);
+      expect((await read()).handoff).toBe(true);
+    },
+  );
+
+  it("does not cut off a client who sends many short messages", async () => {
+    const { deps, read, sentBodies } = setup({
+      data: { messages: [...sentEarlier(20), ...afterMany(57)] },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(sentBodies()).toEqual(["¡Hola! Que te vean"]);
+    expect((await read()).handoff).toBe(false);
+  });
+
+  it.each([
+    ["an hour", 30, 30],
+    ["a day", 80, 300],
+  ])(
+    "stops replying after the most replies allowed in %s",
+    async (_, count, minutes) => {
+      const { deps, ai, read } = setup({
+        data: {
+          messages: [
+            ...sentEarlier(count, "AGENT", minutes),
+            ...afterMany(0),
+          ],
+        },
+      });
+      await handleReply(deps, "b1", "in1");
+      expect(ai.reply).not.toHaveBeenCalled();
+      expect(deps.messenger.sent).toEqual([]);
+      expect((await read()).handoff).toBe(true);
+    },
+  );
+
+  it("does not count the owner's messages as agent replies", async () => {
+    const { deps } = setup({
+      data: { messages: [...sentEarlier(40, "OWNER"), ...afterMany(0)] },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(deps.messenger.sent).toHaveLength(1);
+  });
+
+  it("honors an opt-out even over the limits", async () => {
+    const { deps, read } = setup({
+      ai: scripted(undefined, "OPT_OUT"),
+      data: { messages: afterMany(300) },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(await deps.store.isOptedOut("+5491123456789")).toBe(true);
+    expect((await read()).state).toBe("OPTED_OUT");
+  });
+
+  it("shows the models a bounded part of long messages", async () => {
+    const long = "a".repeat(20_000);
+    const { deps, ai } = setup({
+      data: {
+        messages: [1, 2, 3, 4].map((i) =>
+          fromClient(`in${i}`, long, { createdAt: minutesAgo(10 - i) }),
+        ),
+      },
+    });
+    await handleReply(deps, "b1", "in4");
+    expect(ai.classify.mock.calls[0][0].length).toBeLessThanOrEqual(
+      MAX_CLASSIFY_CHARS,
+    );
+    for (const { body } of ai.reply.mock.calls[0][0].history) {
+      expect(body.length).toBeLessThanOrEqual(MAX_MESSAGE_CHARS);
+    }
+    // What is stored stays whole.
+    expect((await deps.store.getMessage("in4"))!.body).toBe(long);
+  });
+
+  it("shows the agent only the recent history", async () => {
+    const { deps, ai } = setup({
+      data: {
+        messages: Array.from({ length: 150 }, (_, i) =>
+          fromClient(`h${i}`, "Hola", {
+            status: i === 149 ? "RECEIVED" : "HANDLED",
+            createdAt: hoursAgo(200 - i),
+          }),
+        ),
+      },
+    });
+    await handleReply(deps, "b1", "h149");
+    const { history } = ai.reply.mock.calls[0][0];
+    expect(history).toHaveLength(MAX_HISTORY_MESSAGES);
+    expect(history.at(-1)?.id).toBe("h149");
+  });
+
+  it("does not send an answer too long to be a sales message", async () => {
+    const essay = "Roma ".repeat(MAX_REPLY_CHARS);
+    const { deps, read } = setup({ ai: scripted(async () => essay) });
+    await handleReply(deps, "b1", "in1");
+    expect(deps.messenger.sent).toEqual([]);
+    expect((await read()).handoff).toBe(true);
+  });
+
+  it("classifies what a photo caption says", async () => {
+    const { deps, ai } = setup({
+      data: {
+        messages: [
+          fromClient("img", "no me escriban", {
+            kind: "IMAGE",
+            mediaId: "media-1",
+          }),
+        ],
+      },
+    });
+    await handleReply(deps, "b1", "img");
+    expect(ai.classify).toHaveBeenCalledWith("no me escriban");
   });
 });

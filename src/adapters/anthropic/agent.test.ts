@@ -84,6 +84,29 @@ describe("createSalesReply", () => {
     ]);
   });
 
+  it("caps the output of every step", async () => {
+    const results = [calls("renderPreview"), says("Listo")];
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => results.shift()!,
+    });
+    await createSalesReply(model)(input(tools()));
+    expect(model.doGenerateCalls.map((c) => c.maxOutputTokens)).toEqual([
+      8_000, 8_000,
+    ]);
+  });
+
+  it("gives the saved data to the model outside its instructions", async () => {
+    const model = new MockLanguageModelV4({ doGenerate: async () => says("ok") });
+    await createSalesReply(model)({
+      ...input(tools()),
+      business: business("b1", { siteData: { name: "La Espiga" } }),
+    });
+    const [system, data] = model.doGenerateCalls[0].prompt;
+    expect(system.content).not.toContain("La Espiga");
+    expect(data.role).toBe("user");
+    expect(JSON.stringify(data.content)).toContain("La Espiga");
+  });
+
   it("offers no way to set a price or an order status", async () => {
     const model = new MockLanguageModelV4({ doGenerate: async () => says("ok") });
     await createSalesReply(model)(input(tools()));

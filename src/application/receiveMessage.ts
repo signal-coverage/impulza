@@ -1,3 +1,6 @@
+import type { OwnerAlerts } from "@/src/application/ownerAlerts";
+import { DAY_MS } from "@/src/domain/aiLimits";
+import { asksForDeletion, asksToStop } from "@/src/domain/deletionRequest";
 import { isOptOutText } from "@/src/domain/optOut";
 import { senderPhone } from "@/src/domain/sender";
 import { canTransition } from "@/src/domain/state";
@@ -59,11 +62,35 @@ async function applyState(
 }
 
 /**
+ * A deletion request has a legal deadline: the chat waits for the owner, who is
+ * emailed once a day at most.
+ */
+async function flagDeletion(
+  deps: { store: Store; alerts?: OwnerAlerts },
+  businessId: string,
+  messageId: string,
+  now: Date,
+): Promise<void> {
+  const { store, alerts } = deps;
+  await store.updateBusiness(businessId, { handoff: true });
+  const said = await store.listMessages({ businessId, direction: "IN" });
+  const askedToday = said.some(
+    (m) =>
+      m.id !== messageId &&
+      asksForDeletion(m.body) &&
+      now.getTime() - m.createdAt.getTime() < DAY_MS,
+  );
+  if (!askedToday) {
+    await alerts?.send({ kind: "DELETION_REQUEST", businessId });
+  }
+}
+
+/**
  * Records a client message. Returns null when it was already recorded or does
  * not belong to a business. It never sends anything.
  */
 export async function receiveMessage(
-  deps: { store: Store; clock: Clock },
+  deps: { store: Store; clock: Clock; alerts?: OwnerAlerts },
   inbound: InboundMessage,
 ): Promise<Received | null> {
   const { store, clock } = deps;
@@ -72,7 +99,10 @@ export async function receiveMessage(
 
   const now = clock.now();
   const phone = senderPhone(inbound.from);
-  const optOut = kind === "TEXT" && isOptOutText(body);
+  const deletion = asksForDeletion(body);
+  // A deletion request is never classified, so an opt-out in it counts here.
+  const optOut =
+    (kind === "TEXT" && isOptOutText(body)) || (deletion && asksToStop(body));
   const { testRecipient } = await store.getSettings();
   const business =
     phone === testRecipient
@@ -101,6 +131,13 @@ export async function receiveMessage(
     ...(mediaId ? { mediaId } : {}),
   });
   if (!saved) return null;
+  // Deleted while this was being recorded: it goes with the rest.
+  if (!(await store.getBusiness(business.id))) {
+    await store.eraseBusinessData(business.id);
+    return null;
+  }
+
+  if (deletion) await flagDeletion(deps, business.id, saved.id, now);
 
   const optedOut =
     business.state === "OPTED_OUT" ||
@@ -108,6 +145,6 @@ export async function receiveMessage(
   return {
     businessId: business.id,
     messageId: saved.id,
-    reply: !optedOut && !business.handoff,
+    reply: !deletion && !optedOut && !business.handoff,
   };
 }

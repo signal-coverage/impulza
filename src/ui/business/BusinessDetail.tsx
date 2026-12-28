@@ -3,8 +3,11 @@
 import { Button } from "@heroui/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { canTransition } from "@/src/domain/state";
 import { Conversation } from "@/src/ui/business/Conversation";
+import { DeleteBusiness } from "@/src/ui/business/DeleteBusiness";
 import { DemoTools } from "@/src/ui/business/DemoTools";
 import { OrderLinks } from "@/src/ui/business/OrderLinks";
 import { ReplyForm } from "@/src/ui/business/ReplyForm";
@@ -86,7 +89,12 @@ export function BusinessDetail({ id }: { id: string }) {
   const query = useQuery(trpc.business.get.queryOptions({ id }));
   const setHandoff = useMutation(trpc.business.setHandoff.mutationOptions());
   const markLost = useMutation(trpc.business.markLost.mutationOptions());
-  const error = (query.error ?? setHandoff.error ?? markLost.error)?.message;
+  const router = useRouter();
+  // The business is gone by the time the screen refreshes: no error for that.
+  const [deleted, setDeleted] = useState(false);
+  const error = deleted
+    ? undefined
+    : (query.error ?? setHandoff.error ?? markLost.error)?.message;
   const detail = query.data;
 
   return (
@@ -133,6 +141,13 @@ export function BusinessDetail({ id }: { id: string }) {
               >
                 Mark lost
               </Button>
+              <DeleteBusiness
+                detail={detail}
+                onDeleted={() => {
+                  setDeleted(true);
+                  router.replace("/businesses");
+                }}
+              />
             </div>
           </header>
 
