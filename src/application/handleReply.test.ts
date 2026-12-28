@@ -17,6 +17,7 @@ import {
   MAX_REPLY_CHARS,
   OFF_TOPIC_REDIRECT,
 } from "@/src/domain/aiLimits";
+import { EMAIL_QUESTION } from "@/src/domain/payerEmail";
 import type { Message } from "@/src/domain/types";
 import type { AgentTools, Intent, ReplyInput, SalesAi } from "@/src/ports/salesAi";
 
@@ -108,6 +109,118 @@ const withPreview: MemoryData = {
   ],
 };
 
+/** Our email question, sent before the client messages of the fixtures. */
+const asked = message("b1", {
+  id: "asked",
+  author: "AGENT",
+  kind: "TEXT",
+  body: EMAIL_QUESTION,
+  createdAt: hoursAgo(1.5),
+});
+
+/** The sales agent making the link once the client accepts. */
+const seller = (intent?: Intent) =>
+  scripted(async (tools) => {
+    await tools.createPaymentLink();
+    return "Te paso el link. Zoe, de Impulza";
+  }, intent);
+
+describe("the email before the payment link", () => {
+  const accepted = [fromClient("in1", "Me gusta, quiero pagar")];
+
+  it("asks in our own words instead of the model's, with no link", async () => {
+    const { deps, sentBodies, statusOf } = setup({
+      ai: seller(),
+      data: { ...withPreview, messages: accepted },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(sentBodies()).toEqual([EMAIL_QUESTION]);
+    expect(await statusOf("in1")).toBe("HANDLED");
+    expect(await deps.store.listOrders()).toEqual([]);
+  });
+
+  it.each([
+    ["es ana@correo.com", "ana@correo.com"],
+    ["sin mail", undefined],
+    ["no", undefined],
+  ])("sends the link after %j", async (said, email) => {
+    const ai = seller();
+    const { deps, sentBodies, read } = setup({
+      ai,
+      data: {
+        ...withPreview,
+        messages: [asked, fromClient("in1", said)],
+      },
+    });
+    await handleReply(deps, "b1", "in1");
+    const [order] = await deps.store.listOrders();
+    expect(sentBodies()[0]).toContain(order.paymentUrl);
+    expect((await read()).payerEmail).toBe(email);
+  });
+
+  // The classifier sees one message alone, with no idea of our question.
+  it.each(["sin mail", "no", "no gracias"])(
+    "does not let the classifier judge %j after the question",
+    async (said) => {
+      const ai = seller("OPT_OUT");
+      const { deps } = setup({
+        ai,
+        data: { ...withPreview, messages: [asked, fromClient("in1", said)] },
+      });
+      await handleReply(deps, "b1", "in1");
+      expect(ai.classify).not.toHaveBeenCalled();
+      expect(await deps.store.isOptedOut("+5491123456789")).toBe(false);
+      expect(await deps.store.listOrders()).toHaveLength(1);
+    },
+  );
+
+  it("does not take the answer for an off-topic message", async () => {
+    const { deps, sentBodies } = setup({
+      ai: seller("OFF_TOPIC"),
+      data: {
+        ...withPreview,
+        messages: [asked, fromClient("in1", "ana@correo.com")],
+      },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(sentBodies()[0]).not.toContain(OFF_TOPIC_REDIRECT);
+    expect(await deps.store.listOrders()).toHaveLength(1);
+  });
+
+  it.each(["OPT_OUT", "HUMAN"] as const)(
+    "still follows a %s answer to anything else",
+    async (intent) => {
+      const { deps } = setup({
+        ai: seller(intent),
+        data: {
+          ...withPreview,
+          messages: [asked, fromClient("in1", "basta, déjenme en paz")],
+        },
+      });
+      await handleReply(deps, "b1", "in1");
+      expect(await deps.store.listOrders()).toEqual([]);
+      expect(deps.messenger.sent).toEqual([]);
+    },
+  );
+
+  it("keeps the address out of the logs", async () => {
+    const info = vi.spyOn(console, "info");
+    const warn = vi.spyOn(console, "warn");
+    const { deps } = setup({
+      ai: seller(),
+      data: {
+        ...withPreview,
+        messages: [asked, fromClient("in1", "ana@correo.com")],
+      },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(JSON.stringify([info.mock.calls, warn.mock.calls])).not.toContain(
+      "ana@correo.com",
+    );
+    vi.restoreAllMocks();
+  });
+});
+
 describe("handleReply", () => {
   it("sends the agent's answer and marks the message handled", async () => {
     const { deps, ai, statusOf, sentBodies } = setup();
@@ -168,7 +281,7 @@ describe("handleReply", () => {
       ai,
       data: {
         ...withPreview,
-        messages: [fromClient("in1", "Hágame 50% de descuento o no pago")],
+        messages: [asked, fromClient("in1", "Hágame 50% de descuento o no pago")],
       },
     });
     await handleReply(deps, "b1", "in1");
@@ -186,7 +299,7 @@ describe("handleReply", () => {
       ai,
       data: {
         ...withPreview,
-        messages: [fromClient("in1", "Mandame los archivos ya")],
+        messages: [asked, fromClient("in1", "Mandame los archivos ya")],
       },
     });
     await handleReply(deps, "b1", "in1");

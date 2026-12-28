@@ -1,7 +1,10 @@
 import { createElement } from "react";
 import { prerender } from "react-dom/static";
+import { DESIGN_IDS, type DesignId } from "@/src/domain/design";
 import { normalizeArPhone } from "@/src/domain/phone";
 import type { SiteData } from "@/src/domain/types";
+import { BoldPage } from "@/src/render/bold";
+import { EditorialPage } from "@/src/render/editorial";
 import { stylesFor } from "@/src/render/styles";
 import { Page } from "@/src/render/template";
 
@@ -17,6 +20,12 @@ export interface RenderOptions {
   /** Keep embedded photos in the page instead of writing image files. */
   inlineImages?: boolean;
 }
+
+const PAGES: Record<DesignId, typeof Page> = {
+  CLASSIC: Page,
+  EDITORIAL: EditorialPage,
+  BOLD: BoldPage,
+};
 
 // SVG is left out on purpose: it can carry scripts.
 const EMBEDDED_IMAGE = /^data:image\/(png|jpeg|webp);base64,([a-z0-9+/=]+)$/i;
@@ -61,8 +70,11 @@ export async function renderSite(
 ): Promise<SiteFile[]> {
   const { proposalBanner = false, assetBase = "", inlineImages = false } = opts;
   const photos = preparePhotos(data.photos, assetBase, inlineImages);
+  // Only the data says the design, and without one it is the classic: what a
+  // client was shown does not change with the code that picks for new ones.
+  const design = DESIGN_IDS.find((id) => id === data.design) ?? "CLASSIC";
   const { prelude } = await prerender(
-    createElement(Page, {
+    createElement(PAGES[design], {
       data,
       photos: photos.urls,
       whatsappUrl: whatsappUrl(data.whatsapp),
@@ -74,7 +86,7 @@ export async function renderSite(
   return [
     // prerender already starts a document with its doctype.
     { path: "index.html", content: markup },
-    { path: "styles.css", content: stylesFor(data.category) },
+    { path: "styles.css", content: stylesFor(data.category, design) },
     ...photos.files,
   ];
 }

@@ -21,6 +21,10 @@ model Business {
   handoff     Boolean
   contactedAt DateTime?
   createdAt   DateTime
+  // The owner's choice of website design. Null is the automatic pick.
+  design      String?
+  // The address the client gave for the payment.
+  payerEmail  String?
 
   @@index([phone])
 }
@@ -79,6 +83,10 @@ model Order {
   paymentUrl    String?
   downloadToken String  @unique
   createdAt     DateTime
+  // Money that went back, apart from `status`: see domain/reversal.ts.
+  reversal      String?
+  reversedArs   BigInt(as: number)?
+  reversedAt    DateTime?
 
   @@index([businessId])
 }

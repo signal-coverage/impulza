@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { createFakePayments } from "@/src/adapters/memory/payments";
 import { confirmPayment } from "@/src/application/confirmPayment";
-import { business, hoursAgo, outreach } from "@/src/application/testFixtures";
+import {
+  business,
+  hoursAgo,
+  NOW,
+  outreach,
+} from "@/src/application/testFixtures";
+import type { Checkout } from "@/src/ports/payments";
 import type { BusinessState, Order } from "@/src/domain/types";
 
 const order: Order = {
@@ -36,6 +42,143 @@ function setup(state: BusinessState = "PREVIEW_SENT") {
   });
   return { deps, payments, jobs, read };
 }
+
+describe("refunds and chargebacks", () => {
+  const refunded = { kind: "REFUNDED" as const, amountArs: 1000 };
+  const partly = { kind: "PARTIAL_REFUND" as const, amountArs: 300 };
+
+  async function paid() {
+    const context = setup();
+    const alerts = { send: vi.fn(async () => {}) };
+    const deps = { ...context.deps, alerts };
+    const paymentId = context.payments.approve(order);
+    await confirmPayment(deps, paymentId);
+    context.jobs.deliverOrder.mockClear();
+    alerts.send.mockClear();
+    const takeBack = async (
+      reversal: NonNullable<Checkout["reversal"]>,
+      status: Checkout["status"] = "CLOSED",
+    ) => {
+      context.payments.change(paymentId, { status, reversal });
+      await confirmPayment(deps, paymentId);
+    };
+    return { ...context, deps, alerts, paymentId, takeBack };
+  }
+
+  it("records a refund, hands the chat over and tells the owner once", async () => {
+    const { deps, alerts, read, takeBack, paymentId } = await paid();
+    await deps.store.updateOrder("o1", { status: "DELIVERED" });
+    await takeBack(refunded);
+    await confirmPayment(deps, paymentId);
+    const after = await read();
+    expect(after.order).toMatchObject({
+      status: "DELIVERED",
+      reversal: { ...refunded, at: NOW },
+    });
+    expect(after.business.handoff).toBe(true);
+    expect(alerts.send.mock.calls).toEqual([
+      [
+        {
+          kind: "PAYMENT_REVERSED",
+          reversal: "REFUNDED",
+          amountArs: 1000,
+          orderId: "o1",
+          paymentId,
+          businessId: "b1",
+        },
+      ],
+    ]);
+  });
+
+  it("sends nothing to a client whose money went back", async () => {
+    const { jobs, takeBack } = await paid();
+    await takeBack(refunded);
+    expect(jobs.deliverOrder).not.toHaveBeenCalled();
+  });
+
+  it("is not undone by a paid notification that arrives late", async () => {
+    const { deps, payments, jobs, alerts, read, takeBack, paymentId } =
+      await paid();
+    await takeBack(refunded);
+    alerts.send.mockClear();
+    // Even if the API still answered with the earlier state.
+    payments.change(paymentId, { status: "PAID", reversal: undefined });
+    await confirmPayment(deps, paymentId);
+    expect((await read()).order.reversal).toMatchObject(refunded);
+    expect(jobs.deliverOrder).not.toHaveBeenCalled();
+    expect(alerts.send).not.toHaveBeenCalled();
+  });
+
+  it("still delivers after a partial refund, and reports what follows it", async () => {
+    const { jobs, alerts, read, takeBack } = await paid();
+    await takeBack(partly, "PAID");
+    expect((await read()).order.reversal).toMatchObject(partly);
+    expect(jobs.deliverOrder).toHaveBeenCalledWith("o1");
+
+    await takeBack({ kind: "CHARGED_BACK", amountArs: 1000 });
+    expect((await read()).order.reversal?.kind).toBe("CHARGED_BACK");
+    expect(alerts.send).toHaveBeenCalledTimes(2);
+  });
+
+  it("records both facts when the first it hears of a payment is its refund", async () => {
+    const { deps, payments, jobs, read } = setup();
+    const alerts = { send: vi.fn(async () => {}) };
+    const paymentId = payments.approve(order, {
+      status: "CLOSED",
+      paidAmount: 0,
+      reversal: refunded,
+    });
+    await confirmPayment({ ...deps, alerts }, paymentId);
+    const after = await read();
+    expect(after.order).toMatchObject({ status: "PAID", paymentId });
+    expect(after.order.reversal).toMatchObject(refunded);
+    expect(after.business).toMatchObject({ state: "PAID", handoff: true });
+    expect(jobs.deliverOrder).not.toHaveBeenCalled();
+    expect(alerts.send.mock.calls.flat()).toEqual([
+      expect.objectContaining({ kind: "PAYMENT_REVERSED" }),
+    ]);
+  });
+
+  it("leaves the order alone when a second payment is refunded", async () => {
+    const { deps, payments, alerts, read } = await paid();
+    const second = payments.approve(order, {
+      status: "CLOSED",
+      reversal: refunded,
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await confirmPayment(deps, second);
+    expect((await read()).order.reversal).toBeUndefined();
+    expect(alerts.send).toHaveBeenCalledWith({
+      kind: "PAYMENT_PROBLEM",
+      reason: "EXTRA_REVERSED",
+      paymentId: second,
+      businessId: "b1",
+    });
+    vi.restoreAllMocks();
+  });
+
+  it("records it for a deleted business too", async () => {
+    const { deps, alerts, takeBack } = await paid();
+    await deps.store.removeBusiness("b1");
+    await takeBack(refunded);
+    expect((await deps.store.getOrder("o1"))?.reversal).toMatchObject(refunded);
+    expect(alerts.send).toHaveBeenCalledWith(
+      expect.not.objectContaining({ businessId: expect.anything() }),
+    );
+  });
+
+  // Recorded last, so a redelivery finds it still to be done.
+  it("finishes on the next delivery when the handoff fails", async () => {
+    const { deps, alerts, read, takeBack, paymentId } = await paid();
+    vi.spyOn(deps.store, "updateBusiness").mockRejectedValueOnce(
+      new Error("database down"),
+    );
+    await expect(takeBack(refunded)).rejects.toThrow("database down");
+    await confirmPayment(deps, paymentId);
+    expect((await read()).business.handoff).toBe(true);
+    expect(alerts.send).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("confirmPayment", () => {
   it("marks the order paid and queues the delivery", async () => {

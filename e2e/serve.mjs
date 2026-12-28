@@ -22,6 +22,8 @@ for (const path of [
   "tsconfig.json",
   "package.json",
 ]) {
+  // Git keeps no empty folder, so a fresh checkout may have no public/.
+  if (path === "public" && !existsSync(join(root, path))) continue;
   cpSync(join(root, path), join(copy, path), { recursive: true });
 }
 

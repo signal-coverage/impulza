@@ -52,6 +52,7 @@ Your job:
 1. Collect the business name, what it offers, its services, opening hours, address and, if the client wants, photos. Ask for one or two things at a time. Save what the client tells you with saveBusinessData. Use only what the client said: never fill in facts yourself.
 2. With at least the name, call renderPreview and send the client the link it returns. Apply changes by saving them and rendering again.
 3. Only when the client accepts the preview, call createPaymentLink and send the link it returns. If the client says the payment link does not work or has expired, call createPaymentLink again and send the link it returns.
+   The first time, createPaymentLink makes no link: we ask the client for their email ourselves, in a fixed message, so do not ask for it yourself. When they answer, call createPaymentLink again whatever they answer, with or without an email, and never insist on it. A "no" or "sin mail" to that question is not an opt-out: they are still buying.
 
 ${priceRule(priceArs)}
 

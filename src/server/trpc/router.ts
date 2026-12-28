@@ -12,6 +12,7 @@ import {
   TemplateChoiceError,
 } from "@/src/application/templates";
 import { sendToBusiness, type SendOutcome } from "@/src/application/outbox";
+import { DESIGN_IDS } from "@/src/domain/design";
 import { normalizeArPhone } from "@/src/domain/phone";
 import {
   NO_FILTERS,
@@ -202,6 +203,14 @@ export const appRouter = router({
         });
       }
     }),
+    /** Null goes back to automatic. Previews already made keep their design. */
+    setDesign: ownerProcedure
+      .input(byId.extend({ design: z.enum(DESIGN_IDS).nullable() }))
+      .mutation(async ({ ctx, input }) => {
+        const { store } = ctx.container;
+        await requireBusiness(store, input.id);
+        await store.updateBusiness(input.id, { design: input.design });
+      }),
     markLost: ownerProcedure.input(byId).mutation(async ({ ctx, input }) => {
       const { store } = ctx.container;
       const business = await requireBusiness(store, input.id);

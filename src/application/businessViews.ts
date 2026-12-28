@@ -1,4 +1,5 @@
 import type { PlaceDirectory } from "@/src/application/placeDirectory";
+import { designForPreview } from "@/src/domain/design";
 import {
   matchesFilters,
   matchesQuery,
@@ -10,7 +11,8 @@ import {
   type Sort,
 } from "@/src/domain/pipeline";
 import { resumeState } from "@/src/domain/recontact";
-import type { Business, Message } from "@/src/domain/types";
+import { owesDelivery } from "@/src/domain/reversal";
+import type { Business, Message, ReversalKind } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
 import type { PlaceSummary } from "@/src/ports/places";
 import type { Store } from "@/src/ports/store";
@@ -44,11 +46,12 @@ interface Entry {
   createdAt: Date;
   messageCount: number;
   owesDelivery: boolean;
+  reversal: ReversalKind | null;
 }
 
 async function toCard(
   deps: { store: Store; directory: PlaceDirectory },
-  { business, messageCount, owesDelivery }: Entry,
+  { business, messageCount, owesDelivery, reversal }: Entry,
   withAddress: boolean,
 ) {
   // A lookup is billed: not needed for a client's own name with no address.
@@ -72,6 +75,7 @@ async function toCard(
     createdAt: business.createdAt,
     messageCount,
     owesDelivery,
+    reversal,
   };
 }
 
@@ -90,12 +94,19 @@ async function listEntries(deps: {
   store: Store;
   directory: PlaceDirectory;
 }): Promise<Entry[]> {
-  const [businesses, messages, paidOrders] = await Promise.all([
+  const [businesses, messages, orders] = await Promise.all([
     deps.store.listBusinesses(),
     deps.store.listMessages(),
-    deps.store.listOrders({ status: "PAID" }),
+    deps.store.listOrders(),
   ]);
-  const owed = new Set(paidOrders.map((order) => order.businessId));
+  const owed = new Set(
+    orders.filter(owesDelivery).map((order) => order.businessId),
+  );
+  const reversed = new Map(
+    orders.flatMap((order) =>
+      order.reversal ? [[order.businessId, order.reversal.kind] as const] : [],
+    ),
+  );
   const counts = new Map<string, number>();
   for (const { businessId } of messages) {
     counts.set(businessId, (counts.get(businessId) ?? 0) + 1);
@@ -107,6 +118,7 @@ async function listEntries(deps: {
     createdAt: business.createdAt,
     messageCount: counts.get(business.id) ?? 0,
     owesDelivery: owed.has(business.id),
+    reversal: reversed.get(business.id) ?? null,
   }));
 }
 
@@ -223,6 +235,16 @@ export async function getBusinessDetail(
     messages,
     resume: await resumable(deps, business, messages),
     order,
+    design: {
+      chosen: business.design ?? null,
+      /** What the next preview gets without a choice. */
+      automatic: designForPreview(
+        { category: business.category },
+        preview?.data,
+      ),
+      /** The look of the latest link made for the client. */
+      sent: preview ? (preview.data.design ?? "CLASSIC") : null,
+    },
     // Relative links, so they work wherever the panel is open.
     previewPath: preview ? `/p/${preview.token}` : null,
     downloadPath:

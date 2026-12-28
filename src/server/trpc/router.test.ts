@@ -6,7 +6,7 @@ import {
   fixedClock,
 } from "@/src/adapters/memory/fakes";
 import { createMemoryStore, type MemoryData } from "@/src/adapters/memory/store";
-import type { Business, BusinessState } from "@/src/domain/types";
+import type { Business, BusinessState, SiteData } from "@/src/domain/types";
 import type { SiteAuditor } from "@/src/ports/auditor";
 import type { PlaceSummary } from "@/src/ports/places";
 import { createContainer } from "@/src/server/container";
@@ -662,5 +662,74 @@ describe("templates and follow-ups in settings", () => {
       templates: { FIRST: { ...short, text: "x" } },
     } as never);
     expect((await store.getSettings()).templates).toEqual({});
+  });
+});
+
+describe("site design", () => {
+  const seeded = (preview?: { design?: "BOLD" }) =>
+    setup({
+      businesses: [business("a", "REPLIED")],
+      previews: preview
+        ? [
+            {
+              token: "t1",
+              businessId: "a",
+              data: { name: "Name a", ...preview } as SiteData,
+              createdAt: now,
+              expiresAt: new Date(now.getTime() + 86_400_000),
+            },
+          ]
+        : [],
+    });
+
+  const designOf = async (api: ReturnType<typeof setup>["api"]) =>
+    (await api.business.get({ id: "a" })).design;
+
+  it("picks by category until there is a choice or a preview", async () => {
+    const { api } = seeded();
+    expect(await designOf(api)).toEqual({
+      chosen: null,
+      automatic: "EDITORIAL",
+      sent: null,
+    });
+  });
+
+  it("keeps what the client was shown as the automatic one", async () => {
+    const { api } = seeded({ design: "BOLD" });
+    expect(await designOf(api)).toEqual({
+      chosen: null,
+      automatic: "BOLD",
+      sent: "BOLD",
+    });
+  });
+
+  it("reads a preview from before there were designs as the classic one", async () => {
+    const { api } = seeded({});
+    expect(await designOf(api)).toMatchObject({ sent: "CLASSIC" });
+  });
+
+  it("stores the owner's choice and goes back to automatic", async () => {
+    const { api, store } = seeded({ design: "BOLD" });
+    await api.business.setDesign({ id: "a", design: "CLASSIC" });
+    expect((await store.getBusiness("a"))?.design).toBe("CLASSIC");
+    // The link already sent is not touched.
+    expect(await designOf(api)).toEqual({
+      chosen: "CLASSIC",
+      automatic: "BOLD",
+      sent: "BOLD",
+    });
+
+    await api.business.setDesign({ id: "a", design: null });
+    expect((await store.getBusiness("a"))?.design).toBeUndefined();
+  });
+
+  it("refuses a design that does not exist or a business that is not there", async () => {
+    const { api } = seeded();
+    await expect(
+      api.business.setDesign({ id: "a", design: "NEON" as never }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      api.business.setDesign({ id: "x", design: "BOLD" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });

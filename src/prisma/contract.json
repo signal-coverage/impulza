@@ -147,6 +147,13 @@
                   }
                 }
               },
+              "design": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "handoff": {
                 "nullable": false,
                 "type": {
@@ -163,6 +170,13 @@
               },
               "offer": {
                 "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "payerEmail": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -223,6 +237,9 @@
                 "createdAt": {
                   "column": "createdAt"
                 },
+                "design": {
+                  "column": "design"
+                },
                 "handoff": {
                   "column": "handoff"
                 },
@@ -231,6 +248,9 @@
                 },
                 "offer": {
                   "column": "offer"
+                },
+                "payerEmail": {
+                  "column": "payerEmail"
                 },
                 "phone": {
                   "column": "phone"
@@ -494,6 +514,30 @@
                   "kind": "scalar"
                 }
               },
+              "reversal": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "reversedArs": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int8number@1",
+                  "kind": "scalar"
+                }
+              },
+              "reversedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "seq": {
                 "nullable": false,
                 "type": {
@@ -535,6 +579,15 @@
                 },
                 "preferenceId": {
                   "column": "preferenceId"
+                },
+                "reversal": {
+                  "column": "reversal"
+                },
+                "reversedArs": {
+                  "column": "reversedArs"
+                },
+                "reversedAt": {
+                  "column": "reversedAt"
                 },
                 "seq": {
                   "column": "seq"
@@ -889,6 +942,11 @@
                     "precision": 3
                   }
                 },
+                "design": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "handoff": {
                   "codecId": "pg/bool@1",
                   "dataType": "pg/bool",
@@ -903,6 +961,11 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "payerEmail": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "phone": {
                   "codecId": "pg/text@1",
@@ -1140,6 +1203,24 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "reversal": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "reversedArs": {
+                  "codecId": "pg/int8number@1",
+                  "dataType": "pg/int8",
+                  "nullable": true
+                },
+                "reversedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "seq": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -1352,7 +1433,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "dd5aaa4c44d390ceab3f7d5d1b40cd7f1c67c7a0d1ed8313ba7f4be503f55113"
+    "storageHash": "4fa1ebf9fd1f0d7f4b573ad54b06abb9035596663e9c65ef93a71221a63acfbe"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

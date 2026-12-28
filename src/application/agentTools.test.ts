@@ -1,8 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createFakePayments } from "@/src/adapters/memory/payments";
+import { EMAIL_QUESTION } from "@/src/domain/payerEmail";
 import type { MemoryData } from "@/src/adapters/memory/store";
 import { createAgentTools } from "@/src/application/agentTools";
-import { business, hoursAgo, outreach } from "@/src/application/testFixtures";
+import {
+  business,
+  hoursAgo,
+  message,
+  outreach,
+} from "@/src/application/testFixtures";
 import type { Order, Preview, SiteData } from "@/src/domain/types";
 
 const prices = { priceLandingArs: 150_000 };
@@ -14,6 +20,29 @@ const preview: Preview = {
   createdAt: hoursAgo(1),
   expiresAt: hoursAgo(-300),
 };
+
+/** Our email question and what the client wrote after it. */
+const answered = (...said: string[]) => [
+  message("b1", {
+    author: "AGENT",
+    kind: "TEXT",
+    body: EMAIL_QUESTION,
+    createdAt: hoursAgo(1),
+  }),
+  ...said.map((body, i) =>
+    message("b1", {
+      direction: "IN",
+      author: "CLIENT",
+      kind: "TEXT",
+      status: "RECEIVED",
+      body,
+      createdAt: hoursAgo(0.5 - i / 100),
+    }),
+  ),
+];
+
+/** A client who was already asked for their email. */
+const ready = { previews: [preview], messages: answered("sin mail") };
 
 function setup(data: MemoryData = {}) {
   const deps = {
@@ -90,8 +119,76 @@ describe("createPaymentLink", () => {
     expect(result()).toMatchObject({ paymentUrl: null, handedOff: false });
   });
 
-  it("charges the price of the settings", async () => {
+  it("asks for the email before making the first link", async () => {
     const { tools, result, deps } = setup({ previews: [preview] });
+    expect(await tools.createPaymentLink()).toMatch(/email/i);
+    expect(result()).toMatchObject({ askEmail: true, paymentUrl: null });
+    expect(await deps.store.listOrders()).toEqual([]);
+    // Asking twice in one turn changes nothing: the question has not left.
+    await tools.createPaymentLink();
+    expect(result().paymentUrl).toBeNull();
+  });
+
+  it("asks again when the question never left", async () => {
+    const [question] = answered();
+    const { tools, result } = setup({
+      previews: [preview],
+      messages: [{ ...question, status: "FAILED" }],
+    });
+    await tools.createPaymentLink();
+    expect(result().askEmail).toBe(true);
+  });
+
+  it("keeps the address the client answered with and pays with it", async () => {
+    const { tools, result, read, deps } = setup({
+      previews: [preview],
+      messages: answered("es ana@correo.com"),
+    });
+    const checkout = vi.spyOn(deps.payments, "createCheckout");
+    await tools.createPaymentLink();
+    expect((await read()).payerEmail).toBe("ana@correo.com");
+    expect(checkout).toHaveBeenCalledWith(
+      expect.objectContaining({ payerEmail: "ana@correo.com" }),
+    );
+    expect(result()).toMatchObject({ askEmail: false });
+    expect(result().paymentUrl).not.toBeNull();
+  });
+
+  it.each(["sin mail", "dale, mandá el link", "ana@@mal"])(
+    "makes the link anyway after %j",
+    async (said) => {
+      const { tools, result, read } = setup({
+        previews: [preview],
+        messages: answered(said),
+      });
+      await tools.createPaymentLink();
+      expect(result().paymentUrl).not.toBeNull();
+      expect(await read()).not.toHaveProperty("payerEmail");
+    },
+  );
+
+  it("does not ask when a link was already sent", async () => {
+    const { tools, result } = setup({
+      previews: [preview],
+      orders: [
+        {
+          id: "o1",
+          businessId: "b1",
+          status: "PENDING",
+          amountArs: 150_000,
+          preferenceId: "gone",
+          paymentUrl: "https://example.com/demo-checkout/o1",
+          createdAt: hoursAgo(2),
+        } as Order,
+      ],
+    });
+    await tools.createPaymentLink();
+    expect(result()).toMatchObject({ askEmail: false });
+    expect(result().paymentUrl).not.toBeNull();
+  });
+
+  it("charges the price of the settings", async () => {
+    const { tools, result, deps } = setup(ready);
     const answer = await tools.createPaymentLink();
     const [order] = await deps.store.listOrders();
     expect(order.amountArs).toBe(150_000);
@@ -122,6 +219,21 @@ describe("createPaymentLink", () => {
 });
 
 describe("markOptOut and handoff", () => {
+  it("does not take the answer to the email question as an opt-out", async () => {
+    const { tools, result, deps } = setup({ messages: answered("no") });
+    expect(await tools.markOptOut()).toMatch(/createPaymentLink/);
+    expect(await deps.store.isOptedOut("+5491123456789")).toBe(false);
+    expect(result().optedOut).toBe(false);
+  });
+
+  it("opts out on anything else after the question", async () => {
+    const { tools, result } = setup({
+      messages: answered("no", "no me escriban más"),
+    });
+    await tools.markOptOut();
+    expect(result().optedOut).toBe(true);
+  });
+
   it("opts the number out", async () => {
     const { tools, result, read, deps } = setup();
     await tools.markOptOut();
@@ -141,7 +253,7 @@ describe("markOptOut and handoff", () => {
 // The model only sees a failed tool as text, and may carry on as if it worked.
 describe("a tool that fails", () => {
   it("hands off when the payment link cannot be made", async () => {
-    const { tools, result, read, deps } = setup({ previews: [preview] });
+    const { tools, result, read, deps } = setup(ready);
     deps.payments.createCheckout = async () => {
       throw new Error("Mercado Pago order failed: 500");
     };

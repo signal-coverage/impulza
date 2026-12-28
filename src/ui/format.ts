@@ -1,4 +1,5 @@
 import { TIME_ZONE } from "@/src/domain/schedule";
+import type { ReversalKind } from "@/src/domain/types";
 
 const amount = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 
@@ -45,6 +46,16 @@ export function weekdayLabel(dateKey: string): string {
 export function axisMax(value: number): number {
   const step = [2, 4, 10, 20].find((candidate) => value <= candidate);
   return step ?? Math.ceil(value / 10) * 10;
+}
+
+const REVERSALS: Record<ReversalKind, string> = {
+  PARTIAL_REFUND: "Partly refunded",
+  REFUNDED: "Refunded",
+  CHARGED_BACK: "Charged back",
+};
+
+export function reversalLabel(kind: ReversalKind): string {
+  return REVERSALS[kind];
 }
 
 /** "PREVIEW_SENT" -> "Preview sent". */

@@ -28,6 +28,11 @@ function renderWithFullCache(page: ReactNode): string {
     successRate: 0.5,
     waiting: 3,
     receivedArs: 1000,
+    reversedArs: 0,
+    funnel: {
+      steps: [{ id: "contacted", count: 2, fromPrevious: null }],
+      reversed: 0,
+    },
   });
   queryClient.setQueryData(api.settings.get.queryKey(), {
     settings: DEFAULT_SETTINGS,

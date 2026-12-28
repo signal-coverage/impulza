@@ -66,11 +66,22 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
     await expect(rows).toHaveCount(20);
   });
 
+  await test.step("choose the look of the site", async () => {
+    await openBusiness(page, "CONTACTED", FOUND);
+    const design = page.getByRole("combobox", { name: /^Website design/ });
+    await expect(design).toHaveValue("");
+    await design.selectOption({ label: "Bold" });
+    await expect(design).toBeEnabled();
+    await page.reload();
+    await expect(design).toHaveValue("BOLD");
+  });
+
   await test.step("the client replies and gets a preview", async () => {
     await openBusiness(page, "CONTACTED", FOUND);
     await replyAsClient(page, "Hola, me interesa");
     const link = page.getByRole("link", { name: "Open preview" });
     await expect(link).toBeVisible();
+    await expect(page.getByText("Latest link: Bold.")).toBeVisible();
 
     const preview = await page.request.get((await link.getAttribute("href"))!);
     expect(preview.status()).toBe(200);
@@ -95,7 +106,15 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
 
   await test.step("the client accepts and pays", async () => {
     await replyAsClient(page, "Me gusta, quiero pagar");
-    await page.getByRole("button", { name: "Simulate payment" }).click();
+    // Asked for an email first: no payment to simulate yet.
+    await expect(page.getByText(/¿me compartís tu mail\?/)).toBeVisible();
+    const pay = page.getByRole("button", { name: "Simulate payment" });
+    await expect(pay).toBeHidden();
+    await replyAsClient(page, "cliente@example.com");
+    await expect(
+      page.getByRole("definition").filter({ hasText: "cliente@example.com" }),
+    ).toBeVisible();
+    await pay.click();
     await expect(
       page.getByRole("link", { name: "Download ZIP" }),
     ).toBeVisible();

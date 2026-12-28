@@ -7,6 +7,7 @@ import {
   handOffToOwner,
   type OwnerAlerts,
 } from "@/src/application/ownerAlerts";
+import { isFullyReversed } from "@/src/domain/reversal";
 import type { Order } from "@/src/domain/types";
 import { renderSite } from "@/src/render/renderSite";
 import type { Clock } from "@/src/ports/clock";
@@ -65,7 +66,7 @@ export async function deliverOrder(
 ): Promise<void> {
   const { store, env } = deps;
   const order = await store.getOrder(orderId);
-  if (order?.status !== "PAID") return;
+  if (order?.status !== "PAID" || isFullyReversed(order)) return;
   const business = await store.getBusiness(order.businessId);
   if (!business) return;
 
@@ -84,6 +85,9 @@ export async function deliverOrder(
   if (earlier.some((m) => m.status === "SENDING")) return handOff();
 
   if (!(await buildDelivery(deps, order))) return handOff();
+  // The money may have gone back while the site was built.
+  const latest = await store.getOrder(orderId);
+  if (!latest || isFullyReversed(latest)) return;
 
   const result = await sendToBusiness(
     deps,
@@ -113,7 +117,7 @@ export async function giveUpDelivery(
   orderId: string,
 ): Promise<void> {
   const order = await deps.store.getOrder(orderId);
-  if (order?.status !== "PAID") return;
+  if (order?.status !== "PAID" || isFullyReversed(order)) return;
   const business = await deps.store.getBusiness(order.businessId);
   if (!business) return;
   await deps.store.updateBusiness(business.id, { handoff: true });

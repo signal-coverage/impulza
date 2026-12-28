@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fixedClock } from "@/src/adapters/memory/fakes";
 import { receiveMessage } from "@/src/application/receiveMessage";
+import { EMAIL_QUESTION } from "@/src/domain/payerEmail";
 import {
   business,
   hoursAgo,
@@ -24,6 +25,46 @@ const setup = (state: BusinessState = "CONTACTED", handoff = false) =>
 
 const stateOf = async (deps: ReturnType<typeof outreach>, id = "b1") =>
   (await deps.store.getBusiness(id))?.state;
+
+describe("a no to our email question", () => {
+  const asked = () =>
+    outreach({
+      businesses: [business("b1", { state: "PREVIEW_SENT" })],
+      messages: [
+        message("b1", {
+          author: "AGENT",
+          kind: "TEXT",
+          body: EMAIL_QUESTION,
+        }),
+      ],
+    });
+
+  it.each(["no", "No, gracias"])("does not opt out: %j", async (body) => {
+    const deps = asked();
+    expect(await receiveMessage(deps, text(body))).toMatchObject({
+      reply: true,
+    });
+    expect(await deps.store.isOptedOut("+5491123456789")).toBe(false);
+    expect(await stateOf(deps)).toBe("PREVIEW_SENT");
+  });
+
+  it("opts out when repeated", async () => {
+    const deps = asked();
+    await receiveMessage(deps, text("no"));
+    await receiveMessage(deps, text("no", "wamid.in.2"));
+    expect(await deps.store.isOptedOut("+5491123456789")).toBe(true);
+    expect(await stateOf(deps)).toBe("OPTED_OUT");
+  });
+
+  it.each(["baja", "no me interesa", "no me escriban más"])(
+    "still opts out on %j",
+    async (body) => {
+      const deps = asked();
+      await receiveMessage(deps, text(body));
+      expect(await deps.store.isOptedOut("+5491123456789")).toBe(true);
+    },
+  );
+});
 
 describe("receiveMessage", () => {
   it.each(["CONTACTED", "LOST"] as const)(
@@ -200,6 +241,17 @@ describe("receiveMessage", () => {
         reply: true,
       });
       expect(await stateOf(deps, "b2")).toBe("REPLIED");
+    });
+
+    it("marks what the test recipient wrote as test traffic", async () => {
+      const deps = testRun();
+      await receiveMessage(deps, fromOwner("Hola"));
+      await receiveMessage(deps, {
+        ...text("Hola", "wamid.in.2"),
+        from: "5491100000002",
+      });
+      const incoming = await deps.store.listMessages({ direction: "IN" });
+      expect(incoming.map((m) => m.test)).toEqual([true, undefined]);
     });
 
     it("opts that business out", async () => {

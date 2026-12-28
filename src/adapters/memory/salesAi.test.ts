@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { createFakeSalesAi } from "@/src/adapters/memory/salesAi";
-import { business, inbound, NOW } from "@/src/application/testFixtures";
+import {
+  business,
+  inbound,
+  message,
+  NOW,
+} from "@/src/application/testFixtures";
+import { EMAIL_QUESTION } from "@/src/domain/payerEmail";
 import type { Business } from "@/src/domain/types";
 
 const ai = createFakeSalesAi();
@@ -70,6 +76,24 @@ describe("fake sales AI", () => {
     expect(called.renderPreview).not.toHaveBeenCalled();
     expect(answer).toBe("¡Excelente! Te paso el enlace de pago. Zoe, de Impulza");
   });
+
+  it.each(["ana@example.com", "sin mail"])(
+    "makes the link once the email question is answered with %j",
+    async (said) => {
+      const called = tools();
+      await ai.reply({
+        business: business("b1", { state: "PREVIEW_SENT" }),
+        history: [
+          message("b1", { kind: "TEXT", body: EMAIL_QUESTION }),
+          { ...inbound("b1", NOW), body: said },
+        ],
+        priceArs: 1,
+        findings: [],
+        tools: called,
+      });
+      expect(called.createPaymentLink).toHaveBeenCalled();
+    },
+  );
 
   it("asks what to change otherwise", async () => {
     const { tools: called, answer } = await reply("Mmm", {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { formatShortDate } from "@/src/ui/format";
+import { formatShortDate, reversalLabel } from "@/src/ui/format";
 import { CalendarIcon, ChatIcon, PhoneIcon, PinIcon } from "@/src/ui/icons";
 import { CardMenu, type CardActions } from "@/src/ui/pipeline/CardMenu";
 import type { Outputs } from "@/src/ui/trpc";
@@ -41,6 +41,11 @@ export function BusinessCard({
       <p className="line-clamp-2 text-xs leading-5 text-(--card-soft)">
         {summaryOf(card)}
       </p>
+      {card.reversal && (
+        <p className="justify-self-start rounded-md border border-current px-2 py-0.5 text-xs font-medium">
+          {reversalLabel(card.reversal)}
+        </p>
+      )}
 
       <ul className="card-extra gap-1.5 text-xs">
         {card.address && (

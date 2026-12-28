@@ -31,6 +31,13 @@ describe("buildSystemPrompt", () => {
     );
   });
 
+  it("says how the email question works and that it never blocks", () => {
+    const prompt = buildSystemPrompt(lead, 1);
+    expect(prompt).toMatch(/do not ask for it yourself/i);
+    expect(prompt).toMatch(/call createPaymentLink again whatever they answer/i);
+    expect(prompt).toMatch(/is not an opt-out/i);
+  });
+
   it("asks for Argentine voseo, in the chat and in the site copy", () => {
     const prompt = buildSystemPrompt(lead, null);
     expect(prompt).toMatch(/Argentine Spanish/i);

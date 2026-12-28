@@ -2,6 +2,7 @@ import type { OwnerAlerts } from "@/src/application/ownerAlerts";
 import { DAY_MS } from "@/src/domain/aiLimits";
 import { asksForDeletion, asksToStop } from "@/src/domain/deletionRequest";
 import { isOptOutText } from "@/src/domain/optOut";
+import { answersNoToEmail } from "@/src/domain/payerEmail";
 import { senderPhone } from "@/src/domain/sender";
 import { canTransition } from "@/src/domain/state";
 import type { Business } from "@/src/domain/types";
@@ -30,6 +31,17 @@ async function lastMessaged(store: Store): Promise<Business | null> {
   const outbound = await store.listMessages({ direction: "OUT" });
   const last = outbound.filter((m) => m.status !== "FAILED").at(-1);
   return last ? store.getBusiness(last.businessId) : null;
+}
+
+/** A bare "no" to our email question is an answer, not an opt-out. */
+async function answersOurQuestion(
+  store: Store,
+  business: Business | null,
+  body: string,
+): Promise<boolean> {
+  if (!business) return false;
+  const messages = await store.listMessages({ businessId: business.id });
+  return answersNoToEmail(body, messages);
 }
 
 async function applyState(
@@ -100,14 +112,17 @@ export async function receiveMessage(
   const now = clock.now();
   const phone = senderPhone(inbound.from);
   const deletion = asksForDeletion(body);
-  // A deletion request is never classified, so an opt-out in it counts here.
-  const optOut =
-    (kind === "TEXT" && isOptOutText(body)) || (deletion && asksToStop(body));
   const { testRecipient } = await store.getSettings();
   const business =
     phone === testRecipient
       ? await lastMessaged(store)
       : await store.findBusinessByPhone(phone);
+  // A deletion request is never classified, so an opt-out in it counts here.
+  const optOut =
+    (kind === "TEXT" &&
+      isOptOutText(body) &&
+      !(await answersOurQuestion(store, business, body))) ||
+    (deletion && asksToStop(body));
 
   // Recorded first and idempotent: a redelivery cannot lose an opt-out.
   if (optOut) {
@@ -129,6 +144,8 @@ export async function receiveMessage(
     status: "RECEIVED",
     createdAt: inbound.sentAt && inbound.sentAt < now ? inbound.sentAt : now,
     ...(mediaId ? { mediaId } : {}),
+    // It is us playing the client: the funnel leaves it out.
+    ...(phone === testRecipient ? { test: true as const } : {}),
   });
   if (!saved) return null;
   // Deleted while this was being recorded: it goes with the rest.

@@ -4,7 +4,7 @@ import { listPages, type ListRequest } from "@/src/application/businessViews";
 import { createPlaceDirectory } from "@/src/application/placeDirectory";
 import { business, message, NOW } from "@/src/application/testFixtures";
 import { NO_FILTERS } from "@/src/domain/pipeline";
-import type { Business } from "@/src/domain/types";
+import type { Business, Order, ReversalKind } from "@/src/domain/types";
 import type { PlacesClient } from "@/src/ports/places";
 
 const ids = (from: number, to: number) =>
@@ -150,6 +150,49 @@ describe("lookups only for what is shown", () => {
     const result = await list({ sort: "messages" });
     expect(names(result)[0]).toBe("Name 12");
     expect(result.pages[0].cards[0].messageCount).toBe(1);
+  });
+});
+
+describe("orders whose money went back", () => {
+  const paid = (businessId: string, kind?: ReversalKind): Order => ({
+    id: `o-${businessId}`,
+    businessId,
+    amountArs: 1000,
+    status: "PAID",
+    preferenceId: "pref",
+    paymentId: "pay",
+    paymentUrl: "https://pay",
+    downloadToken: `d-${businessId}`,
+    createdAt: NOW,
+    ...(kind && { reversal: { kind, amountArs: 300, at: NOW } }),
+  });
+
+  it("marks the card, and owes a site only while the sale stands", async () => {
+    const { deps, list } = setup(
+      ["1", "2", "3"].map((id) => business(id, { state: "PAID" })),
+    );
+    for (const order of [
+      paid("1"),
+      paid("2", "REFUNDED"),
+      paid("3", "PARTIAL_REFUND"),
+    ]) {
+      await deps.store.insertOrder(order);
+      if (order.reversal) {
+        const [saved] = await deps.store.listOrders({
+          businessId: order.businessId,
+        });
+        await deps.store.recordReversal(saved.id, order.reversal);
+      }
+    }
+    const result = await list({ pages: [{ show: "all", limit: 10 }] });
+    const cards = result.pages[0].cards
+      .map((c) => [c.id, c.reversal, c.owesDelivery])
+      .sort();
+    expect(cards).toEqual([
+      ["1", null, true],
+      ["2", "REFUNDED", false],
+      ["3", "PARTIAL_REFUND", true],
+    ]);
   });
 });
 

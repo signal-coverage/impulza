@@ -11,7 +11,7 @@ export interface PageProps {
   proposalBanner: boolean;
 }
 
-function WhatsAppButton({ url }: { url: string | null }) {
+export function WhatsAppButton({ url }: { url: string | null }) {
   if (!url) return null;
   return (
     <a className="button" href={url} rel="noopener">

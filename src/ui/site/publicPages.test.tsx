@@ -172,6 +172,24 @@ describe("the privacy policy", () => {
     expect(html).not.toContain("Clerk");
   });
 
+  it("says what happens with the email asked for before paying", () => {
+    const html = privacy();
+    const between = (from: string, to: string) =>
+      textOf(html.split(`id="${from}"`)[1].split(`id="${to}"`)[0]).replace(
+        /\s+/g,
+        " ",
+      );
+    expect(between("data", "purposes")).toMatch(/correo electrónico.*opcional/);
+    expect(between("providers", "transfers")).toMatch(
+      /Mercado Pago\s*\..*tu correo electrónico, si nos lo diste/,
+    );
+    expect(between("data-deletion", "rights")).toMatch(/tu correo electrónico/);
+    // The one case where a bare "no" is not an opt-out.
+    expect(between("opt-out", "data-deletion")).toMatch(
+      /si te preguntamos por tu mail.*no es una baja/i,
+    );
+  });
+
   it("only offers opt-out messages that really opt a number out", () => {
     const html = privacy();
     expect(OPT_OUT_EXAMPLES.length).toBeGreaterThan(0);

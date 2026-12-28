@@ -1,3 +1,4 @@
+import { isNews } from "@/src/domain/reversal";
 import type {
   Audit,
   Business,
@@ -87,8 +88,17 @@ export function createMemoryStore(initial: MemoryData = {}): Store {
           .sort(byCreation),
       );
     },
-    async updateBusiness(id, patch) {
-      return patchById<Business>(businesses, id, patch);
+    async updateBusiness(id, { design, payerEmail, ...patch }) {
+      const updated = patchById<Business>(businesses, id, patch);
+      // Null forgets an optional field, which a database reads back as absent.
+      const row = businesses.find((b) => b.id === id)!;
+      if (design === null) delete row.design;
+      else if (design !== undefined) row.design = design;
+      if (payerEmail === null) delete row.payerEmail;
+      else if (payerEmail !== undefined) row.payerEmail = payerEmail;
+      return design === undefined && payerEmail === undefined
+        ? updated
+        : copy(row);
     },
     async eraseBusinessData(id) {
       const own = (row: { businessId: string }) => row.businessId === id;
@@ -100,6 +110,9 @@ export function createMemoryStore(initial: MemoryData = {}): Store {
         (o) => own(o) && o.status === "PENDING" && o.preferenceId === null,
       );
       for (const order of orders.filter(own)) order.paymentUrl = null;
+      for (const business of businesses) {
+        if (business.id === id) delete business.payerEmail;
+      }
     },
     async removeBusiness(id) {
       const business = businesses.find((b) => b.id === id);
@@ -192,6 +205,11 @@ export function createMemoryStore(initial: MemoryData = {}): Store {
       const used = orders.some((o) => o.paymentId === paymentId);
       if (order?.status !== "PENDING" || used) return null;
       return patchById<Order>(orders, id, { status: "PAID", paymentId });
+    },
+    async recordReversal(id, reversal) {
+      const order = orders.find((o) => o.id === id);
+      if (!order || !isNews(order.reversal, reversal)) return null;
+      return patchById<Order>(orders, id, { reversal });
     },
 
     async addOptOut(optOut) {

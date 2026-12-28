@@ -9,9 +9,11 @@ import type {
   Order,
   OrderStatus,
   Preview,
+  Reversal,
   SearchTarget,
   Settings,
 } from "@/src/domain/types";
+import type { DesignId } from "@/src/domain/design";
 
 export type NewBusiness = Omit<Business, "id">;
 export type BusinessPatch = Partial<
@@ -19,7 +21,11 @@ export type BusinessPatch = Partial<
     Business,
     "state" | "offer" | "phone" | "siteData" | "handoff" | "contactedAt"
   >
->;
+> & {
+  /** Null forgets them. */
+  design?: DesignId | null;
+  payerEmail?: string | null;
+};
 export type NewMessage = Omit<Message, "id">;
 export type MessagePatch = Partial<Pick<Message, "status" | "externalId">>;
 export interface MessageFilter {
@@ -29,7 +35,7 @@ export interface MessageFilter {
   /** Inclusive lower bound of createdAt. */
   since?: Date;
 }
-export type NewOrder = Omit<Order, "id">;
+export type NewOrder = Omit<Order, "id" | "reversal">;
 export type OrderPatch = Partial<
   Pick<Order, "status" | "preferenceId" | "paymentUrl">
 >;
@@ -85,6 +91,11 @@ export interface Store {
    * not pending or the payment was already applied to an order.
    */
   markOrderPaid(id: string, paymentId: string): Promise<Order | null>;
+  /**
+   * Atomically records money going back, without touching the status. Returns
+   * null when the order does not exist or the report is not news.
+   */
+  recordReversal(id: string, reversal: Reversal): Promise<Order | null>;
 
   addOptOut(optOut: OptOut): Promise<void>;
   isOptedOut(phone: string): Promise<boolean>;

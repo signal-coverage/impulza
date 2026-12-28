@@ -12,6 +12,7 @@ import {
   hoursAgo,
   inbound,
   message,
+  NOW,
   outreach,
 } from "@/src/application/testFixtures";
 import type { Order, Preview, SiteData } from "@/src/domain/types";
@@ -197,6 +198,52 @@ describe("deliverOrder", () => {
     await deliverOrder(deps, "o1");
     expect((await read()).business.handoff).toBe(true);
     expect(deps.messenger.sent).toEqual([]);
+  });
+});
+
+describe("an order whose money went back", () => {
+  const takenBack = { kind: "REFUNDED" as const, amountArs: 1000, at: NOW };
+
+  it.each(["REFUNDED", "CHARGED_BACK"] as const)(
+    "sends nothing once it is %s",
+    async (kind) => {
+      const { deps, read } = await setup({
+        orders: [{ ...order, reversal: { ...takenBack, kind } }],
+      });
+      await deliverOrder(deps, "o1");
+      expect(deps.messenger.sent).toEqual([]);
+      expect((await read()).order.status).toBe("PAID");
+      expect((await read()).zip).toBeNull();
+    },
+  );
+
+  it("still delivers after a partial refund", async () => {
+    const { deps, read } = await setup({
+      orders: [{ ...order, reversal: { ...takenBack, kind: "PARTIAL_REFUND" } }],
+    });
+    await deliverOrder(deps, "o1");
+    expect((await read()).order.status).toBe("DELIVERED");
+  });
+
+  // It can happen while the site is being built.
+  it("sends nothing when the refund arrives while it is built", async () => {
+    const { deps } = await setup();
+    const put = deps.files.put.bind(deps.files);
+    deps.files.put = async (...args) => {
+      await put(...args);
+      await deps.store.recordReversal("o1", takenBack);
+    };
+    await deliverOrder(deps, "o1");
+    expect(deps.messenger.sent).toEqual([]);
+  });
+
+  it("is not reported as a delivery to make by hand", async () => {
+    const alerts = { send: vi.fn(async () => {}) };
+    const { deps } = await setup({
+      orders: [{ ...order, reversal: takenBack }],
+    });
+    await giveUpDelivery({ ...deps, alerts }, "o1");
+    expect(alerts.send).not.toHaveBeenCalled();
   });
 });
 

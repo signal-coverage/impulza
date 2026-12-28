@@ -1,5 +1,6 @@
 import { verifyMercadoPagoSignature } from "@/src/adapters/mercadopago/signature";
 import { confirmPayment } from "@/src/application/confirmPayment";
+import type { Clock } from "@/src/ports/clock";
 import type { Jobs } from "@/src/ports/jobs";
 import type { Payments } from "@/src/ports/payments";
 import type { Store } from "@/src/ports/store";
@@ -12,7 +13,13 @@ const answer = (status: number) => new Response(null, { status });
  * so Mercado Pago delivers again; confirming is idempotent.
  */
 export async function receivePaymentWebhook(
-  deps: { env: Env; store: Store; payments: Payments; jobs: Jobs },
+  deps: {
+    env: Env;
+    store: Store;
+    payments: Payments;
+    jobs: Jobs;
+    clock: Clock;
+  },
   request: Request,
 ): Promise<Response> {
   const secret = deps.env.mercadoPagoWebhookSecret;
