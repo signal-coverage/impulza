@@ -1,6 +1,7 @@
 /** Sample data for demo mode. Every business here is invented. */
 import type { MemoryData } from "@/src/adapters/memory/store";
 import { offerFor } from "@/src/domain/offer";
+import { startOfArgentinaDay } from "@/src/domain/schedule";
 import type {
   BusinessState,
   Message,
@@ -27,12 +28,12 @@ interface Sample {
 
 const hello: Array<["C" | "A", string]> = [
   ["C", "Hola, me interesa. ¿De qué se trata?"],
-  ["A", "¡Hola! Le preparo una muestra. ¿Qué servicios quiere destacar?"],
+  ["A", "¡Hola! Te preparo una muestra. ¿Qué servicios querés destacar?"],
 ];
 const preview: Array<["C" | "A", string]> = [
   ...hello,
   ["C", "Atención al público y envíos en el barrio."],
-  ["A", "Listo, le envié el enlace privado con la muestra."],
+  ["A", "Listo, te envié el enlace privado con la muestra."],
 ];
 
 const SAMPLES: Sample[] = [
@@ -74,7 +75,7 @@ function samplePreview(
     expiresAt: new Date(now.getTime() + 15 * 24 * HOUR),
     data: {
       name: "Estudio Contable Ríos",
-      tagline: "Sus números en orden, sin vueltas",
+      tagline: "Tus números en orden, sin vueltas",
       description:
         "Acompañamos a comercios y profesionales de Belgrano con sus impuestos, sueldos y trámites.",
       services: [
@@ -109,7 +110,7 @@ function orderPreviews(
       expiresAt: new Date(now.getTime() + 15 * 24 * HOUR),
       data: {
         name: place.name,
-        tagline: `Su ${owner.category} en ${owner.zone}`,
+        tagline: `Tu ${owner.category} en ${owner.zone}`,
         description: "",
         services: ["Atención personalizada"],
         hours: "Lunes a viernes de 9 a 18",
@@ -133,14 +134,21 @@ export function createDemo(now: Date): {
   const orders: Order[] = [];
   const optOuts: Required<MemoryData>["optOuts"] = [];
   const ago = (hours: number) => new Date(now.getTime() - hours * HOUR);
+  const sinceMidnight =
+    (now.getTime() - startOfArgentinaDay(now).getTime()) / HOUR;
 
   SAMPLES.forEach((sample, index) => {
     const id = `demo-biz-${index + 1}`;
     const placeId = `demo-place-${index + 1}`;
     const phone = `+54911555501${String(index + 1).padStart(2, "0")}`;
     const offer = offerFor(sample.site);
+    // Today's contacts stay today even just after midnight: the cap counts them.
     const contactedHours =
-      sample.contacted === undefined ? null : sample.contacted * 24 + 4;
+      sample.contacted === undefined
+        ? null
+        : sample.contacted === 0
+          ? Math.min(4, sinceMidnight)
+          : sample.contacted * 24 + 4;
     const contactedAt = contactedHours === null ? null : ago(contactedHours);
     const createdAt = ago((contactedHours ?? 2) + 1);
 
@@ -196,7 +204,10 @@ export function createDemo(now: Date): {
         },
         contactedAt,
       );
-      (sample.chat ?? []).forEach(([who, body], turn) => {
+      const chat = sample.chat ?? [];
+      // Half an hour apart, closer when that would reach into the future.
+      const gap = Math.min(0.5, contactedHours / (chat.length + 1));
+      chat.forEach(([who, body], turn) => {
         addMessage(
           {
             direction: who === "C" ? "IN" : "OUT",
@@ -204,7 +215,7 @@ export function createDemo(now: Date): {
             kind: "TEXT",
             body,
           },
-          ago(contactedHours - (turn + 1) * 0.5),
+          ago(contactedHours - (turn + 1) * gap),
         );
       });
     }

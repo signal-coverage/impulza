@@ -26,7 +26,7 @@ export function createFakePlaces(
 }
 
 export type SentMessage =
-  | { to: string; kind: "TEMPLATE"; params: [string, string] }
+  | { to: string; kind: "TEMPLATE"; params: [string] }
   | { to: string; kind: "TEXT"; body: string };
 
 /** Records what would have been sent; `respond` decides the outcome. */

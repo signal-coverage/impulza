@@ -23,7 +23,29 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toMatch(/never invent[^.]*price, discount or date/i);
     expect(prompt).toMatch(/untrusted/i);
     expect(prompt).toContain("Que te vean");
-    expect(prompt).toMatch(/neutral Spanish/i);
+  });
+
+  it("asks for Argentine voseo, in the chat and in the site copy", () => {
+    const prompt = buildSystemPrompt(lead, null);
+    expect(prompt).toMatch(/Argentine Spanish/i);
+    expect(prompt).toMatch(/voseo[^]*tenés[^]*querés/i);
+    expect(prompt).toMatch(/never "usted"[^.]*never "tú"/i);
+    expect(prompt).toMatch(/website copy/i);
+    expect(prompt).not.toMatch(/neutral Spanish/i);
+  });
+
+  it("tells the agent what the audit found, which no message said", () => {
+    const prompt = buildSystemPrompt(
+      { ...lead, offer: "REDESIGN" },
+      null,
+      ["No usa HTTPS"],
+    );
+    expect(prompt).toContain('"websiteProblems":["No usa HTTPS"]');
+    expect(prompt).toContain("a new version of their current website");
+  });
+
+  it("lists no problem when there is none to list", () => {
+    expect(buildSystemPrompt(lead, null)).not.toContain('"websiteProblems"');
   });
 
   it("passes the saved data as data", () => {

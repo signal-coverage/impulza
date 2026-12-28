@@ -88,26 +88,26 @@ async function advance(
   );
 }
 
-/** Findings of a redesign, or null when there is nothing honest to say. */
-async function findingsFor(
+/** A redesign is only offered when the audit found something to improve. */
+async function hasSomethingToImprove(
   deps: Deps,
   business: Business,
   place: PlaceSummary,
-): Promise<string[] | null> {
+): Promise<boolean> {
   let audit = await deps.store.getAudit(business.id);
   if (!audit) {
-    if (!place.website) return null;
+    if (!place.website) return false;
     try {
       audit = await auditSite(deps, business, place.website);
     } catch (error) {
       if (error instanceof NotConfiguredError) throw error;
       console.warn("Audit failed", error);
-      return null;
+      return false;
     }
   }
-  if (audit.findings.length > 0) return audit.findings;
+  if (audit.findings.length > 0) return true;
   await advance(deps.store, business.id, "LOST");
-  return null;
+  return false;
 }
 
 async function contact(
@@ -131,16 +131,15 @@ async function contact(
   if (templates.some((m) => m.status === "SENDING")) return "SKIPPED";
   if (business.handoff || !business.phone || !place) return "SKIPPED";
 
-  const findings =
-    business.offer === "REDESIGN"
-      ? await findingsFor(deps, business, place)
-      : [];
-  if (!findings) return "SKIPPED";
+  if (
+    business.offer === "REDESIGN" &&
+    !(await hasSomethingToImprove(deps, business, place))
+  ) {
+    return "SKIPPED";
+  }
 
   const params = firstMessageParams({
     name: business.siteData?.name || place.name,
-    offer: business.offer,
-    findings,
   });
   const result = await sendToBusiness(
     deps,

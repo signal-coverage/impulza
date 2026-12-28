@@ -8,7 +8,7 @@ export type SendResult =
  * when the outcome is unknown (network or server error): it may have left.
  */
 export interface Messenger {
-  sendTemplate(to: string, params: [string, string]): Promise<SendResult>;
+  sendTemplate(to: string, params: [string]): Promise<SendResult>;
   sendText(to: string, body: string): Promise<SendResult>;
   downloadMedia(id: string): Promise<{ bytes: Uint8Array; mime: string }>;
 }

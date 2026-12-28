@@ -8,7 +8,7 @@ import type { Store } from "@/src/ports/store";
 const WINDOW_MS = 24 * 60 * 60_000;
 
 export type OutboundMessage =
-  | { kind: "TEMPLATE"; params: [string, string] }
+  | { kind: "TEMPLATE"; params: [string] }
   | { kind: "TEXT"; body: string };
 
 export type SendOutcome =
@@ -60,7 +60,7 @@ async function record(
     kind: msg.kind,
     // The business name is Maps content, which is never stored.
     body: template
-      ? renderFirstMessage(["[nombre del negocio]", msg.params[1]])
+      ? renderFirstMessage(["[nombre del negocio]"])
       : msg.body,
     // The unique externalId makes the claim atomic across processes.
     externalId: template ? `claim:${businessId}` : null,

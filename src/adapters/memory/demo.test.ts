@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDemo, demoSearch } from "@/src/adapters/memory/demo";
 import { normalizeArPhone } from "@/src/domain/phone";
+import { startOfArgentinaDay } from "@/src/domain/schedule";
 
 const now = new Date("2026-12-27T15:00:00Z");
 
@@ -47,6 +48,25 @@ describe("demo data", () => {
   it("has a preview behind every order", () => {
     const withPreview = new Set(data.previews!.map((p) => p.businessId));
     expect(data.orders!.every((o) => withPreview.has(o.businessId))).toBe(true);
+  });
+
+  it("addresses clients with voseo, never usted", () => {
+    const text = [
+      ...data.messages!.filter((m) => m.author === "AGENT").map((m) => m.body),
+      ...data.previews!.map((p) => p.data.tagline),
+    ].join("\n");
+    expect(text).not.toMatch(/(^|\s)(usted|le|su|sus|quiere)(?=\s|[.,?!]|$)/im);
+    expect(text).toContain("querés");
+  });
+
+  it("keeps today's contacts today just after midnight in Argentina", () => {
+    const night = new Date("2026-12-27T04:00:00Z"); // 01:00 in Buenos Aires
+    const { data: atNight } = createDemo(night);
+    const today = atNight.businesses!.filter(
+      (b) => b.contactedAt && b.contactedAt >= startOfArgentinaDay(night),
+    );
+    expect(today).toHaveLength(2);
+    expect(atNight.messages!.every((m) => m.createdAt <= night)).toBe(true);
   });
 
   it("stays paused", () => {

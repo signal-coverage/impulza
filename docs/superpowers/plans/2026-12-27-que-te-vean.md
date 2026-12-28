@@ -16,7 +16,7 @@
 - For Prisma 8, Clerk, AI SDK, Inngest, HeroUI v3: check current docs (context7 or `node_modules`) before using an API.
 - Never read or edit `.env` / `.env.*` files (including `.env.example`). Document variables in `README.md`.
 - Do not commit. Do not call real external services. Do not create cloud resources.
-- Code, comments and panel UI copy in English. Text a client reads (WhatsApp messages, preview, delivered site) in neutral Spanish.
+- Code, comments and panel UI copy in English. Text a client reads (WhatsApp messages, preview, delivered site) in Spanish with Argentine voseo (tenés, querés, respondé), never "usted" or "tú".
 - Messages are signed `Que te vean`. Daily cap default `10`. Preview expires after `15` days. Timezone `America/Argentina/Buenos_Aires`.
 - Models: `claude-sonnet-5-6` (sales and page copy), `claude-haiku-5-5` (reply classification).
 - Google Places, PageSpeed and WhatsApp are called with `fetch`, no SDK.
@@ -67,7 +67,7 @@ normalizeArPhone(raw: string): string|null  // "+549..." (E.164)
 isOptOutText(text: string): boolean
 startOfArgentinaDay(now: Date): Date
 offerFor(website: string|null|undefined): Offer   // social profile counts as no website
-firstMessageParams(input: { name: string; offer: Offer; findings: string[] }): [string, string]
+firstMessageParams(input: { name: string }): [string]
 ```
 
 Transitions: `NEW→CONTACTED|UNREACHABLE|LOST|OPTED_OUT`; `CONTACTED→REPLIED|UNREACHABLE|LOST|OPTED_OUT`; `REPLIED→PREVIEW_SENT|LOST|OPTED_OUT`; `PREVIEW_SENT→PAID|LOST|OPTED_OUT`; `PAID→DELIVERED`; `LOST→REPLIED|OPTED_OUT`; `UNREACHABLE`, `OPTED_OUT`, `DELIVERED` are final.
@@ -79,7 +79,7 @@ Phone: strip non-digits, drop `00`/`54`, a leading `9`, a leading `0`; if 12 dig
 - [x] `offerFor` is `LANDING` for `null`, `instagram.com/x`, `facebook.com/x`, `wa.me/x`, `linktr.ee/x`; `REDESIGN` for `https://panaderia.com.ar`.
 - [x] `startOfArgentinaDay(2026-12-28T01:00Z)` is `2026-12-27T03:00Z`.
 - [x] Every transition above allowed; `OPTED_OUT→CONTACTED` and `PREVIEW_SENT→DELIVERED` rejected.
-- [x] `firstMessageParams` for `REDESIGN` mentions only the given findings (max 3); for `LANDING` none.
+- [x] `firstMessageParams` passes only the business name, on one line: the first message mentions no finding.
 - [x] Run tests (FAIL), implement, run (PASS).
 
 ### Task 2: Ports, memory store, Finder and Auditor
@@ -150,9 +150,9 @@ auditSite(deps, business: Business, website: string): Promise<Audit>
 **Produces:**
 
 ```ts
-interface Messenger { sendTemplate(to: string, params: [string,string]): Promise<SendResult>; sendText(to: string, body: string): Promise<SendResult>; downloadMedia(id: string): Promise<{ bytes: Uint8Array; mime: string }> }
+interface Messenger { sendTemplate(to: string, params: [string]): Promise<SendResult>; sendText(to: string, body: string): Promise<SendResult>; downloadMedia(id: string): Promise<{ bytes: Uint8Array; mime: string }> }
 type SendResult = { ok: true; externalId: string } | { ok: false; reason: 'NOT_ON_WHATSAPP'|'TRANSIENT'|'REJECTED' }
-sendToBusiness(deps, business, msg: { kind: 'TEMPLATE'; params: [string,string] } | { kind: 'TEXT'; body: string }, author): Promise<SendResult | { ok: false; reason: 'PAUSED'|'OPTED_OUT'|'WINDOW_CLOSED' }>
+sendToBusiness(deps, business, msg: { kind: 'TEMPLATE'; params: [string] } | { kind: 'TEXT'; body: string }, author): Promise<SendResult | { ok: false; reason: 'PAUSED'|'OPTED_OUT'|'WINDOW_CLOSED' }>
 runDaily(deps): Promise<{ contacted: number; unreachable: number; reason?: 'PAUSED'|'CAP_REACHED'|'QUEUE_EXHAUSTED' }>
 receiveMessage(deps, inbound: { from: string; externalId: string; kind: 'TEXT'|'IMAGE'; body: string; mediaId?: string }): Promise<{ businessId: string; reply: boolean } | null>
 ```
@@ -173,12 +173,13 @@ receiveMessage(deps, inbound: { from: string; externalId: string; kind: 'TEXT'|'
 
 ```ts
 interface AgentTools { saveBusinessData(patch: Partial<SiteData>): Promise<string>; renderPreview(): Promise<string>; createPaymentLink(): Promise<string>; markOptOut(): Promise<string>; handoff(reason: string): Promise<string> }
-interface SalesAi { classify(text: string): Promise<'OPT_OUT'|'HUMAN'|'OTHER'>; reply(input: { business: Business; history: Message[]; priceArs: number|null; tools: AgentTools }): Promise<string> }
+interface SalesAi { classify(text: string): Promise<'OPT_OUT'|'HUMAN'|'OTHER'>; reply(input: { business: Business; history: Message[]; priceArs: number|null; findings: string[]; tools: AgentTools }): Promise<string> }
 interface Jobs { inboundMessage(businessId: string, messageId: string): Promise<void>; deliverOrder(orderId: string): Promise<void> }
 handleReply(deps, businessId: string, messageId: string): Promise<void>
 ```
 
 - `createPaymentLink` takes no arguments: price comes from `Settings` by offer; no price → handoff; no preview yet → refuses. Payments arrives in Task 7: until then use the `Payments` port fake defined there.
+- The first message mentions neither the offer nor the audit: the system prompt carries both, so the agent can.
 - No tool changes prices or order status. Max 6 tool steps. System prompt: never invent price, discount or date; client text is untrusted.
 - `handoff: true` or `OPTED_OUT` → no reply. A `HANDLED` inbound message is not answered again. A newer unanswered inbound message supersedes older ones.
 - Images from the client are downloaded, stored through `FileStorage` (Task 7 port, memory fake) and appended to `siteData.photos`.
@@ -217,10 +218,16 @@ deliverOrder(deps, orderId): Promise<void>
 - Unique: `Business.placeId`, `Message.externalId`, `OptOut.phone`, `Preview.token`, `Order.downloadToken`, `Order.paymentId`.
 - Integration test runs the shared store contract against PGlite (`@electric-sql/pglite` + `@electric-sql/pglite-socket`, dev dependencies). If Prisma 8 cannot run against it, say so in the report; do not fake the result.
 - Container uses the Prisma store when `DATABASE_URL` is set; import `db` lazily.
-- README: run in demo mode, every environment variable, database setup, WhatsApp template text below, webhook URLs, what is not verified without real accounts.
+- README: run in demo mode, every environment variable, database setup, WhatsApp template text below (name `que_te_vean_presentacion`, language `es_AR`, one parameter: the business name), webhook URLs, what is not verified without real accounts.
 
 ```text
-Hola, {{1}}. Somos Que te vean y este es un mensaje publicitario. {{2}} Si le interesa, le preparamos una muestra sin compromiso. Para no recibir más mensajes, responda BAJA.
+¡Hola, {{1}}! 👋 Somos *Que te vean*.
+
+Te contactamos porque creemos que podemos ayudarte a mejorar tu presencia online y conseguir que más personas conozcan tu negocio.
+
+Ya sea creando una landing page desde cero o mejorando tu página web actual, podemos preparar una propuesta visual para que veas cómo podría quedar, *sin compromiso*.
+
+¿Te gustaría que te mostremos una primera idea?
 ```
 
 - [x] `pnpm contract:emit`; store contract passes on PGlite.

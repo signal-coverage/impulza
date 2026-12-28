@@ -1,4 +1,4 @@
-/** The delivered page. All text a visitor reads is neutral Spanish. */
+/** The delivered page. All text a visitor reads uses Argentine voseo. */
 // A standalone static file, not a Next page: plain <head> and <img> on purpose.
 /* eslint-disable @next/next/no-head-element, @next/next/no-img-element */
 import type { SiteData } from "@/src/domain/types";
@@ -15,7 +15,7 @@ function WhatsAppButton({ url }: { url: string | null }) {
   if (!url) return null;
   return (
     <a className="button" href={url} rel="noopener">
-      Escríbanos por WhatsApp
+      Escribinos por WhatsApp
     </a>
   );
 }

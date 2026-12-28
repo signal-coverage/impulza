@@ -13,7 +13,7 @@ import type { Messenger } from "@/src/ports/messenger";
 
 const template = {
   kind: "TEMPLATE" as const,
-  params: ["La Espiga", "Vimos que no tiene sitio web."] as [string, string],
+  params: ["La Espiga"] as [string],
 };
 const text = { kind: "TEXT" as const, body: "Hola, le escribo." };
 const target = business("b1");
@@ -36,8 +36,7 @@ describe("sendToBusiness", () => {
       status: "SENT",
       externalId: result.ok && result.externalId,
     });
-    expect(recorded.body).toContain("Vimos que no tiene sitio web.");
-    expect(recorded.body).toContain("BAJA");
+    expect(recorded.body).toContain("¿Te gustaría que te mostremos");
     // The name comes from Maps, and Maps content is not stored.
     expect(recorded.body).not.toContain("La Espiga");
   });

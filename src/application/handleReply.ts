@@ -108,6 +108,7 @@ export async function handleReply(
       business: (await store.getBusiness(businessId))!,
       history: [...earlier, ...pending],
       priceArs: priceFor(business.offer, settings),
+      findings: (await store.getAudit(businessId))?.findings ?? [],
       tools,
     });
   } catch (error) {

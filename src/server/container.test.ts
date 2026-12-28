@@ -88,7 +88,7 @@ describe("createContainer with a database", () => {
       }),
     );
     await expect(
-      container.messenger.sendTemplate("+5491123456789", ["a", "b"]),
+      container.messenger.sendTemplate("+5491123456789", ["a"]),
     ).rejects.toThrow(NotConfiguredError);
     expect(container.canSimulateReply).toBe(false);
   });
@@ -108,7 +108,7 @@ describe("messenger", () => {
     );
     vi.stubGlobal("fetch", fetchFn);
     const { messenger } = createContainer(readEnv(source));
-    const result = await messenger.sendTemplate("+5491123456789", ["a", "b"]);
+    const result = await messenger.sendTemplate("+5491123456789", ["a"]);
     return { fetchFn, result };
   }
 
@@ -278,6 +278,7 @@ describe("the demo agent", () => {
       business: business!,
       history: [],
       priceArs: null,
+      findings: [],
       tools: {
         saveBusinessData,
         renderPreview: nothing,
@@ -352,7 +353,7 @@ describe("when messages reach real people", () => {
       readEnv({ ...live, DATABASE_URL: "" }),
     );
     await expect(
-      messenger.sendTemplate("+5491123456789", ["a", "b"]),
+      messenger.sendTemplate("+5491123456789", ["a"]),
     ).rejects.toThrow(NotConfiguredError);
     expect(fetchFn).not.toHaveBeenCalled();
     expect(canSimulateReply).toBe(false);

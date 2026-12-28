@@ -16,6 +16,8 @@ export interface ReplyInput {
   /** Oldest first; the messages still to be answered come last. */
   history: Message[];
   priceArs: number | null;
+  /** Problems the audit found in the client's current website. */
+  findings: string[];
   tools: AgentTools;
 }
 

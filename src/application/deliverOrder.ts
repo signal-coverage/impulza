@@ -13,7 +13,7 @@ import type { Store } from "@/src/ports/store";
 export const deliveryKey = (orderId: string) => `deliveries/${orderId}.zip`;
 
 const deliveryMessage = (url: string) =>
-  `¡Gracias por su pago! Ya puede descargar su sitio web desde este enlace privado: ${url}\nQue te vean`;
+  `¡Gracias por tu pago! Ya podés descargar tu sitio web desde este enlace privado: ${url}\nQue te vean`;
 
 /** Zips and stores the final site. Null when there is no preview to build. */
 export async function buildDelivery(
