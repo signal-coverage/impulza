@@ -48,6 +48,10 @@ model Message {
   status     String
   createdAt  DateTime
   mediaId    String?
+  // Of a template. Null is a first message sent before there were others.
+  purpose    String?
+  // Set when it went to the test recipient instead of the business.
+  testSend   Boolean?
 
   @@index([businessId])
   @@index([createdAt])
@@ -101,4 +105,7 @@ model Settings {
   testRecipient    String?
   priceLandingArs  BigInt(as: number)?
   priceRedesignArs BigInt(as: number)?
+  // Nullable so that code from before these columns can still insert the row.
+  followUpEnabled  Boolean?
+  templates        Json(storage: jsonb)?
 }

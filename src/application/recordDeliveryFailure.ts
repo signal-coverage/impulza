@@ -2,6 +2,7 @@ import {
   handOffToOwner,
   type OwnerAlerts,
 } from "@/src/application/ownerAlerts";
+import { purposeOf } from "@/src/domain/recontact";
 import { senderPhone } from "@/src/domain/sender";
 import { canTransition } from "@/src/domain/state";
 import type { Store } from "@/src/ports/store";
@@ -24,12 +25,15 @@ export async function recordDeliveryFailure(
   const business = await store.getBusiness(message.businessId);
   if (!business) return;
   await store.updateMessage(message.id, { status: "FAILED" });
-  // A reply or a download link was already taken as sent: someone has to know.
-  if (message.kind !== "TEMPLATE") {
+  const purpose = message.kind === "TEMPLATE" ? purposeOf(message) : null;
+  // A reply, a download link or a resume the owner asked for was already taken
+  // as sent: someone has to know.
+  if (purpose === null || purpose === "RESUME") {
     await handOffToOwner(deps, message.businessId);
     return;
   }
-  if (failure.reason !== "NOT_ON_WHATSAPP") return;
+  // A failed follow-up says nothing new: the first message did arrive.
+  if (purpose !== "FIRST" || failure.reason !== "NOT_ON_WHATSAPP") return;
 
   // In a test run the failed number is the owner's, not the business's.
   if (business.phone !== senderPhone(failure.recipient)) return;

@@ -1,86 +1,152 @@
-import { renderFirstMessage } from "@/src/domain/messages";
-import type { Business, Message, MessageAuthor } from "@/src/domain/types";
+import {
+  createTemplates,
+  type Templates,
+} from "@/src/application/templates";
+import { renderTemplate } from "@/src/domain/messages";
+import {
+  countSentToday,
+  followUpDue,
+  followUpShare,
+  mayHaveLeft,
+  purposeOf,
+  resumeState,
+  templatesFor,
+  windowOpen,
+} from "@/src/domain/recontact";
+import { startOfArgentinaDay } from "@/src/domain/schedule";
+import type {
+  Business,
+  Message,
+  MessageAuthor,
+  Settings,
+  TemplatePurpose,
+} from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
 import { NotConfiguredError } from "@/src/ports/errors";
 import type { Messenger, SendResult } from "@/src/ports/messenger";
 import type { Store } from "@/src/ports/store";
 
-const WINDOW_MS = 24 * 60 * 60_000;
-
 export type OutboundMessage =
-  | { kind: "TEMPLATE"; params: [string] }
+  | { kind: "TEMPLATE"; purpose?: TemplatePurpose; params: [string] }
   | { kind: "TEXT"; body: string };
 
 export type SendOutcome =
   | SendResult
   | {
       ok: false;
-      reason: "PAUSED" | "OPTED_OUT" | "WINDOW_CLOSED" | "ALREADY_SENT";
+      reason:
+        | "PAUSED"
+        | "OPTED_OUT"
+        | "WINDOW_CLOSED"
+        | "ALREADY_SENT"
+        | "NOT_DUE"
+        | "CAP_REACHED";
     };
 
-type Deps = { store: Store; messenger: Messenger; clock: Clock };
+export interface OutboxDeps {
+  store: Store;
+  messenger: Messenger;
+  clock: Clock;
+  /** Without it, the chosen or default templates with their known text. */
+  templates?: Templates;
+}
 
-const refused = (
-  reason: Extract<SendOutcome, { ok: false }>["reason"],
-): SendOutcome => ({ ok: false, reason });
+type Refusal = Extract<SendOutcome, { ok: false }>["reason"];
 
-/** A first message that left, or may have left. */
-const blocksTemplate = (message: Message) =>
-  message.status === "SENDING" || message.status === "SENT";
+const refused = (reason: Refusal): SendOutcome => ({ ok: false, reason });
 
-async function hasFirstMessage(
-  store: Store,
-  businessId: string,
-  exceptId?: string,
+/** Why this template may not be sent now, from the business's history. */
+function templateRefusal(
+  business: Business,
+  messages: Message[],
+  purpose: TemplatePurpose,
+  settings: Settings,
+  now: Date,
+): Refusal | null {
+  const context = { now, testRecipient: settings.testRecipient };
+  if (purpose === "FIRST") {
+    return templatesFor(messages, "FIRST").some(mayHaveLeft)
+      ? "ALREADY_SENT"
+      : null;
+  }
+  if (purpose === "FOLLOW_UP") {
+    return settings.followUpEnabled &&
+      followUpDue(business, messages, context)
+      ? null
+      : "NOT_DUE";
+  }
+  const state = resumeState(business, messages, context);
+  if (state === "USED") return "ALREADY_SENT";
+  return state === "READY" ? null : "NOT_DUE";
+}
+
+/** Whether today still has room for one more that is not a first message. */
+async function capReached(
+  { store, clock }: OutboxDeps,
+  purpose: TemplatePurpose,
+  { dailyCap }: Settings,
 ): Promise<boolean> {
-  const templates = await store.listMessages({
-    businessId,
+  const now = clock.now();
+  const today = await store.listMessages({
     direction: "OUT",
     kind: "TEMPLATE",
+    since: startOfArgentinaDay(now),
   });
-  return templates.some((m) => m.id !== exceptId && blocksTemplate(m));
+  if (countSentToday(today, now) >= dailyCap) return true;
+  if (purpose !== "FOLLOW_UP") return false;
+  const followUps = today.filter((m) => purposeOf(m) === "FOLLOW_UP");
+  return countSentToday(followUps, now) >= followUpShare(dailyCap);
+}
+
+/** One key per message that may exist only once, held while it is sent. */
+function claimKey(
+  businessId: string,
+  purpose: TemplatePurpose,
+  messages: Message[],
+): string {
+  if (purpose === "FIRST") return `claim:${businessId}`;
+  if (purpose === "FOLLOW_UP") return `claim:follow-up:${businessId}`;
+  // Per quiet period, so a send that never confirmed does not block the next.
+  const last = messages.filter((m) => m.direction === "IN").at(-1);
+  return `claim:resume:${businessId}:${last?.createdAt.getTime()}`;
 }
 
 /**
  * Records the message before it is sent. Returns null when another call holds
- * or has used the business's only first message.
+ * or has used this template for the business.
  */
 async function record(
-  deps: Deps,
-  businessId: string,
-  msg: OutboundMessage,
-  author: MessageAuthor,
+  deps: OutboxDeps,
+  business: Business,
+  message: Pick<Message, "author" | "kind" | "body" | "purpose" | "test">,
+  claim: {
+    key: string;
+    stillAllowed: (others: Message[]) => boolean;
+  } | null,
 ): Promise<Message | null> {
   const { store, clock } = deps;
-  const template = msg.kind === "TEMPLATE";
   const saved = await store.insertMessage({
-    businessId,
+    ...message,
+    businessId: business.id,
     direction: "OUT",
-    author,
-    kind: msg.kind,
-    // The business name is Maps content, which is never stored.
-    body: template
-      ? renderFirstMessage(["[nombre del negocio]"])
-      : msg.body,
     // The unique externalId makes the claim atomic across processes.
-    externalId: template ? `claim:${businessId}` : null,
+    externalId: claim?.key ?? null,
     status: "SENDING",
     createdAt: clock.now(),
   });
+  if (!saved || !claim) return saved;
   // Another call may have finished between the first check and this claim.
-  if (saved && template && (await hasFirstMessage(store, businessId, saved.id))) {
-    await store.updateMessage(saved.id, {
-      status: "FAILED",
-      externalId: null,
-    });
-    return null;
+  const messages = await store.listMessages({ businessId: business.id });
+  if (claim.stillAllowed(messages.filter((m) => m.id !== saved.id))) {
+    return saved;
   }
-  return saved;
+  await store.updateMessage(saved.id, { status: "FAILED", externalId: null });
+  return null;
 }
 
 /** The only way a message reaches a client. */
 export async function sendToBusiness(
-  deps: Deps,
+  deps: OutboxDeps,
   business: Business,
   msg: OutboundMessage,
   author: MessageAuthor,
@@ -92,44 +158,77 @@ export async function sendToBusiness(
   if (!phone) return refused("REJECTED");
   if (await store.isOptedOut(phone)) return refused("OPTED_OUT");
 
-  if (msg.kind === "TEXT") {
-    const inbound = await store.listMessages({
-      businessId: business.id,
-      direction: "IN",
-    });
-    const last = inbound.at(-1);
-    if (!last || clock.now().getTime() - last.createdAt.getTime() >= WINDOW_MS) {
-      return refused("WINDOW_CLOSED");
-    }
-  } else if (await hasFirstMessage(store, business.id)) {
-    return refused("ALREADY_SENT");
-  }
+  const messages = await store.listMessages({ businessId: business.id });
+  const test = settings.testRecipient ? ({ test: true } as const) : {};
+  const to = settings.testRecipient ?? phone;
+  let saved: Message | null;
+  let send: () => Promise<SendResult>;
 
-  const saved = await record(deps, business.id, msg, author);
+  if (msg.kind === "TEXT") {
+    if (!windowOpen(messages, clock.now())) return refused("WINDOW_CLOSED");
+    saved = await record(
+      deps,
+      business,
+      { author, kind: "TEXT", body: msg.body, ...test },
+      null,
+    );
+    send = () => messenger.sendText(to, msg.body);
+  } else {
+    const purpose = msg.purpose ?? "FIRST";
+    const refusal = (history: Message[]) =>
+      templateRefusal(business, history, purpose, settings, clock.now());
+    const reason = refusal(messages);
+    if (reason) return refused(reason);
+    // First messages are counted by the run that sends them.
+    if (purpose !== "FIRST" && (await capReached(deps, purpose, settings))) {
+      return refused("CAP_REACHED");
+    }
+
+    const templates =
+      deps.templates ?? createTemplates({ clock: deps.clock });
+    const { name, language, text } = await templates.forSending(
+      settings,
+      purpose,
+    );
+    saved = await record(
+      deps,
+      business,
+      {
+        author,
+        kind: "TEMPLATE",
+        purpose,
+        // The business name is Maps content, which is never stored.
+        body: renderTemplate(text, "[nombre del negocio]"),
+        ...test,
+      },
+      {
+        key: claimKey(business.id, purpose, messages),
+        stillAllowed: (others) => !refusal(others),
+      },
+    );
+    send = () => messenger.sendTemplate(to, { name, language }, msg.params);
+  }
   if (!saved) return refused("ALREADY_SENT");
 
+  const { id } = saved;
   const fail = () =>
-    store.updateMessage(saved.id, { status: "FAILED", externalId: null });
-  const to = settings.testRecipient ?? phone;
+    store.updateMessage(id, { status: "FAILED", externalId: null });
   let result: SendResult;
   try {
-    result =
-      msg.kind === "TEMPLATE"
-        ? await messenger.sendTemplate(to, msg.params)
-        : await messenger.sendText(to, msg.body);
+    result = await send();
   } catch (error) {
     // Without credentials nothing was sent, so the number stays available.
     if (error instanceof NotConfiguredError) {
       await fail();
       throw error;
     }
-    // Unknown outcome: stays SENDING, which blocks another first message.
+    // Unknown outcome: stays SENDING, which blocks sending it again.
     console.warn("Send with unknown outcome", error);
     return refused("TRANSIENT");
   }
 
   if (result.ok) {
-    await store.updateMessage(saved.id, {
+    await store.updateMessage(id, {
       status: "SENT",
       externalId: result.externalId,
     });

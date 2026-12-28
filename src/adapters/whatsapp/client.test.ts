@@ -4,8 +4,6 @@ import { createWhatsAppClient } from "@/src/adapters/whatsapp/client";
 const config = {
   token: "secret-token",
   phoneNumberId: "123",
-  templateName: "presentacion",
-  templateLanguage: "es_AR",
 };
 
 const json = (body: unknown, status = 200) =>
@@ -27,8 +25,9 @@ const sentBody = (fetchFn: ReturnType<typeof setup>["fetchFn"]) =>
 describe("WhatsApp client", () => {
   it("sends the template with its one parameter", async () => {
     const { client, fetchFn } = setup(accepted);
+    const template = { name: "presentacion", language: "es_AR" };
     expect(
-      await client.sendTemplate("+5491123456789", ["La Espiga"]),
+      await client.sendTemplate("+5491123456789", template, ["La Espiga"]),
     ).toEqual({ ok: true, externalId: "wamid.1" });
 
     const [url, init] = fetchFn.mock.calls[0];

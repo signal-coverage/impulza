@@ -153,6 +153,22 @@ export function describeStoreContract(
         expect((await store.getMessage(saved!.id))?.mediaId).toBe("media-1");
       });
 
+      it("keeps what a template was for and where it went", async () => {
+        const plain = await store.insertMessage(message("b1", null));
+        const followUp = await store.insertMessage({
+          ...message("b1", null),
+          purpose: "FOLLOW_UP",
+          test: true,
+        });
+        const read = await store.getMessage(plain!.id);
+        expect(read).not.toHaveProperty("purpose");
+        expect(read).not.toHaveProperty("test");
+        expect(await store.getMessage(followUp!.id)).toMatchObject({
+          purpose: "FOLLOW_UP",
+          test: true,
+        });
+      });
+
       it("accepts several messages without externalId", async () => {
         await store.insertMessage(message("b1", null));
         expect(await store.insertMessage(message("b1", null))).toBeTruthy();
@@ -400,6 +416,26 @@ export function describeStoreContract(
           testRecipient: null,
           priceLandingArs: null,
           priceRedesignArs: null,
+          followUpEnabled: false,
+          templates: {},
+        });
+      });
+
+      it("keeps the chosen templates and the follow-up switch", async () => {
+        const templates = {
+          FIRST: { name: "hola", language: "es_AR", text: "¡Hola, {{1}}!" },
+          RESUME: { name: "volver", language: "en", text: "Hi {{1}}" },
+        };
+        await store.updateSettings({ followUpEnabled: true, templates });
+        await store.updateSettings({ dailyCap: 5 });
+        expect(await store.getSettings()).toMatchObject({
+          followUpEnabled: true,
+          templates,
+        });
+        await store.updateSettings({ followUpEnabled: false, templates: {} });
+        expect(await store.getSettings()).toMatchObject({
+          followUpEnabled: false,
+          templates: {},
         });
       });
 

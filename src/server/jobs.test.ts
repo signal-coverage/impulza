@@ -29,6 +29,20 @@ describe("jobHandlers", () => {
   });
 });
 
+describe("a delivery out of retries", () => {
+  it("leaves the chat to the owner", async () => {
+    const container = createContainer(readEnv(env), {
+      clock: fixedClock(NOW),
+    });
+    const [order] = await container.store.listOrders({ status: "PAID" });
+
+    await jobHandlers(container).deliveryFailed(order.id);
+
+    const business = await container.store.getBusiness(order.businessId);
+    expect(business?.handoff).toBe(true);
+  });
+});
+
 describe("inngestEndpoint", () => {
   const request = () => new Request("http://localhost/api/inngest");
 

@@ -39,6 +39,25 @@ describe("axisMax", () => {
 });
 
 describe("describeRun", () => {
+  it("counts the follow-ups when there were any", () => {
+    expect(
+      describeRun({ contacted: 3, unreachable: 0, followedUp: 2 }),
+    ).toBe("Contacted 3, unreachable 0. Followed up 2.");
+  });
+
+  it("says when the follow-up was refused", () => {
+    expect(
+      describeRun({
+        contacted: 1,
+        unreachable: 0,
+        followUpsFailed: true,
+        reason: "QUEUE_EXHAUSTED",
+      }),
+    ).toBe(
+      "Contacted 1, unreachable 0. WhatsApp kept refusing the follow-up. No more candidates in the active targets.",
+    );
+  });
+
   it("summarizes a run and why it stopped", () => {
     expect(
       describeRun({ contacted: 10, unreachable: 2, reason: "CAP_REACHED" }),

@@ -11,6 +11,7 @@ import { DeleteBusiness } from "@/src/ui/business/DeleteBusiness";
 import { DemoTools } from "@/src/ui/business/DemoTools";
 import { OrderLinks } from "@/src/ui/business/OrderLinks";
 import { ReplyForm } from "@/src/ui/business/ReplyForm";
+import { ResumeChat } from "@/src/ui/business/ResumeChat";
 import { formatArs, formatShortDate, stateLabel } from "@/src/ui/format";
 import { Notices } from "@/src/ui/Notices";
 import { Panel } from "@/src/ui/Panel";
@@ -164,6 +165,11 @@ export function BusinessDetail({ id }: { id: string }) {
             </div>
             <Panel title="Conversation">
               <Conversation messages={detail.messages} />
+              <ResumeChat
+                id={id}
+                state={detail.resume}
+                handoff={detail.business.handoff}
+              />
               <ReplyForm id={id} />
             </Panel>
           </div>

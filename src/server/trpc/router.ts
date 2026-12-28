@@ -6,6 +6,11 @@ import { runDaily } from "@/src/application/dailyRun";
 import { deleteBusiness } from "@/src/application/deleteBusiness";
 import { findNow } from "@/src/application/findNow";
 import { getStats } from "@/src/application/getStats";
+import { resumeChat, type ResumeOutcome } from "@/src/application/resumeChat";
+import {
+  chooseTemplate,
+  TemplateChoiceError,
+} from "@/src/application/templates";
 import { sendToBusiness, type SendOutcome } from "@/src/application/outbox";
 import { normalizeArPhone } from "@/src/domain/phone";
 import {
@@ -16,6 +21,7 @@ import {
 } from "@/src/domain/pipeline";
 import { assertTransition } from "@/src/domain/state";
 import type { Store } from "@/src/ports/store";
+import { TemplateListError } from "@/src/ports/templates";
 import type { Container } from "@/src/server/container";
 import { configuredServices } from "@/src/server/env";
 import { simulatePayment, simulateReply } from "@/src/server/simulation";
@@ -47,8 +53,16 @@ const settingsPatch = z
       .nullable(),
     priceLandingArs: price,
     priceRedesignArs: price,
+    followUpEnabled: z.boolean(),
   })
   .partial();
+
+const templateChoice = z.object({
+  purpose: z.enum(["FIRST", "FOLLOW_UP", "RESUME"]),
+  template: z
+    .object({ name: z.string().min(1), language: z.string().min(1) })
+    .nullable(),
+});
 
 const listRequest = z
   .object({
@@ -85,9 +99,24 @@ const SEND_ERRORS: Record<
   WINDOW_CLOSED:
     "WhatsApp only allows free text within 24 hours of the client's last message.",
   ALREADY_SENT: "The first message was already sent.",
+  NOT_DUE: "This message is not due for this business.",
+  CAP_REACHED: "The daily cap is reached. Raise it in Settings or try tomorrow.",
   NOT_ON_WHATSAPP: "This number is not on WhatsApp.",
   TRANSIENT: "WhatsApp did not confirm the message. Check before retrying.",
   REJECTED: "WhatsApp refused the message.",
+};
+
+const RESUME_ERRORS: Record<
+  Extract<ResumeOutcome, { ok: false }>["reason"],
+  string
+> = {
+  ...SEND_ERRORS,
+  ALREADY_SENT:
+    "This chat was already resumed. It can be resumed again only until the client writes.",
+  NOT_DUE:
+    "A chat can be resumed only when the client had replied and the 24 hour window is closed.",
+  NO_NAME:
+    "The business name is not available right now. Try again in a while.",
 };
 
 async function requireBusiness(store: Store, id: string) {
@@ -162,6 +191,17 @@ export const appRouter = router({
         }
         await markAnswered(ctx.container, input.id);
       }),
+    /** Sends the resume template to a chat whose window closed. */
+    resume: ownerProcedure.input(byId).mutation(async ({ ctx, input }) => {
+      const result = await resumeChat(ctx.container, input.id);
+      if (!result) throw new TRPCError({ code: "NOT_FOUND" });
+      if (!result.ok) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: RESUME_ERRORS[result.reason],
+        });
+      }
+    }),
     markLost: ownerProcedure.input(byId).mutation(async ({ ctx, input }) => {
       const { store } = ctx.container;
       const business = await requireBusiness(store, input.id);
@@ -202,6 +242,31 @@ export const appRouter = router({
       .mutation(({ ctx, input }) =>
         ctx.container.store.updateSettings(input),
       ),
+  }),
+
+  templates: router({
+    get: ownerProcedure.query(async ({ ctx }) => {
+      const { store, templates } = ctx.container;
+      return templates.overview(await store.getSettings());
+    }),
+    choose: ownerProcedure
+      .input(templateChoice)
+      .mutation(async ({ ctx, input }) => {
+        try {
+          await chooseTemplate(ctx.container, input.purpose, input.template);
+        } catch (error) {
+          if (
+            error instanceof TemplateChoiceError ||
+            error instanceof TemplateListError
+          ) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: error.message,
+            });
+          }
+          throw error;
+        }
+      }),
   }),
 
   targets: router({

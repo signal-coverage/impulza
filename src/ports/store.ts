@@ -108,4 +108,6 @@ export const DEFAULT_SETTINGS: Settings = {
   testRecipient: null,
   priceLandingArs: null,
   priceRedesignArs: null,
+  followUpEnabled: false,
+  templates: {},
 };

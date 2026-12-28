@@ -1,7 +1,9 @@
+import { DEFAULT_TEMPLATES } from "@/src/domain/messages";
 import type { SiteAuditor } from "@/src/ports/auditor";
 import type { Clock } from "@/src/ports/clock";
 import type { Messenger, SendResult } from "@/src/ports/messenger";
 import type { PlacesClient, PlaceSummary } from "@/src/ports/places";
+import type { MessageTemplate, TemplateCatalog } from "@/src/ports/templates";
 
 export function fixedClock(now: Date): Clock {
   return { now: () => new Date(now) };
@@ -26,7 +28,7 @@ export function createFakePlaces(
 }
 
 export type SentMessage =
-  | { to: string; kind: "TEMPLATE"; params: [string] }
+  | { to: string; kind: "TEMPLATE"; template: string; params: [string] }
   | { to: string; kind: "TEXT"; body: string };
 
 /** Records what would have been sent; `respond` decides the outcome. */
@@ -43,10 +45,42 @@ export function createFakeMessenger(
   };
   return {
     sent,
-    sendTemplate: (to, params) => send({ to, kind: "TEMPLATE", params }),
+    sendTemplate: (to, { name }, params) =>
+      send({ to, kind: "TEMPLATE", template: name, params }),
     sendText: (to, body) => send({ to, kind: "TEXT", body }),
     async downloadMedia() {
       return { bytes: new Uint8Array([137, 80, 78, 71]), mime: "image/png" };
+    },
+  };
+}
+
+const approved = (name: string, text: string): MessageTemplate => ({
+  name,
+  language: "es_AR",
+  status: "APPROVED",
+  category: "MARKETING",
+  text,
+  problem: null,
+});
+
+/** The three templates in use, one more to choose and one still in review. */
+export const FAKE_TEMPLATES: MessageTemplate[] = [
+  ...Object.values(DEFAULT_TEMPLATES).map(({ name, text }) =>
+    approved(name, text),
+  ),
+  approved("impulza_presentacion_corta", "¡Hola, {{1}}! Soy Zoe, de Impulza."),
+  {
+    ...approved("impulza_promo", "¡Hola, {{1}}! Tenemos una promo."),
+    status: "PENDING",
+  },
+];
+
+export function createFakeTemplates(
+  templates: MessageTemplate[] = FAKE_TEMPLATES,
+): TemplateCatalog {
+  return {
+    async list() {
+      return structuredClone(templates);
     },
   };
 }

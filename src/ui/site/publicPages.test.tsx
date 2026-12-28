@@ -128,6 +128,15 @@ describe("the privacy policy", () => {
     expect(text).toContain("no es una persona");
   });
 
+  // Whoever never answered is written to again, so the policy says so.
+  it("says when we write again without being written to", () => {
+    const [, section] = privacy().split('id="purposes"');
+    const purposes = textOf(section.split('id="ai"')[0]);
+    expect(purposes).toContain("un solo mensaje de seguimiento");
+    expect(purposes).toContain("retomar la charla");
+    expect(purposes).toContain("una sola vez hasta que vuelvas a escribirnos");
+  });
+
   it("says when the assistant stops answering by itself", () => {
     const [, section] = privacy().split('id="ai"');
     const ai = textOf(section.split('id="providers"')[0]);

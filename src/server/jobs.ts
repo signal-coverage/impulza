@@ -4,7 +4,10 @@ import type { NextRequest } from "next/server";
 import { createInngestClient } from "@/src/adapters/inngest/client";
 import { createFunctions, type Handlers } from "@/src/adapters/inngest/functions";
 import { runDaily } from "@/src/application/dailyRun";
-import { deliverOrder } from "@/src/application/deliverOrder";
+import {
+  deliverOrder,
+  giveUpDelivery,
+} from "@/src/application/deliverOrder";
 import { handleReply } from "@/src/application/handleReply";
 import { enqueuePending } from "@/src/application/replyQueue";
 import { inngestKeys, type Container } from "@/src/server/container";
@@ -21,6 +24,7 @@ export function jobHandlers(container: Container): Handlers {
     inboundMessage: (businessId, messageId) =>
       handleReply(container, businessId, messageId),
     deliverOrder: (orderId) => deliverOrder(container, orderId),
+    deliveryFailed: (orderId) => giveUpDelivery(container, orderId),
   };
 }
 

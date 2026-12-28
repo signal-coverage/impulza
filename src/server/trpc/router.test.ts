@@ -108,6 +108,9 @@ describe("access", () => {
       () => api.stats.get(),
       () => api.business.simulateReply({ id: "a", body: "hola" }),
       () => api.business.simulatePayment({ id: "a" }),
+      () => api.business.resume({ id: "a" }),
+      () => api.templates.get(),
+      () => api.templates.choose({ purpose: "FIRST", template: null }),
     ];
     for (const call of calls) {
       await expect(call()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
@@ -341,6 +344,8 @@ describe("settings", () => {
       testRecipient: "+5491123456789",
       priceLandingArs: 1,
       priceRedesignArs: null,
+      followUpEnabled: false,
+      templates: {},
     });
     await api.settings.update({ testRecipient: null, priceLandingArs: null });
     expect((await api.settings.get()).settings).toMatchObject({
@@ -533,5 +538,129 @@ describe("run.dailyNow", () => {
     await api.settings.update({ paused: false });
     expect(await api.run.dailyNow()).toMatchObject({ contacted: 2 });
     expect(messenger.sent).toHaveLength(2);
+  });
+});
+
+describe("business.resume", () => {
+  const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000);
+  const sent = {
+    businessId: "a",
+    direction: "OUT" as const,
+    author: "SYSTEM" as const,
+    kind: "TEMPLATE" as const,
+    body: "hola",
+    externalId: "x1",
+    status: "SENT" as const,
+    createdAt: ago(144),
+    id: "m1",
+  };
+  const said = {
+    ...sent,
+    id: "m2",
+    direction: "IN" as const,
+    author: "CLIENT" as const,
+    kind: "TEXT" as const,
+    externalId: "x2",
+    status: "HANDLED" as const,
+    createdAt: ago(72),
+  };
+  const data = (overrides: MemoryData = {}): MemoryData => ({
+    businesses: [business("a", "REPLIED")],
+    messages: [sent, said],
+    settings: { paused: false },
+    ...overrides,
+  });
+  const view = async (api: ReturnType<typeof setup>["api"]) =>
+    (await api.business.get({ id: "a" })).resume;
+
+  it("offers it once and sends the template", async () => {
+    const { api, messenger } = setup(data());
+    expect(await view(api)).toBe("READY");
+    await api.business.resume({ id: "a" });
+    expect(messenger.sent).toEqual([
+      expect.objectContaining({ template: "impulza_retomar_charla" }),
+    ]);
+    expect(await view(api)).toBe("USED");
+    await expect(api.business.resume({ id: "a" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("until the client writes"),
+    });
+  });
+
+  it.each([
+    ["the number opted out", { optOuts: [{ phone: "+5491100000001", createdAt: ago(1) }] }],
+    ["the client wrote today", { messages: [sent, { ...said, createdAt: ago(1) }] }],
+  ])("is not offered when %s", async (_, overrides) => {
+    const { api } = setup(data(overrides));
+    expect(await view(api)).toBeNull();
+    await expect(api.business.resume({ id: "a" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  });
+
+  it("says why nothing was sent while paused", async () => {
+    const { api } = setup(data({ settings: { paused: true } }));
+    await expect(api.business.resume({ id: "a" })).rejects.toMatchObject({
+      message: expect.stringContaining("paused"),
+    });
+  });
+
+  it("says when there is no such business", async () => {
+    await expect(
+      setup().api.business.resume({ id: "a" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("templates and follow-ups in settings", () => {
+  const short = { name: "impulza_presentacion_corta", language: "es_AR" };
+
+  it("lists what is sent and the account's templates", async () => {
+    const { api } = setup();
+    const overview = await api.templates.get();
+    expect(overview.error).toBeNull();
+    expect(overview.current.map((c) => [c.purpose, c.name])).toEqual([
+      ["FIRST", "impulza_presentacion_zoe"],
+      ["FOLLOW_UP", "impulza_seguimiento"],
+      ["RESUME", "impulza_retomar_charla"],
+    ]);
+    expect(overview.available?.map((t) => t.name)).toContain(short.name);
+  });
+
+  it("chooses an approved template and goes back to the default", async () => {
+    const { api, store } = setup();
+    await api.templates.choose({ purpose: "FIRST", template: short });
+    expect((await store.getSettings()).templates.FIRST).toMatchObject(short);
+    await api.templates.choose({ purpose: "FIRST", template: null });
+    expect((await store.getSettings()).templates).toEqual({});
+  });
+
+  it("refuses one that is not approved", async () => {
+    const { api } = setup();
+    await expect(
+      api.templates.choose({
+        purpose: "FIRST",
+        template: { name: "impulza_promo", language: "es_AR" },
+      }),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Only approved templates can be chosen.",
+    });
+  });
+
+  it("has follow-ups off until switched on", async () => {
+    const { api } = setup();
+    expect((await api.settings.get()).settings.followUpEnabled).toBe(false);
+    await api.settings.update({ followUpEnabled: true });
+    expect((await api.settings.get()).settings.followUpEnabled).toBe(true);
+  });
+
+  // Only a template read from Meta may be chosen.
+  it("does not take templates through settings.update", async () => {
+    const { api, store } = setup();
+    await api.settings.update({
+      templates: { FIRST: { ...short, text: "x" } },
+    } as never);
+    expect((await store.getSettings()).templates).toEqual({});
   });
 });

@@ -8,6 +8,7 @@ const VARIABLES = {
   anthropicApiKey: "ANTHROPIC_API_KEY",
   whatsappToken: "WHATSAPP_TOKEN",
   whatsappPhoneNumberId: "WHATSAPP_PHONE_NUMBER_ID",
+  whatsappBusinessAccountId: "WHATSAPP_BUSINESS_ACCOUNT_ID",
   whatsappVerifyToken: "WHATSAPP_VERIFY_TOKEN",
   whatsappAppSecret: "WHATSAPP_APP_SECRET",
   whatsappTemplateName: "WHATSAPP_TEMPLATE_NAME",

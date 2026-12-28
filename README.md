@@ -83,6 +83,8 @@ Open <http://localhost:3000/dashboard> and sign in. Leave **every other** enviro
 6. Press **Simulate payment**.
 7. Press **Download ZIP**.
 
+**Settings** also lists a made-up set of [templates](#whatsapp-templates), and a chat the client left over 24 hours ago offers **Resume chat**.
+
 To see the start of the pipeline, add a target in Settings (for example `florería` in `Almagro`), press **Find businesses** on the dashboard (it never sends), then **Send today's messages** in Settings.
 
 ## Environment variables
@@ -103,7 +105,8 @@ Local values go in `.env.local`. Never commit them.
 | `WHATSAPP_PHONE_NUMBER_ID` | Sending messages | |
 | `WHATSAPP_VERIFY_TOKEN` | Webhook verification | Any string you choose |
 | `WHATSAPP_APP_SECRET` | Webhook signatures | |
-| `WHATSAPP_TEMPLATE_NAME` | First message | Optional, default `impulza_presentacion_zoe` |
+| `WHATSAPP_BUSINESS_ACCOUNT_ID` | Listing your [templates](#whatsapp-templates) in Settings | Optional. The id of the WhatsApp Business Account, not of the phone number. The token also needs `whatsapp_business_management` |
+| `WHATSAPP_TEMPLATE_NAME` | First message | Optional, default `impulza_presentacion_zoe`. A template chosen in Settings wins over it |
 | `WHATSAPP_TEMPLATE_LANGUAGE` | First message | Optional, default `es_AR` |
 | `MERCADOPAGO_ACCESS_TOKEN` | Payment links | Without it, development can simulate payments, except when WhatsApp is real |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Webhook signatures | |
@@ -135,7 +138,8 @@ With [Resend](https://resend.com) set up, you get one email when:
 - a chat is handed to you, whatever the reason (not again while it stays yours),
 - a client asks to delete their data (at most one a day per business, also from a number that opted out),
 - a payment is completed,
-- a payment is flagged: wrong amount or currency, paid twice, or from a business that opted out or was deleted.
+- a payment is flagged: wrong amount or currency, paid twice, or from a business that opted out or was deleted,
+- a paid site could not be sent after all the retries. The chat is also handed to you: send it yourself.
 
 An email holds a link to the business in the panel (`APP_URL`), and for payments the amount or payment number. It never holds messages, names or phone numbers. A send that fails is logged as `Could not email the owner` and is **not retried**: the panel stays the source of truth.
 
@@ -162,11 +166,36 @@ pnpm db:init
 
 `pnpm db:init` reads `DATABASE_URL_UNPOOLED`, or else `DATABASE_URL`, from the environment, `.env.local` or `.env`. For any other database, pass it with `--db "postgresql://user:password@host/database"`.
 
-After changing `src/prisma/contract.prisma`, run `pnpm contract:emit`, then update the database with `pnpm prisma db update`.
+### Migrations
 
-## WhatsApp template
+A database that already exists is brought up to date **before** deploying the code that needs it:
 
-Create it in WhatsApp Manager: name `impulza_presentacion_zoe`, language `es_AR`, category **marketing**, with one body variable, `{{1}}`, the business name. It has to be **approved** before you unpause sending: until then Meta refuses every first message. `WHATSAPP_TEMPLATE_NAME`, when set, wins over the default name. The body, with its line breaks:
+```bash
+pnpm prisma db migrate --dry-run   # shows what would run
+pnpm prisma db migrate
+```
+
+It reads the same variables as `pnpm db:init`, or takes `--db`. So far the migrations only add nullable columns, so the previous version keeps working against the migrated database.
+
+After changing `src/prisma/contract.prisma`, run `pnpm contract:emit`, then `pnpm prisma migration plan --name <what_changed>`, review the generated SQL and commit it.
+
+## WhatsApp templates
+
+Create them in WhatsApp Manager, each with language `es_AR`, category **marketing** and one body variable, `{{1}}`, the business name. A template can be sent only once Meta has **approved** it.
+
+| Used for | Default template |
+| --- | --- |
+| First message | `impulza_presentacion_zoe` |
+| Follow-up | `impulza_seguimiento` |
+| Resume a chat | `impulza_retomar_charla` |
+
+Approve the first one before you unpause sending, the other two before you use them.
+
+**Settings > Message templates** lists the account's templates with their status and lets you choose which approved one each message uses. Only templates whose body has exactly one positional variable, and that need no other value (header media or variable, variable link), can be chosen. It needs `WHATSAPP_BUSINESS_ACCOUNT_ID` and a token with `whatsapp_business_management`. Without them the panel says so and sending keeps working.
+
+For each message, the choice made in Settings wins. Without one, the first message uses `WHATSAPP_TEMPLATE_NAME` when set, and otherwise each message uses its default. The history stores the text Meta has when the list can be read (asked at most every ten minutes), and otherwise the text saved with the choice or the one below. A template set only through `WHATSAPP_TEMPLATE_NAME` whose list cannot be read is noted in the history as unreadable. Templates are created and edited in WhatsApp Manager, not in the panel.
+
+The bodies, with their line breaks. `impulza_presentacion_zoe`:
 
 ```text
 ¡Hola, {{1}}! 👋 Soy *Zoe*, la asistente virtual de *Impulza*.
@@ -178,6 +207,46 @@ Ya sea creando una landing page desde cero o mejorando tu página web actual, po
 ¿Te gustaría que te mostremos una primera idea?
 ```
 
+`impulza_seguimiento`:
+
+```text
+¡Hola, {{1}}! 👋 Soy *Zoe*, de *Impulza*.
+
+Hace unos días te escribimos para contarte cómo podemos ayudarte a mejorar tu presencia online.
+
+Si te interesa, podemos prepararte una primera idea de tu página, *sin compromiso*.
+
+¿Querés que te la mostremos?
+```
+
+`impulza_retomar_charla`:
+
+```text
+¡Hola, {{1}}! 👋 Soy *Zoe*, de *Impulza*.
+
+Quedamos a mitad de camino con la propuesta para tu página y quería saber si te sigue interesando.
+
+¿Querés que sigamos desde donde quedamos?
+```
+
+## Writing again
+
+Neither happens to a number that opted out or a deleted business, and nothing is sent while paused. With a test recipient set, both go to that number. Both count against the daily cap.
+
+**Follow-up**, off until you turn on **Follow up with businesses that never replied** in Settings:
+
+- At most **one** per business, ever, by the daily run or **Send today's messages**.
+- Only to a business still in "Contacted", that never wrote, is not handed to you, and got the first message **4 to 14 days** ago.
+- Follow-ups go before new contacts, longest waiting first, and take at most half the daily cap (at least one, so with a cap of 1 a due follow-up takes the day).
+
+**Resume chat**, a button on the business page:
+
+- Only for a client who had replied (or has a preview) and whose 24 hour window is closed.
+- Once until the client writes again. Not offered to a client who asked for their data to be deleted.
+- A resume that Meta later reports as undelivered hands the chat to you.
+
+Turning the follow-up on for the first time: businesses contacted in a test run **before this version** are not marked as such, so those contacted 4 to 14 days ago would be told "we wrote to you" although only your number got it. Delete them or move them out of "Contacted" first. A test follow-up also uses up the business's only one.
+
 ## Webhooks
 
 All three are public and check their own signatures.
@@ -188,7 +257,7 @@ All three are public and check their own signatures.
 | `/api/webhooks/mercadopago` | Mercado Pago, **Order (Mercado Pago)** event, see [Mercado Pago](#mercado-pago) | Signed with `MERCADOPAGO_WEBHOOK_SECRET` |
 | `/api/inngest` | Inngest app sync | Needs both Inngest keys |
 
-With Inngest, the daily run happens at 10:00 (America/Argentina/Buenos_Aires). Without it, development runs jobs inline and there is no daily run: use **Send today's messages**.
+With Inngest, the daily run happens at 10:00 (America/Argentina/Buenos_Aires). Without it, development runs jobs inline and there is no daily run: use **Send today's messages**. Sync the app again after a deploy that adds functions, such as `deliver-order-failure`, which runs when sending a paid site has failed for good.
 
 ## Mercado Pago
 
@@ -224,13 +293,15 @@ Check each of these yourself; no test covers them.
 
 - [ ] `pnpm db:init` against your PostgreSQL provider (the tests use PGlite, an embedded PostgreSQL)
 - [ ] A Places search returns businesses with usable phone numbers
-- [ ] The template is approved, and a send with a test recipient arrives
+- [ ] The templates are approved, and a send with a test recipient arrives
+- [ ] **Settings > Message templates** lists your account's templates
+- [ ] `pnpm prisma db migrate` ran against production before the deploy
 - [ ] An incoming WhatsApp message passes signature verification
 - [ ] A payment link opens the Mercado Pago checkout with the price in ARS
 - [ ] A Mercado Pago test payment reaches the webhook with a valid signature and marks the sale as paid
 - [ ] A rejected test payment followed by a new request gives a link that works
 - [ ] A ZIP can be written to and read from the private Blob store
-- [ ] Inngest syncs `/api/inngest` and runs the daily function
+- [ ] Inngest syncs `/api/inngest` and runs the daily function, and lists `deliver-order-failure`
 - [ ] A handed-off chat sends you an email, if you set up [email alerts](#email-alerts)
 - [ ] You can sign up, sign in and sign out, and a second account only sees "Not authorized"
 - [ ] On the deployed site, `curl -I` of `/` and `/privacy` answers 200 with no redirect (check that your host adds no login wall of its own)

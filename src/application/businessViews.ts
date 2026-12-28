@@ -9,7 +9,9 @@ import {
   type Show,
   type Sort,
 } from "@/src/domain/pipeline";
-import type { Business } from "@/src/domain/types";
+import { resumeState } from "@/src/domain/recontact";
+import type { Business, Message } from "@/src/domain/types";
+import type { Clock } from "@/src/ports/clock";
 import type { PlaceSummary } from "@/src/ports/places";
 import type { Store } from "@/src/ports/store";
 
@@ -186,8 +188,19 @@ export async function listPages(
   };
 }
 
+/** Whether the owner may resume this chat now. */
+async function resumable(
+  { store, clock }: { store: Store; clock: Clock },
+  business: Business,
+  messages: Message[],
+) {
+  if (business.phone && (await store.isOptedOut(business.phone))) return null;
+  const { testRecipient } = await store.getSettings();
+  return resumeState(business, messages, { now: clock.now(), testRecipient });
+}
+
 export async function getBusinessDetail(
-  deps: { store: Store; directory: PlaceDirectory },
+  deps: { store: Store; directory: PlaceDirectory; clock: Clock },
   id: string,
 ) {
   const business = await deps.store.getBusiness(id);
@@ -208,6 +221,7 @@ export async function getBusinessDetail(
     website: place?.website ?? null,
     audit,
     messages,
+    resume: await resumable(deps, business, messages),
     order,
     // Relative links, so they work wherever the panel is open.
     previewPath: preview ? `/p/${preview.token}` : null,

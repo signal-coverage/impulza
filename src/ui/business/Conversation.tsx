@@ -10,6 +10,9 @@ const AUTHORS = {
   SYSTEM: "System",
 } as const;
 
+/** Which of the templates sent again this was. */
+const PURPOSES = { FIRST: "", FOLLOW_UP: " · Follow-up", RESUME: " · Resume" };
+
 export function Conversation({ messages }: { messages: Message[] }) {
   if (messages.length === 0) {
     return <p className="text-sm text-soft">No messages yet.</p>;
@@ -28,6 +31,7 @@ export function Conversation({ messages }: { messages: Message[] }) {
           </p>
           <span className="text-[11px] text-soft">
             {AUTHORS[message.author]} · {formatDateTime(message.createdAt)}
+            {message.purpose ? PURPOSES[message.purpose] : ""}
             {message.status === "FAILED" || message.status === "SENDING"
               ? ` · ${stateLabel(message.status)}`
               : ""}

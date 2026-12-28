@@ -5,6 +5,7 @@ import { Notices } from "@/src/ui/Notices";
 import { Panel } from "@/src/ui/Panel";
 import { OutreachSection } from "@/src/ui/settings/OutreachSection";
 import { TargetsSection } from "@/src/ui/settings/TargetsSection";
+import { TemplatesSection } from "@/src/ui/settings/TemplatesSection";
 import { useTRPC } from "@/src/ui/trpc";
 import { useAfterHydration } from "@/src/ui/useAfterHydration";
 
@@ -21,6 +22,7 @@ export function SettingsView() {
         <div className="grid items-start gap-5 lg:grid-cols-2">
           <TargetsSection />
           <OutreachSection settings={data.settings} />
+          <TemplatesSection />
           <Panel
             title="Services"
             description={
