@@ -3,12 +3,13 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { PANEL_HOME } from "@/src/server/access";
 import { HomeIcon, SettingsIcon, StoreIcon } from "@/src/ui/icons";
 import { useTRPC } from "@/src/ui/trpc";
 import { useAfterHydration } from "@/src/ui/useAfterHydration";
 
 const LINKS = [
-  { href: "/", label: "Dashboard", Icon: HomeIcon },
+  { href: PANEL_HOME, label: "Dashboard", Icon: HomeIcon },
   { href: "/businesses", label: "Businesses", Icon: StoreIcon },
   { href: "/settings", label: "Settings", Icon: SettingsIcon },
 ] as const;
@@ -25,13 +26,12 @@ export function SidebarShell({
 }) {
   return (
     <aside className="flex shrink-0 flex-col gap-4 border-b border-line bg-white p-4 md:sticky md:top-0 md:h-dvh md:w-56 md:border-b-0 md:px-4 md:py-8">
-      <Link href="/" className="px-3 text-lg font-semibold tracking-tight">
+      <Link href={PANEL_HOME} className="px-3 text-lg font-semibold tracking-tight">
         Que te vean
       </Link>
       <nav className="flex gap-1 overflow-x-auto md:mt-8 md:flex-col">
         {LINKS.map(({ href, label, Icon }) => {
-          const active =
-            href === "/" ? path === "/" : Boolean(path?.startsWith(href));
+          const active = Boolean(path?.startsWith(href));
           return (
             <Link
               key={href}

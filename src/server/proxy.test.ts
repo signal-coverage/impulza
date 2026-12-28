@@ -47,7 +47,7 @@ const matches = (path: string) =>
     url: `http://localhost:3000${path}`,
   });
 
-const panel = ["/", "/settings", "/businesses", "/businesses/1"];
+const panel = ["/dashboard", "/settings", "/businesses", "/businesses/1"];
 
 describe("proxy", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -60,6 +60,19 @@ describe("proxy", () => {
     "/setup",
     "/not-authorized",
   ])("runs for %s", (path) => expect(matches(path)).toBe(true));
+
+  // Meta and search crawlers carry no cookies: these pages must not meet Clerk,
+  // which may answer a first visit with a handshake redirect.
+  it.each(["/", "/privacy", "/?utm_source=meta", "/privacy?lang=es"])(
+    "never runs for the public page %s",
+    (path) => expect(matches(path)).toBe(false),
+  );
+
+  // The exception is for those two pages only, not for what starts like them.
+  it.each(["/privacy-settings", "/privacy/export", "/dashboard/privacy"])(
+    "still runs for %s",
+    (path) => expect(matches(path)).toBe(true),
+  );
 
   it.each([
     "/api/webhooks/whatsapp",
@@ -129,7 +142,7 @@ describe("proxy", () => {
     it("treats everybody as another user while no owner is set", async () => {
       vi.stubEnv("OWNER_CLERK_USER_ID", "");
       session.userId = "user_1";
-      expect(await run("/")).toBe("-> /not-authorized");
+      expect(await run("/dashboard")).toBe("-> /not-authorized");
     });
 
     it.each(panel)("lets the owner open %s", async (path) => {

@@ -2,7 +2,7 @@ import { SignOutButton } from "@clerk/nextjs";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { gate } from "@/src/server/access";
+import { gate, PANEL_HOME } from "@/src/server/access";
 import { readAccess } from "@/src/server/auth";
 import { readEnv } from "@/src/server/env";
 import { AppClerkProvider } from "@/src/ui/auth/AppClerkProvider";
@@ -11,7 +11,7 @@ import { NotAuthorized } from "@/src/ui/auth/NotAuthorized";
 async function Forbidden() {
   await connection();
   const access = await readAccess(readEnv());
-  if (access.state !== "forbidden") redirect(gate(access) ?? "/");
+  if (access.state !== "forbidden") redirect(gate(access) ?? PANEL_HOME);
 
   return (
     <AppClerkProvider>

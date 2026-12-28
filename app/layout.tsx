@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="es-AR"
       data-theme="light"
       className={`${geistSans.variable} light h-full antialiased`}
     >

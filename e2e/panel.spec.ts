@@ -31,7 +31,7 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
   });
 
   await test.step("find candidates", async () => {
-    await page.goto("/");
+    await page.goto("/dashboard");
     await page.getByRole("button", { name: "Find businesses" }).click();
     // Leaving the page before the answer would cancel the request.
     await expect(
@@ -52,7 +52,7 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
   });
 
   await test.step("long lists show ten at a time", async () => {
-    await page.goto("/");
+    await page.goto("/dashboard");
     const column = page.getByRole("region", { name: "Contacted" });
     await expect(column.getByRole("article")).toHaveCount(10);
     await column.getByRole("button", { name: "Show more" }).click();

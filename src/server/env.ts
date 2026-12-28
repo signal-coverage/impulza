@@ -18,6 +18,9 @@ const VARIABLES = {
   inngestEventKey: "INNGEST_EVENT_KEY",
   inngestSigningKey: "INNGEST_SIGNING_KEY",
   appUrl: "APP_URL",
+  publicLegalName: "PUBLIC_LEGAL_NAME",
+  publicContactEmail: "PUBLIC_CONTACT_EMAIL",
+  publicAddress: "PUBLIC_ADDRESS",
 } as const;
 
 export type EnvKey = keyof typeof VARIABLES;

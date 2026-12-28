@@ -5,6 +5,9 @@ export type Access =
   | { state: "forbidden"; userId: string }
   | { state: "owner"; userId: string };
 
+/** Where the owner lands. "/" is the public landing page, not the panel. */
+export const PANEL_HOME = "/dashboard";
+
 const ELSEWHERE = {
   unconfigured: "/setup",
   "signed-out": "/sign-in",

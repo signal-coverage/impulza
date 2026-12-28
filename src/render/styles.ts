@@ -22,7 +22,7 @@ const BY_KEYWORD: Array<[RegExp, string]> = [
 ];
 
 /** The color comes from a fixed list: the category never reaches the CSS. */
-function accentFor(category: string): string {
+export function accentFor(category: string): string {
   const key = category
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")

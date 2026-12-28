@@ -42,9 +42,12 @@ export function proxy(request: NextRequest, event: NextFetchEvent) {
   return to ? redirectTo(request, to) : NextResponse.next();
 }
 
-// Webhooks, previews and downloads are public and never go through here.
+// Public and never through here: the landing page, the privacy policy, webhooks,
+// previews and downloads. Clerk can answer a first, cookie-less visit with a
+// redirect, and crawlers such as Meta's need a plain 200 from the public pages.
+// `$` keeps those two exceptions exact.
 export const config = {
   matcher: [
-    "/((?!_next/|favicon.ico|robots.txt|p/|d/|api/webhooks/|api/inngest).*)",
+    "/((?!$|privacy$|_next/|favicon.ico|robots.txt|p/|d/|api/webhooks/|api/inngest).*)",
   ],
 };
