@@ -386,3 +386,62 @@ describe("when messages reach real people", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("email alerts to the owner", () => {
+  const RESEND = {
+    RESEND_API_KEY: "key",
+    OWNER_NOTIFICATION_EMAIL: "owner@example.com",
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function sentWith(variables: Record<string, string>) {
+    const fetchFn = vi.fn<typeof fetch>(
+      async () => new Response('{"id":"1"}'),
+    );
+    vi.stubGlobal("fetch", fetchFn);
+    const { alerts } = createContainer(
+      readEnv({ NODE_ENV: "production", ...variables }),
+    );
+    await alerts?.send({ kind: "HANDOFF", businessId: "b1" });
+    return fetchFn.mock.calls.map(([url, init]) => ({
+      url,
+      ...JSON.parse(String(init?.body)),
+    }));
+  }
+
+  it.each([
+    ["nothing", {}],
+    ["no address", { RESEND_API_KEY: "key" }],
+    ["no key", { OWNER_NOTIFICATION_EMAIL: "owner@example.com" }],
+  ])("sends none with %s set up", async (_, variables) => {
+    expect(await sentWith(variables)).toEqual([]);
+  });
+
+  it("sends from Resend's test address until there is a domain", async () => {
+    expect(await sentWith(RESEND)).toEqual([
+      expect.objectContaining({
+        url: "https://api.resend.com/emails",
+        from: "onboarding@resend.dev",
+        to: ["owner@example.com"],
+      }),
+    ]);
+  });
+
+  it("sends from the address given", async () => {
+    const [mail] = await sentWith({
+      ...RESEND,
+      NOTIFICATION_FROM_EMAIL: "alerts@example.com",
+    });
+    expect(mail.from).toBe("alerts@example.com");
+  });
+
+  it("lists the service as configured only with both", () => {
+    const state = (variables: Record<string, string>) =>
+      configuredServices(readEnv(variables)).find(
+        (service) => service.name === "Email alerts (Resend)",
+      )?.configured;
+    expect(state(RESEND)).toBe(true);
+    expect(state({ RESEND_API_KEY: "key" })).toBe(false);
+  });
+});

@@ -12,6 +12,8 @@ import type { Db } from "@/src/prisma/db";
 
 const SETTINGS_ID = 1;
 const UNIQUE_VIOLATION = "23505";
+/** The state of the row a removed business leaves to keep its placeId. */
+const REMOVED = "REMOVED";
 
 /** Keys set to undefined mean "leave as it is". */
 function defined<T extends object>(patch: T): Partial<T> {
@@ -108,8 +110,10 @@ export function createPrismaStore(db: Db): Store {
     Settings,
   } = db.orm.public;
 
+  /** Businesses that were not removed. */
+  const present = () => Business.where((b) => b.state.neq(REMOVED));
   const getBusiness = async (id: string) => {
-    const row = await Business.where({ id }).first();
+    const row = await present().where({ id }).first();
     return row && toBusiness(row);
   };
   const getMessage = async (id: string) => {
@@ -141,17 +145,19 @@ export function createPrismaStore(db: Db): Store {
     },
     getBusiness,
     async findBusinessByPlaceId(placeId) {
-      const row = await Business.where({ placeId }).first();
+      const row = await present().where({ placeId }).first();
       return row && toBusiness(row);
     },
     async findBusinessByPhone(phone) {
-      const row = await Business.where({ phone })
+      const row = await present()
+        .where({ phone })
         .orderBy((b) => b.seq.asc())
         .first();
       return row && toBusiness(row);
     },
     async listBusinesses(filter = {}) {
-      const rows = await Business.with(optionalFilters({ state: filter.state }))
+      const rows = await present()
+        .with(optionalFilters({ state: filter.state }))
         .orderBy([(b) => b.createdAt.asc(), (b) => b.seq.asc()])
         .all();
       return rows.map(toBusiness);
@@ -167,8 +173,30 @@ export function createPrismaStore(db: Db): Store {
       if (Object.keys(data).length === 0) {
         return found(await getBusiness(id), id);
       }
-      const [row] = await Business.where({ id }).updateAll(data);
+      const [row] = await present().where({ id }).updateAll(data);
       return toBusiness(found(row, id));
+    },
+    async eraseBusinessData(id) {
+      await Message.where({ businessId: id }).deleteAll();
+      await Audit.where({ businessId: id }).deleteAll();
+      await Preview.where({ businessId: id }).deleteAll();
+      await Order.where({
+        businessId: id,
+        status: "PENDING",
+        preferenceId: null,
+      }).deleteAll();
+      await Order.where({ businessId: id }).updateAll({ paymentUrl: null });
+    },
+    async removeBusiness(id) {
+      await Business.where({ id }).updateAll({
+        state: REMOVED,
+        category: "",
+        zone: "",
+        phone: null,
+        siteData: null,
+        handoff: false,
+        contactedAt: null,
+      });
     },
 
     async saveAudit(audit) {

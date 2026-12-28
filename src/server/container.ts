@@ -22,9 +22,14 @@ import { createFakeSalesAi } from "@/src/adapters/memory/salesAi";
 import { createMemoryStore } from "@/src/adapters/memory/store";
 import { createMercadoPagoClient } from "@/src/adapters/mercadopago/client";
 import { createPrismaStore } from "@/src/adapters/prisma/store";
+import { createResendMailer } from "@/src/adapters/resend/client";
 import { createWhatsAppClient } from "@/src/adapters/whatsapp/client";
 import { deliverOrder } from "@/src/application/deliverOrder";
 import { handleReply } from "@/src/application/handleReply";
+import {
+  createOwnerAlerts,
+  type OwnerAlerts,
+} from "@/src/application/ownerAlerts";
 import {
   createPlaceDirectory,
   type PlaceDirectory,
@@ -56,6 +61,8 @@ export interface Container {
   files: FileStorage;
   payments: Payments;
   jobs: Jobs;
+  /** Absent until email is set up: nothing is sent, and nothing pretends to. */
+  alerts?: OwnerAlerts;
   /** Development only: the panel may write as a client when nothing is sent. */
   canSimulateReply: boolean;
   /** Development only, without Mercado Pago: the panel may fake a payment. */
@@ -198,9 +205,23 @@ export function createContainer(
             deliverOrder: (orderId) => deliverOrder(container, orderId),
           }));
 
+  const alerts =
+    env.resendApiKey && env.ownerNotificationEmail
+      ? createOwnerAlerts(
+          createResendMailer({
+            apiKey: env.resendApiKey,
+            to: env.ownerNotificationEmail,
+            // Without a domain of its own, Resend only delivers from this.
+            from: env.notificationFromEmail ?? "onboarding@resend.dev",
+          }),
+          env,
+        )
+      : undefined;
+
   const container: Container = {
     env,
     demo,
+    alerts,
     clock,
     store,
     places,

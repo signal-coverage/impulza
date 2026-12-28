@@ -291,6 +291,107 @@ export function describeStoreContract(
       });
     });
 
+    describe("deletion", () => {
+      /** A business with one of everything, and a second one left alone. */
+      async function twoBusinesses() {
+        const made = [];
+        for (const [placeId, token] of [
+          ["p1", "d1"],
+          ["p2", "d2"],
+        ]) {
+          const { id } = (await store.insertBusiness({
+            ...business(placeId),
+            siteData: { name: "La Espiga" },
+            handoff: true,
+            contactedAt: at("2026-12-27T13:00:00Z"),
+          }))!;
+          await store.saveAudit({
+            businessId: id,
+            score: 30,
+            findings: ["lento"],
+            createdAt: at("2026-12-27T12:00:00Z"),
+          });
+          await store.insertMessage(message(id, `wamid.${placeId}`));
+          await store.insertPreview({
+            token: `t-${placeId}`,
+            businessId: id,
+            data: {} as never,
+            createdAt: at("2026-12-27T12:00:00Z"),
+            expiresAt: at("2027-01-11T12:00:00Z"),
+          });
+          const paid = await store.insertOrder(order(id, token));
+          await store.updateOrder(paid.id, {
+            preferenceId: `checkout-${placeId}`,
+            paymentUrl: "https://pay.example.com/1",
+          });
+          await store.markOrderPaid(paid.id, `pay-${placeId}`);
+          // A link was issued, so it can still be paid.
+          const linked = await store.insertOrder(order(id, `${token}-linked`));
+          await store.updateOrder(linked.id, {
+            preferenceId: `open-${placeId}`,
+            paymentUrl: "https://pay.example.com/2",
+          });
+          await store.insertOrder(order(id, `${token}-unused`));
+          made.push(id);
+        }
+        return made;
+      }
+
+      it("erases a business's data and keeps what a payment needs", async () => {
+        const [gone, kept] = await twoBusinesses();
+        await store.eraseBusinessData(gone);
+        await store.eraseBusinessData(gone);
+
+        expect(await store.listMessages({ businessId: gone })).toEqual([]);
+        expect(await store.findMessageByExternalId("wamid.p1")).toBeNull();
+        expect(await store.getAudit(gone)).toBeNull();
+        expect(await store.listPreviews(gone)).toEqual([]);
+        expect(await store.getPreview("t-p1")).toBeNull();
+
+        const orders = await store.listOrders({ businessId: gone });
+        expect(orders).toMatchObject([
+          { status: "PAID", paymentId: "pay-p1", paymentUrl: null },
+          { status: "PENDING", preferenceId: "open-p1", paymentUrl: null },
+        ]);
+        expect(orders).toHaveLength(2);
+
+        // The other business keeps everything.
+        expect(await store.listMessages({ businessId: kept })).toHaveLength(1);
+        expect(await store.getAudit(kept)).not.toBeNull();
+        expect(await store.getPreview("t-p2")).not.toBeNull();
+        expect(await store.listOrders({ businessId: kept })).toHaveLength(3);
+        expect(
+          (await store.listOrders({ businessId: kept }))[0].paymentUrl,
+        ).toBeTruthy();
+      });
+
+      it("removes a business from every lookup and list", async () => {
+        const [gone, kept] = await twoBusinesses();
+        await store.removeBusiness(gone);
+        await store.removeBusiness(gone);
+
+        expect(await store.getBusiness(gone)).toBeNull();
+        expect(await store.findBusinessByPlaceId("p1")).toBeNull();
+        expect((await store.listBusinesses()).map((b) => b.id)).toEqual([kept]);
+        expect(await store.listBusinesses({ state: "NEW" })).toHaveLength(1);
+        // The phone is forgotten: only the other business still has it.
+        expect((await store.findBusinessByPhone("+5491123456789"))?.id).toBe(
+          kept,
+        );
+        await expect(
+          store.updateBusiness(gone, { siteData: { name: "La Espiga" } }),
+        ).rejects.toThrow();
+        await expect(store.updateBusiness(gone, {})).rejects.toThrow();
+      });
+
+      // Otherwise the next search would find it and contact it again.
+      it("keeps the placeId of a removed business taken", async () => {
+        const [gone] = await twoBusinesses();
+        await store.removeBusiness(gone);
+        expect(await store.insertBusiness(business("p1"))).toBeNull();
+      });
+    });
+
     describe("settings", () => {
       it("starts paused with a cap of 10 and no prices", async () => {
         expect(await store.getSettings()).toEqual({

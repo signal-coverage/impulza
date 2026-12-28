@@ -3,6 +3,10 @@ import { advanceBusiness } from "@/src/application/advanceBusiness";
 import { appBaseUrl } from "@/src/application/appUrl";
 import { inlinePhotos } from "@/src/application/clientPhotos";
 import { sendToBusiness } from "@/src/application/outbox";
+import {
+  handOffToOwner,
+  type OwnerAlerts,
+} from "@/src/application/ownerAlerts";
 import type { Order } from "@/src/domain/types";
 import { renderSite } from "@/src/render/renderSite";
 import type { Clock } from "@/src/ports/clock";
@@ -36,6 +40,11 @@ export async function buildDelivery(
     ),
   );
   await files.put(deliveryKey(order.id), zip, "application/zip");
+  // The business may have been deleted while the page was built.
+  if ((await store.listPreviews(order.businessId)).length === 0) {
+    await files.removeByPrefix(deliveryKey(order.id));
+    return null;
+  }
   return zip;
 }
 
@@ -50,6 +59,7 @@ export async function deliverOrder(
     messenger: Messenger;
     clock: Clock;
     env: { production: boolean; appUrl?: string };
+    alerts?: OwnerAlerts;
   },
   orderId: string,
 ): Promise<void> {
@@ -60,9 +70,7 @@ export async function deliverOrder(
   if (!business) return;
 
   const url = `${appBaseUrl(env)}/d/${order.downloadToken}`;
-  const handOff = async () => {
-    await store.updateBusiness(business.id, { handoff: true });
-  };
+  const handOff = () => handOffToOwner(deps, business.id);
   const delivered = async () => {
     await store.updateOrder(order.id, { status: "DELIVERED" });
     await advanceBusiness(store, business.id, "DELIVERED");

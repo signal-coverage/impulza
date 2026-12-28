@@ -9,7 +9,7 @@ export interface AgentTools {
   handoff(reason: string): Promise<string>;
 }
 
-export type Intent = "OPT_OUT" | "HUMAN" | "OTHER";
+export type Intent = "OPT_OUT" | "HUMAN" | "OFF_TOPIC" | "OTHER";
 
 export interface ReplyInput {
   business: Business;

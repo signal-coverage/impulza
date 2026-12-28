@@ -1,12 +1,32 @@
 /**
  * Answers a client message with the sales agent. Running it twice for the same
  * message sends one reply, and it never sends what it cannot stand behind.
+ *
+ * This is the only way a client's words reach a model, so the limits on who is
+ * answered, how often and how much is shown are all applied here.
  */
 import { advanceBusiness } from "@/src/application/advanceBusiness";
 import { appBaseUrl } from "@/src/application/appUrl";
 import { createAgentTools } from "@/src/application/agentTools";
 import { storeClientPhotos } from "@/src/application/clientPhotos";
+import {
+  handOffToOwner,
+  type OwnerAlerts,
+} from "@/src/application/ownerAlerts";
 import { sendToBusiness } from "@/src/application/outbox";
+import {
+  clip,
+  DAY_MS,
+  INBOUND_LIMITS,
+  MAX_CLASSIFY_CHARS,
+  MAX_MESSAGE_CHARS,
+  MAX_REDIRECTS_PER_DAY,
+  MAX_REPLY_CHARS,
+  OFF_TOPIC_REDIRECT,
+  overLimit,
+  recentWithin,
+  REPLY_LIMITS,
+} from "@/src/domain/aiLimits";
 import { priceFor } from "@/src/domain/price";
 import type { Business, Message } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
@@ -24,6 +44,7 @@ interface Deps {
   files: FileStorage;
   payments: Payments;
   env: { production: boolean; appUrl?: string };
+  alerts?: OwnerAlerts;
 }
 
 const LINK = /(?:https?:\/\/|www\.)[^\s<>()]+/gi;
@@ -41,6 +62,49 @@ async function pendingOf(store: Store, businessId: string) {
   const inbound = await store.listMessages({ businessId, direction: "IN" });
   return inbound.filter(isPending);
 }
+
+/** Anyone else writing to us could use the AI for whatever they like. */
+async function wasContacted(store: Store, businessId: string) {
+  const templates = await store.listMessages({
+    businessId,
+    direction: "OUT",
+    kind: "TEMPLATE",
+  });
+  return templates.some((m) => m.status === "SENT" || m.status === "SENDING");
+}
+
+/** Whether the chat has used up what the agent may spend on it. */
+function exhausted(messages: Message[], now: Date): boolean {
+  const received = messages.filter((m) => m.direction === "IN");
+  const replied = messages.filter((m) => m.author === "AGENT");
+  return (
+    overLimit(
+      received.map((m) => m.createdAt),
+      now,
+      INBOUND_LIMITS,
+    ) ||
+    // Counting the reply about to be written.
+    overLimit(
+      [...replied.map((m) => m.createdAt), now],
+      now,
+      REPLY_LIMITS,
+    )
+  );
+}
+
+function redirectsToday(messages: Message[], now: Date): number {
+  return messages.filter(
+    (m) =>
+      m.author === "AGENT" &&
+      m.body === OFF_TOPIC_REDIRECT &&
+      now.getTime() - m.createdAt.getTime() < DAY_MS,
+  ).length;
+}
+
+const shown = (message: Message): Message => ({
+  ...message,
+  body: clip(message.body, MAX_MESSAGE_CHARS),
+});
 
 /** The links this business was already given. */
 async function knownLinks(deps: Deps, businessId: string): Promise<string[]> {
@@ -63,7 +127,7 @@ export async function handleReply(
   businessId: string,
   messageId: string,
 ): Promise<void> {
-  const { store, ai } = deps;
+  const { store, clock, ai } = deps;
   const message = await store.getMessage(messageId);
   if (!message || message.businessId !== businessId || !isPending(message)) {
     return;
@@ -80,37 +144,52 @@ export async function handleReply(
   const markPending = async (status: "HANDLED" | "RECEIVED") => {
     for (const { id } of pending) await store.updateMessage(id, { status });
   };
-  const handOff = async () => {
-    await store.updateBusiness(businessId, { handoff: true });
-  };
+  const handOff = () => handOffToOwner(deps, businessId);
+
+  if (!(await wasContacted(store, businessId))) return handOff();
 
   const { tools, result } = createAgentTools(deps, businessId);
   let text: string;
   try {
     await storeClientPhotos(deps, businessId, pending);
+    // Photo captions are the client's words too.
     const said = pending
-      .filter((m) => m.kind === "TEXT")
-      .map((m) => m.body)
+      .filter((m) => m.body)
+      .map((m) => shown(m).body)
       .join("\n");
-    if (said) {
-      const intent = await ai.classify(said);
-      if (intent === "HUMAN") return handOff();
-      if (intent === "OPT_OUT") {
-        await tools.markOptOut();
-        return markPending("HANDLED");
-      }
+    const intent = said
+      ? await ai.classify(clip(said, MAX_CLASSIFY_CHARS))
+      : "OTHER";
+    if (intent === "HUMAN") return handOff();
+    if (intent === "OPT_OUT") {
+      await tools.markOptOut();
+      return markPending("HANDLED");
     }
 
-    const earlier = (await store.listMessages({ businessId })).filter(
-      (m) => m.status !== "FAILED" && !pending.some((p) => p.id === m.id),
-    );
-    text = await ai.reply({
-      business: (await store.getBusiness(businessId))!,
-      history: [...earlier, ...pending],
-      priceArs: priceFor(business.offer, settings),
-      findings: (await store.getAudit(businessId))?.findings ?? [],
-      tools,
-    });
+    // Checked after classifying: the message over a limit can still opt out.
+    const messages = await store.listMessages({ businessId });
+    const now = clock.now();
+    if (exhausted(messages, now)) return handOff();
+
+    if (intent === "OFF_TOPIC") {
+      if (redirectsToday(messages, now) >= MAX_REDIRECTS_PER_DAY) {
+        return handOff();
+      }
+      text = OFF_TOPIC_REDIRECT;
+    } else {
+      const current = await store.getBusiness(businessId);
+      if (!current) return;
+      const earlier = messages.filter(
+        (m) => m.status !== "FAILED" && !pending.some((p) => p.id === m.id),
+      );
+      text = await ai.reply({
+        business: current,
+        history: recentWithin([...earlier, ...pending].map(shown)),
+        priceArs: priceFor(business.offer, settings),
+        findings: (await store.getAudit(businessId))?.findings ?? [],
+        tools,
+      });
+    }
   } catch (error) {
     console.warn("The sales agent failed", businessId, error);
     return handOff();
@@ -125,7 +204,7 @@ export async function handleReply(
   if ((await pendingOf(store, businessId)).at(-1)?.id !== messageId) return;
 
   let body = text.trim();
-  if (!body) return handOff();
+  if (!body || body.length > MAX_REPLY_CHARS) return handOff();
   // A link written by the model could point anywhere.
   const known = await knownLinks(deps, businessId);
   if (linksIn(body).some((link) => !known.includes(link))) return handOff();

@@ -2,7 +2,7 @@
 
 A CRM that finds local businesses, contacts them on WhatsApp, sells them a website through an AI agent and delivers it as a ZIP. Demo mode needs no account except Clerk, which guards the panel. The same app serves the [public website](#public-website).
 
-**Nothing has been verified against the real external APIs** (Google Places and PageSpeed, WhatsApp, Anthropic, Mercado Pago, Vercel Blob, Inngest, Clerk) or against a real PostgreSQL server. Read [Before using real services](#before-using-real-services) before you add credentials.
+**Nothing has been verified against the real external APIs** (Google Places and PageSpeed, WhatsApp, Anthropic, Mercado Pago, Vercel Blob, Inngest, Clerk, Resend) or against a real PostgreSQL server. Read [Before using real services](#before-using-real-services) before you add credentials.
 
 ## Public website
 
@@ -28,13 +28,21 @@ The privacy policy (`src/ui/site/PrivacyPolicy.tsx`) describes what the code doe
 
 ### When someone asks to delete their data
 
-The policy promises this is done by hand, within 5 business days (10 calendar days to answer a request for access). The panel cannot delete a business, so do it in the providers:
+The policy promises a person does this within 5 business days (10 calendar days to answer a request for access). Open the business in the panel, press **Delete business** and confirm. It cannot be undone.
 
-1. Make sure the number is in the `OptOut` table, so a later search cannot contact it again.
-2. Delete the business's rows in `Message`, `Audit`, `Preview`, `Order` and `Business` (quote the names in SQL), keeping what accounting or tax rules require. Note the order ids first.
-3. Delete `clients/<business id>/` and `deliveries/<order id>.zip` from the Blob store.
+| Deleted | Kept |
+|---|---|
+| Phone number, conversation, business data, client photos, audit, previews, site ZIP, orders that never had a payment link | The number, on the opt-out list |
+| Preview and download links, which stop working | An empty, hidden row with the Google Maps listing id, so the search does not add the business again |
+| | Paid orders and orders whose payment link was sent: amount, status and payment numbers, as accounting and tax rules require |
 
-Nothing is sure to flag such a request. The chat waits for you only if the agent hands it off, which it may not do: it can answer by itself or read the message as an opt-out, and a number that had already opted out is not flagged either. Check new messages for it.
+- **They paid and have no site yet?** Deliver it first, or refund them: deleting drops the site.
+- **A payment link already sent stays payable** until it expires (7 days). A payment that arrives after deleting is recorded and logged as `Payment for a deleted business`, nothing is delivered and nobody is written to. Refund it in Mercado Pago.
+- **If it fails halfway,** the business is still listed: press **Delete business** again.
+- **If the number writes again,** it is not answered and not stored. A business you delete on the day it was first contacted also frees one place in that day's limit of new contacts.
+- Meta, Mercado Pago and Anthropic keep their own copies under their own rules, and so does your database provider's backup history.
+
+A message that asks for deletion in plain words ("Quiero que borren mis datos", "borrá mi número") gets no AI answer: the chat waits for you and, with [email alerts](#email-alerts) set up, you are emailed. Other phrasings are left to the classifier, which normally hands the chat off but is not certain to, so still read new chats.
 
 ## Sign-in
 
@@ -103,6 +111,9 @@ Local values go in `.env.local`. Never commit them.
 | `BLOB_READ_WRITE_TOKEN` | Client photos and ZIP files | The Blob store **must be private** |
 | `INNGEST_EVENT_KEY` | Background jobs | Needs both keys |
 | `INNGEST_SIGNING_KEY` | Background jobs | Needs both keys |
+| `RESEND_API_KEY` | [Email alerts](#email-alerts) | Optional. Needs both, or no email is sent |
+| `OWNER_NOTIFICATION_EMAIL` | Where alerts go | Optional, see above |
+| `NOTIFICATION_FROM_EMAIL` | Sender of the alerts | Optional, default `onboarding@resend.dev` |
 | `PUBLIC_LEGAL_NAME`, `PUBLIC_CONTACT_EMAIL`, `PUBLIC_ADDRESS` | Contact details on the public website | Optional, read at build time, see [Public website](#public-website) |
 
 In production a missing service fails loudly; it is never replaced by a fake.
@@ -116,6 +127,26 @@ In development, a few combinations behave differently from demo mode:
 | WhatsApp without a Places key | Messages are faked: without real places the phone numbers are invented |
 | WhatsApp and a Places key, no `DATABASE_URL` | Sending fails: opt-outs and the send log would be lost on restart |
 | WhatsApp and a Places key | Real people can be reached, so no fakes stand in: without `ANTHROPIC_API_KEY` chats are handed to you, and without Mercado Pago or Blob keys payments and files fail |
+
+## Email alerts
+
+With [Resend](https://resend.com) set up, you get one email when:
+
+- a chat is handed to you, whatever the reason (not again while it stays yours),
+- a client asks to delete their data (at most one a day per business, also from a number that opted out),
+- a payment is completed,
+- a payment is flagged: wrong amount or currency, paid twice, or from a business that opted out or was deleted.
+
+An email holds a link to the business in the panel (`APP_URL`), and for payments the amount or payment number. It never holds messages, names or phone numbers. A send that fails is logged as `Could not email the owner` and is **not retried**: the panel stays the source of truth.
+
+To set it up:
+
+1. Create a Resend account **with the address that should receive the alerts**.
+2. In Resend, create an API key (sending access is enough).
+3. In Vercel, add `RESEND_API_KEY` and `OWNER_NOTIFICATION_EMAIL` (that same address) to the production environment, and check that `APP_URL` is set.
+4. Redeploy, then check that **Settings** lists *Email alerts (Resend)* as configured.
+
+Without a domain of your own, the sender is `onboarding@resend.dev`, which Resend only delivers to the address of the account: any other recipient is refused. To send elsewhere, verify a domain in Resend and set `NOTIFICATION_FROM_EMAIL` to an address on it.
 
 ## Database setup
 
@@ -175,6 +206,8 @@ To test, Mercado Pago may refuse any email that does not end in `@testuser.com` 
 
 ## Behaviors to know
 
+- **The agent only works on this business's website.** Anything else gets one fixed line, twice a day at most; a third time the chat waits for you. It only answers businesses that got our first message.
+- **The agent has a ceiling per chat.** Over 80 messages in an hour or 200 in a day from the client, or 30 replies in an hour or 80 in a day, the chat waits for you. Opting out still works. Very long messages and histories are cut before the model reads them (`src/domain/aiLimits.ts`). There is no overall spending limit here: set one in the Anthropic console.
 - **A payment link can stop working.** It lasts 7 days, and Mercado Pago may close it after a rejected payment. When the client says so, the agent asks for a link again and gets a new one for the same order.
 - **Refunds and chargebacks change nothing here.** Handle them in Mercado Pago.
 
@@ -197,6 +230,7 @@ Check each of these yourself; no test covers them.
 - [ ] A rejected test payment followed by a new request gives a link that works
 - [ ] A ZIP can be written to and read from the private Blob store
 - [ ] Inngest syncs `/api/inngest` and runs the daily function
+- [ ] A handed-off chat sends you an email, if you set up [email alerts](#email-alerts)
 - [ ] You can sign up, sign in and sign out, and a second account only sees "Not authorized"
 - [ ] On the deployed site, `curl -I` of `/` and `/privacy` answers 200 with no redirect (check that your host adds no login wall of its own)
 

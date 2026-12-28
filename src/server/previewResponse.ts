@@ -10,11 +10,22 @@ const TYPES = {
   "styles.css": "text/css; charset=utf-8",
 };
 
+/** The page carries what a client typed: it may load nothing but its own. */
+const POLICY = [
+  "default-src 'none'",
+  "style-src 'self'",
+  "img-src data: https:",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const respond = (body: string, status: number, contentType: string) =>
   new Response(body, {
     status,
     headers: {
       "Content-Type": contentType,
+      "Content-Security-Policy": POLICY,
       "Cache-Control": "private, no-store",
       "X-Robots-Tag": "noindex, nofollow",
     },

@@ -47,9 +47,16 @@ export function createMemoryStore(initial: MemoryData = {}): Store {
   const previews = data.previews ?? [];
   const orders = data.orders ?? [];
   const optOuts = new Map((data.optOuts ?? []).map((o) => [o.phone, o]));
+  /** The placeIds of removed businesses, which stay taken. */
+  const removedPlaces = new Set<string>();
   let targets = data.targets ?? [];
   let settings: Settings = { ...DEFAULT_SETTINGS, ...data.settings };
 
+  const drop = <T>(rows: T[], matches: (row: T) => boolean) => {
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+      if (matches(rows[i])) rows.splice(i, 1);
+    }
+  };
   const insert = <T>(rows: T[], row: T): T => {
     rows.push(copy(row));
     return copy(row);
@@ -58,7 +65,10 @@ export function createMemoryStore(initial: MemoryData = {}): Store {
 
   return {
     async insertBusiness(input) {
-      if (businesses.some((b) => b.placeId === input.placeId)) return null;
+      const taken =
+        removedPlaces.has(input.placeId) ||
+        businesses.some((b) => b.placeId === input.placeId);
+      if (taken) return null;
       return insert(businesses, withId(input));
     },
     async getBusiness(id) {
@@ -79,6 +89,23 @@ export function createMemoryStore(initial: MemoryData = {}): Store {
     },
     async updateBusiness(id, patch) {
       return patchById<Business>(businesses, id, patch);
+    },
+    async eraseBusinessData(id) {
+      const own = (row: { businessId: string }) => row.businessId === id;
+      drop(messages, own);
+      drop(audits, own);
+      drop(previews, own);
+      drop(
+        orders,
+        (o) => own(o) && o.status === "PENDING" && o.preferenceId === null,
+      );
+      for (const order of orders.filter(own)) order.paymentUrl = null;
+    },
+    async removeBusiness(id) {
+      const business = businesses.find((b) => b.id === id);
+      if (!business) return;
+      removedPlaces.add(business.placeId);
+      drop(businesses, (b) => b.id === id);
     },
 
     async saveAudit(audit) {

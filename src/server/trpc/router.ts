@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getBusinessDetail, listPages } from "@/src/application/businessViews";
 import { storeClientPhotos } from "@/src/application/clientPhotos";
 import { runDaily } from "@/src/application/dailyRun";
+import { deleteBusiness } from "@/src/application/deleteBusiness";
 import { findNow } from "@/src/application/findNow";
 import { getStats } from "@/src/application/getStats";
 import { sendToBusiness, type SendOutcome } from "@/src/application/outbox";
@@ -167,6 +168,14 @@ export const appRouter = router({
       assertTransition(business.state, "LOST");
       await store.updateBusiness(input.id, { state: "LOST", handoff: false });
     }),
+    /** Cannot be undone, so the caller has to say so. */
+    remove: ownerProcedure
+      .input(byId.extend({ confirm: z.literal(true) }))
+      .mutation(async ({ ctx, input }) => {
+        if (!(await deleteBusiness(ctx.container, input.id))) {
+          throw new TRPCError({ code: "NOT_FOUND" });
+        }
+      }),
     simulateReply: ownerProcedure
       .input(byId.extend({ body: z.string().trim().min(1).max(4096) }))
       .mutation(async ({ ctx, input }) => {

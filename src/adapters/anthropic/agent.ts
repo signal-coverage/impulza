@@ -4,6 +4,8 @@ import { buildMessages, buildSystemPrompt } from "@/src/adapters/anthropic/promp
 import type { AgentTools, ReplyInput } from "@/src/ports/salesAi";
 
 export const MAX_STEPS = 6;
+/** Of each step, thinking included: far above what a short answer needs. */
+export const MAX_OUTPUT_TOKENS = 8_000;
 
 const siteData = z.object({
   name: z.string().optional().describe("Business name"),
@@ -58,9 +60,10 @@ export function createSalesReply(model: LanguageModel) {
     const { text, finishReason } = await generateText({
       model,
       instructions: buildSystemPrompt(business, priceArs, findings),
-      messages: buildMessages(history),
+      messages: buildMessages(history, business),
       tools: toolSet(tools),
       stopWhen: isStepCount(MAX_STEPS),
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
     });
     // A cut, filtered or unfinished answer is not sent.
     if (finishReason !== "stop") {

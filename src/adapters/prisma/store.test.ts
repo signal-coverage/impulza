@@ -185,3 +185,27 @@ describe("prisma store against a real database", () => {
     ).rejects.toThrow();
   });
 });
+describe("deletion on a real database", () => {
+  it("leaves nothing personal in the row kept for the placeId", async () => {
+    const current = await emptyStore();
+    const saved = await current.insertBusiness({
+      ...business("p1"),
+      phone: "+5491123456789",
+      siteData: { name: "La Espiga" },
+    });
+    await current.removeBusiness(saved!.id);
+    const { rows } = await pglite.query<Record<string, unknown>>(
+      'SELECT * FROM "Business"',
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      placeId: "p1",
+      phone: null,
+      siteData: null,
+      category: "",
+      zone: "",
+      contactedAt: null,
+      handoff: false,
+    });
+  });
+});

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { fixedClock } from "@/src/adapters/memory/fakes";
 import { receiveMessage } from "@/src/application/receiveMessage";
 import {
   business,
@@ -7,6 +8,7 @@ import {
   NOW,
   outreach,
 } from "@/src/application/testFixtures";
+import type { OwnerAlert } from "@/src/application/ownerAlerts";
 import type { BusinessState } from "@/src/domain/types";
 
 const from = "5491123456789";
@@ -206,5 +208,89 @@ describe("receiveMessage", () => {
       expect(await deps.store.isOptedOut("+5491100000002")).toBe(true);
       expect(await stateOf(deps, "b2")).toBe("OPTED_OUT");
     });
+  });
+});
+
+describe("a request to delete personal data", () => {
+  const ASKS = "Quiero que borren mis datos";
+
+  function flagged(state: BusinessState = "REPLIED", handoff = false) {
+    const raised: OwnerAlert[] = [];
+    const send = vi.fn(async (alert: OwnerAlert) => {
+      raised.push(alert);
+    });
+    const deps = { ...setup(state, handoff), alerts: { send } };
+    const chat = async () => (await deps.store.getBusiness("b1"))!;
+    return { deps, raised, chat };
+  }
+  const alert = { kind: "DELETION_REQUEST", businessId: "b1" };
+
+  it("leaves the chat to the owner and tells them, with no AI answer", async () => {
+    const { deps, raised, chat } = flagged();
+    const received = await receiveMessage(deps, text(ASKS));
+    expect(received?.reply).toBe(false);
+    expect((await chat()).handoff).toBe(true);
+    expect((await chat()).state).toBe("REPLIED");
+    expect(raised).toEqual([alert]);
+  });
+
+  it("is read from a photo caption too", async () => {
+    const { deps, raised } = flagged();
+    await receiveMessage(deps, { ...text(ASKS), kind: "IMAGE" });
+    expect(raised).toEqual([alert]);
+  });
+
+  it.each([
+    ["a chat already handed off", "REPLIED", true],
+    ["a number that opted out", "OPTED_OUT", false],
+  ] as const)("tells the owner from %s", async (_, state, handoff) => {
+    const { deps, raised, chat } = flagged(state, handoff);
+    await receiveMessage(deps, text(ASKS));
+    expect((await chat()).handoff).toBe(true);
+    expect(raised).toEqual([alert]);
+  });
+
+  it("tells them once a day however often it is repeated", async () => {
+    const { deps, raised } = flagged();
+    await receiveMessage(deps, text(ASKS, "a"));
+    await receiveMessage(deps, text("borrá mis datos", "b"));
+    expect(raised).toEqual([alert]);
+
+    const later = { ...deps, clock: fixedClock(new Date(+NOW + 25 * 3_600_000)) };
+    await receiveMessage(later, text(ASKS, "c"));
+    expect(raised).toEqual([alert, alert]);
+  });
+
+  it("is not repeated when the same message is delivered again", async () => {
+    const { deps, raised } = flagged();
+    await receiveMessage(deps, text(ASKS));
+    await receiveMessage(deps, text(ASKS));
+    expect(raised).toEqual([alert]);
+  });
+
+  // The message never reaches the classifier, so an opt-out in it counts here.
+  it("also opts out a number that asks not to be written to", async () => {
+    const { deps, chat } = flagged();
+    await receiveMessage(deps, text("Borren mis datos y no me escriban más"));
+    expect(await deps.store.isOptedOut("+5491123456789")).toBe(true);
+    expect((await chat()).state).toBe("OPTED_OUT");
+  });
+
+  it("does not opt out over the same words with no deletion request", async () => {
+    const { deps, raised } = flagged();
+    const received = await receiveMessage(
+      deps,
+      text("no me manden mensajes de noche, escríbanme de día"),
+    );
+    expect(received?.reply).toBe(true);
+    expect(await deps.store.isOptedOut("+5491123456789")).toBe(false);
+    expect(raised).toEqual([]);
+  });
+
+  it("works with no email set up", async () => {
+    const deps = setup("REPLIED");
+    const received = await receiveMessage(deps, text(ASKS));
+    expect(received?.reply).toBe(false);
+    expect((await deps.store.getBusiness("b1"))!.handoff).toBe(true);
   });
 });
