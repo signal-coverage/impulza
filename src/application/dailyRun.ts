@@ -1,16 +1,28 @@
 import { auditSite } from "@/src/application/auditSite";
 import { findCandidates } from "@/src/application/findCandidates";
-import { sendToBusiness } from "@/src/application/outbox";
+import { sendToBusiness, type OutboxDeps } from "@/src/application/outbox";
 import type { PlaceDirectory } from "@/src/application/placeDirectory";
-import { firstMessageParams } from "@/src/domain/messages";
+import { templateParams } from "@/src/domain/messages";
+import {
+  countSentToday,
+  followUpDue,
+  followUpShare,
+  mayHaveLeft,
+  purposeOf,
+  templatesFor,
+} from "@/src/domain/recontact";
 import { startOfArgentinaDay } from "@/src/domain/schedule";
 import { canTransition } from "@/src/domain/state";
 import { nextTargets } from "@/src/domain/targets";
-import type { Business, BusinessState } from "@/src/domain/types";
+import type {
+  Business,
+  BusinessState,
+  Message,
+  Settings,
+} from "@/src/domain/types";
 import type { SiteAuditor } from "@/src/ports/auditor";
 import type { Clock } from "@/src/ports/clock";
 import { NotConfiguredError } from "@/src/ports/errors";
-import type { Messenger } from "@/src/ports/messenger";
 import type { PlacesClient, PlaceSummary } from "@/src/ports/places";
 import type { BusinessPatch, Store } from "@/src/ports/store";
 
@@ -20,16 +32,18 @@ const MAX_FAILURES_IN_A_ROW = 3;
 export interface DailyResult {
   contacted: number;
   unreachable: number;
+  /** Second messages to businesses that never replied, when there were any. */
+  followedUp?: number;
+  /** WhatsApp kept refusing the follow-up, so they were left for later. */
+  followUpsFailed?: true;
   reason?: "PAUSED" | "CAP_REACHED" | "QUEUE_EXHAUSTED" | "SEND_FAILED";
 }
 
-interface Deps {
-  store: Store;
+interface Deps extends OutboxDeps {
   places: PlacesClient;
   auditor: SiteAuditor;
   clock: Clock;
   directory: PlaceDirectory;
-  messenger: Messenger;
 }
 
 type Outcome = "CONTACTED" | "UNREACHABLE" | "SKIPPED" | "FAILED" | "PAUSED";
@@ -68,9 +82,7 @@ async function sentToday({ store, clock }: Deps): Promise<number> {
     kind: "TEMPLATE",
     since: startOfArgentinaDay(clock.now()),
   });
-  return templates.filter(
-    (m) => m.status === "SENT" || m.status === "SENDING",
-  ).length;
+  return countSentToday(templates, clock.now());
 }
 
 /** Applies the patch, moving the state only if it is still allowed. */
@@ -115,11 +127,15 @@ async function contact(
   { business, place }: Prospect,
 ): Promise<Outcome> {
   const { store, clock } = deps;
-  const templates = await store.listMessages({
-    businessId: business.id,
-    direction: "OUT",
-    kind: "TEMPLATE",
-  });
+  // First messages only: a later template says nothing about the first.
+  const templates = templatesFor(
+    await store.listMessages({
+      businessId: business.id,
+      direction: "OUT",
+      kind: "TEMPLATE",
+    }),
+    "FIRST",
+  );
   const sent = templates.find((m) => m.status === "SENT");
   if (sent) {
     // A previous run stopped before recording the contact.
@@ -128,7 +144,7 @@ async function contact(
     });
     return "SKIPPED";
   }
-  if (templates.some((m) => m.status === "SENDING")) return "SKIPPED";
+  if (templates.some(mayHaveLeft)) return "SKIPPED";
   if (business.handoff || !business.phone || !place) return "SKIPPED";
 
   if (
@@ -138,7 +154,7 @@ async function contact(
     return "SKIPPED";
   }
 
-  const params = firstMessageParams({
+  const params = templateParams({
     name: business.siteData?.name || place.name,
   });
   const result = await sendToBusiness(
@@ -171,10 +187,102 @@ async function contact(
   }
 }
 
+/** Who is due a follow-up, the longest waiting first. */
+async function dueFollowUps(
+  { store, clock }: Deps,
+  { testRecipient }: Settings,
+  messages: Message[],
+): Promise<Business[]> {
+  const history = new Map<string, Message[]>();
+  for (const message of messages) {
+    const own = history.get(message.businessId);
+    if (own) own.push(message);
+    else history.set(message.businessId, [message]);
+  }
+  const context = { now: clock.now(), testRecipient };
+  const firstSent = (business: Business) =>
+    templatesFor(history.get(business.id) ?? [], "FIRST")[0].createdAt;
+  return (await store.listBusinesses({ state: "CONTACTED" }))
+    .filter((b) => followUpDue(b, history.get(b.id) ?? [], context))
+    .sort((a, b) => firstSent(a).getTime() - firstSent(b).getTime());
+}
+
+/** Writes once more to businesses that never replied. */
+async function followUp(
+  deps: Deps,
+  settings: Settings,
+  tally: DailyResult,
+): Promise<"PAUSED" | null> {
+  const { store, clock, directory } = deps;
+  const messages = await store.listMessages();
+  const today = messages.filter((m) => purposeOf(m) === "FOLLOW_UP");
+  // Room left today, so no name is looked up, and billed, for nothing.
+  let room = Math.min(
+    settings.dailyCap - countSentToday(messages, clock.now()),
+    followUpShare(settings.dailyCap) - countSentToday(today, clock.now()),
+  );
+  let failures = 0;
+  for (const { id, placeId } of await dueFollowUps(deps, settings, messages)) {
+    if (room <= 0) break;
+    // It may have been deleted or have changed since the list was read.
+    const business = await store.getBusiness(id);
+    if (!business) continue;
+    const name =
+      business.siteData?.name || (await directory.get(placeId))?.name;
+    if (!name) continue;
+
+    const result = await sendToBusiness(
+      deps,
+      business,
+      {
+        kind: "TEMPLATE",
+        purpose: "FOLLOW_UP",
+        params: templateParams({ name }),
+      },
+      "SYSTEM",
+    );
+    if (result.ok) {
+      room -= 1;
+      failures = 0;
+      tally.followedUp = (tally.followedUp ?? 0) + 1;
+      continue;
+    }
+    switch (result.reason) {
+      case "PAUSED":
+        return "PAUSED";
+      case "CAP_REACHED":
+        return null;
+      case "OPTED_OUT":
+        await advance(store, id, "OPTED_OUT");
+        break;
+      case "NOT_ON_WHATSAPP":
+        // The first message reached it. In a test run the number is ours.
+        if (settings.testRecipient) failures += 1;
+        break;
+      case "TRANSIENT":
+      case "REJECTED":
+        failures += 1;
+        break;
+    }
+    if (failures >= MAX_FAILURES_IN_A_ROW) {
+      tally.followUpsFailed = true;
+      break;
+    }
+  }
+  return null;
+}
+
 async function run(deps: Deps): Promise<DailyResult> {
   const settings = await deps.store.getSettings();
-  const tally = { contacted: 0, unreachable: 0 };
+  const tally: DailyResult = { contacted: 0, unreachable: 0 };
   if (settings.paused) return { ...tally, reason: "PAUSED" };
+  // Before the new ones, with a share of the cap, so both get their turn.
+  if (
+    settings.followUpEnabled &&
+    (await followUp(deps, settings, tally)) === "PAUSED"
+  ) {
+    return { ...tally, reason: "PAUSED" };
+  }
 
   const queue = prospects(deps);
   let failures = 0;

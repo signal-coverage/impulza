@@ -6,6 +6,8 @@ const DAILY = "TZ=America/Argentina/Buenos_Aires 0 10 * * *";
 
 export interface Handlers extends Jobs {
   daily(): Promise<unknown>;
+  /** A delivery that failed every retry. */
+  deliveryFailed(orderId: string): Promise<void>;
 }
 
 export function createFunctions(
@@ -40,6 +42,11 @@ export function createFunctions(
         triggers: [{ event: EVENTS.orderPaid }],
         concurrency: { limit: 1, key: "event.data.orderId" },
         retries: 5,
+        onFailure: async ({ event, step }) => {
+          await step.run("give-up", () =>
+            handlers.deliveryFailed(event.data.event.data.orderId),
+          );
+        },
       },
       async ({ event, step }) => {
         await step.run("deliver", () =>

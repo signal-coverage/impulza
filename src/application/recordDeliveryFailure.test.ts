@@ -82,3 +82,34 @@ describe("a reply or delivery that fails after WhatsApp accepted it", () => {
     expect((await read(deps)).business?.handoff).toBe(false);
   });
 });
+
+describe("a follow-up or resume that fails after WhatsApp accepted it", () => {
+  const sent = (purpose: "FOLLOW_UP" | "RESUME") =>
+    outreach({
+      businesses: [
+        business("b1", { state: "CONTACTED", contactedAt: hoursAgo(99) }),
+      ],
+      messages: [message("b1", { externalId: "wamid.1", purpose })],
+    });
+
+  // The first message did arrive: the business was reached.
+  it("leaves the business as it is after a follow-up", async () => {
+    const deps = sent("FOLLOW_UP");
+    await recordDeliveryFailure(deps, failure);
+    expect((await read(deps)).message.status).toBe("FAILED");
+    expect((await read(deps)).business).toMatchObject({
+      state: "CONTACTED",
+      contactedAt: hoursAgo(99),
+      handoff: false,
+    });
+  });
+
+  it("tells the owner, who asked for the resume", async () => {
+    const deps = sent("RESUME");
+    await recordDeliveryFailure(deps, failure);
+    expect((await read(deps)).business).toMatchObject({
+      state: "CONTACTED",
+      handoff: true,
+    });
+  });
+});

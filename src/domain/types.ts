@@ -53,6 +53,19 @@ export type MessageStatus =
   | "FAILED"
   | "RECEIVED"
   | "HANDLED";
+/** What an approved template is used for. */
+export type TemplatePurpose = "FIRST" | "FOLLOW_UP" | "RESUME";
+
+/** How Meta knows a template. */
+export interface TemplateRef {
+  name: string;
+  language: string;
+}
+
+export interface TemplateChoice extends TemplateRef {
+  /** Its text, with {{1}} where the business name goes. */
+  text: string;
+}
 
 export interface Message {
   id: string;
@@ -66,6 +79,10 @@ export interface Message {
   createdAt: Date;
   /** WhatsApp media id of an inbound image, to download it later. */
   mediaId?: string;
+  /** Of a template. Absent on first messages sent before there were others. */
+  purpose?: TemplatePurpose;
+  /** It went to the test recipient, not to the business. */
+  test?: true;
 }
 
 export interface Preview {
@@ -114,4 +131,8 @@ export interface Settings {
   testRecipient: string | null;
   priceLandingArs: number | null;
   priceRedesignArs: number | null;
+  /** Whether the daily run writes again to those who never replied. */
+  followUpEnabled: boolean;
+  /** The templates chosen in the panel; the others are the default ones. */
+  templates: Partial<Record<TemplatePurpose, TemplateChoice>>;
 }

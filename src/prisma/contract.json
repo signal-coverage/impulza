@@ -323,6 +323,13 @@
                   "kind": "scalar"
                 }
               },
+              "purpose": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "seq": {
                 "nullable": false,
                 "type": {
@@ -334,6 +341,13 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "testSend": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/bool@1",
                   "kind": "scalar"
                 }
               }
@@ -368,11 +382,17 @@
                 "mediaId": {
                   "column": "mediaId"
                 },
+                "purpose": {
+                  "column": "purpose"
+                },
                 "seq": {
                   "column": "seq"
                 },
                 "status": {
                   "column": "status"
+                },
+                "testSend": {
+                  "column": "testSend"
                 }
               },
               "namespaceId": "public",
@@ -687,6 +707,13 @@
                   "kind": "scalar"
                 }
               },
+              "followUpEnabled": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -715,6 +742,13 @@
                   "kind": "scalar"
                 }
               },
+              "templates": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/jsonb@1",
+                  "kind": "scalar"
+                }
+              },
               "testRecipient": {
                 "nullable": true,
                 "type": {
@@ -729,6 +763,9 @@
                 "dailyCap": {
                   "column": "dailyCap"
                 },
+                "followUpEnabled": {
+                  "column": "followUpEnabled"
+                },
                 "id": {
                   "column": "id"
                 },
@@ -740,6 +777,9 @@
                 },
                 "priceRedesignArs": {
                   "column": "priceRedesignArs"
+                },
+                "templates": {
+                  "column": "templates"
                 },
                 "testRecipient": {
                   "column": "testRecipient"
@@ -973,6 +1013,11 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "purpose": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "seq": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -986,6 +1031,11 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "testSend": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "nullable": true
                 }
               },
               "foreignKeys": [],
@@ -1251,6 +1301,11 @@
                   "dataType": "pg/int4",
                   "nullable": false
                 },
+                "followUpEnabled": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "nullable": true
+                },
                 "id": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -1269,6 +1324,11 @@
                 "priceRedesignArs": {
                   "codecId": "pg/int8number@1",
                   "dataType": "pg/int8",
+                  "nullable": true
+                },
+                "templates": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
                   "nullable": true
                 },
                 "testRecipient": {
@@ -1292,7 +1352,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "b5d103f2fe141f0aee6be3ab76557cfa98265b1c38a2c93e2291ddea918f1c3f"
+    "storageHash": "dd5aaa4c44d390ceab3f7d5d1b40cd7f1c67c7a0d1ed8313ba7f4be503f55113"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

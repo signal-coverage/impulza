@@ -98,6 +98,7 @@ describe("the alert emails", () => {
       paymentId: "pay-9",
       reason: "PAID_TWICE",
     },
+    { kind: "DELIVERY_FAILED", businessId: "b1", orderId: "o1" },
   ];
 
   it.each(every)("links to the business for $kind", async (alert) => {
@@ -113,6 +114,13 @@ describe("the alert emails", () => {
     await createOwnerAlerts(mailer, env).send(every[2]);
     expect(sent[0].text).toContain("ARS 180.000");
     expect(sent[0].key).toBe("paid-o1");
+  });
+
+  it("says a paid site was not sent, once per order", async () => {
+    const { sent, mailer } = mailbox();
+    await createOwnerAlerts(mailer, env).send(every[4]);
+    expect(sent[0].subject).toBe("A paid site could not be delivered");
+    expect(sent[0].key).toBe("delivery-o1");
   });
 
   it.each(["MISMATCH", "PAID_TWICE", "OPTED_OUT", "DELETED"] as const)(

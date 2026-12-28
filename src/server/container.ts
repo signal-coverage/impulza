@@ -11,6 +11,7 @@ import {
   createFakeAuditor,
   createFakeMessenger,
   createFakePlaces,
+  createFakeTemplates,
 } from "@/src/adapters/memory/fakes";
 import { createMemoryFiles } from "@/src/adapters/memory/files";
 import { createInlineJobs } from "@/src/adapters/memory/jobs";
@@ -24,6 +25,7 @@ import { createMercadoPagoClient } from "@/src/adapters/mercadopago/client";
 import { createPrismaStore } from "@/src/adapters/prisma/store";
 import { createResendMailer } from "@/src/adapters/resend/client";
 import { createWhatsAppClient } from "@/src/adapters/whatsapp/client";
+import { createWhatsAppTemplates } from "@/src/adapters/whatsapp/templates";
 import { deliverOrder } from "@/src/application/deliverOrder";
 import { handleReply } from "@/src/application/handleReply";
 import {
@@ -34,6 +36,7 @@ import {
   createPlaceDirectory,
   type PlaceDirectory,
 } from "@/src/application/placeDirectory";
+import { createTemplates, type Templates } from "@/src/application/templates";
 import type { SiteAuditor } from "@/src/ports/auditor";
 import { systemClock, type Clock } from "@/src/ports/clock";
 import type { FileStorage } from "@/src/ports/files";
@@ -43,6 +46,7 @@ import type { Payments } from "@/src/ports/payments";
 import type { PlacesClient } from "@/src/ports/places";
 import type { SalesAi } from "@/src/ports/salesAi";
 import type { Store } from "@/src/ports/store";
+import type { TemplateCatalog } from "@/src/ports/templates";
 import { createDb } from "@/src/prisma/db";
 import { inngestConfigured, readEnv, type Env } from "@/src/server/env";
 import { unconfigured } from "@/src/server/unconfigured";
@@ -57,6 +61,8 @@ export interface Container {
   auditor: SiteAuditor;
   directory: PlaceDirectory;
   messenger: Messenger;
+  /** Which template each message goes with, and the account's list. */
+  templates: Templates;
   ai: SalesAi;
   files: FileStorage;
   payments: Payments;
@@ -139,8 +145,6 @@ export function createContainer(
       ? {
           token: env.whatsappToken!,
           phoneNumberId: env.whatsappPhoneNumberId!,
-          templateName: env.whatsappTemplateName ?? "impulza_presentacion_zoe",
-          templateLanguage: env.whatsappTemplateLanguage ?? "es_AR",
         }
       : null;
   // A fake "sent" on a stored real business would block its real first message.
@@ -159,6 +163,20 @@ export function createContainer(
           ));
 
   const directory = createPlaceDirectory(places, clock);
+
+  // Reading the list reaches nobody, so it needs no database.
+  const catalog =
+    env.whatsappToken && env.whatsappBusinessAccountId
+      ? createWhatsAppTemplates({
+          token: env.whatsappToken,
+          businessAccountId: env.whatsappBusinessAccountId,
+        })
+      : fakeMessenger
+        ? createFakeTemplates()
+        : unconfigured<TemplateCatalog>(
+            "Template list (WHATSAPP_BUSINESS_ACCOUNT_ID)",
+          );
+  const templates = createTemplates({ catalog, clock, env });
 
   const ai =
     overrides.ai ??
@@ -228,6 +246,7 @@ export function createContainer(
     auditor,
     directory,
     messenger,
+    templates,
     ai,
     files,
     payments,

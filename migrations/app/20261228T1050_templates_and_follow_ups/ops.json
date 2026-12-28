@@ -1,0 +1,242 @@
+[
+  {
+    "id": "column.public.Message.purpose",
+    "label": "Add column \"purpose\" to \"Message\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "purpose",
+        "table": "Message"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"purpose\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Message",
+          "purpose"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"purpose\" on \"Message\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"purpose\"",
+        "sql": "ALTER TABLE \"public\".\"Message\" ADD COLUMN \"purpose\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"purpose\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Message",
+          "purpose"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"purpose\" on \"Message\""
+        }
+      },
+      {
+        "description": "verify column \"purpose\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Message",
+          "purpose",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Message.testSend",
+    "label": "Add column \"testSend\" to \"Message\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "testSend",
+        "table": "Message"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"testSend\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Message",
+          "testSend"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"testSend\" on \"Message\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"testSend\"",
+        "sql": "ALTER TABLE \"public\".\"Message\" ADD COLUMN \"testSend\" bool"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"testSend\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Message",
+          "testSend"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"testSend\" on \"Message\""
+        }
+      },
+      {
+        "description": "verify column \"testSend\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Message",
+          "testSend",
+          "boolean"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Settings.followUpEnabled",
+    "label": "Add column \"followUpEnabled\" to \"Settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "followUpEnabled",
+        "table": "Settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"followUpEnabled\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "followUpEnabled"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"followUpEnabled\" on \"Settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"followUpEnabled\"",
+        "sql": "ALTER TABLE \"public\".\"Settings\" ADD COLUMN \"followUpEnabled\" bool"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"followUpEnabled\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "followUpEnabled"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"followUpEnabled\" on \"Settings\""
+        }
+      },
+      {
+        "description": "verify column \"followUpEnabled\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "followUpEnabled",
+          "boolean"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Settings.templates",
+    "label": "Add column \"templates\" to \"Settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "templates",
+        "table": "Settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"templates\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "templates"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"templates\" on \"Settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"templates\"",
+        "sql": "ALTER TABLE \"public\".\"Settings\" ADD COLUMN \"templates\" jsonb"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"templates\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "templates"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"templates\" on \"Settings\""
+        }
+      },
+      {
+        "description": "verify column \"templates\" has type \"jsonb\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "templates",
+          "jsonb"
+        ]
+      }
+    ]
+  }
+]

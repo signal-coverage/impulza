@@ -1,7 +1,7 @@
 import type { Messenger, SendFailure, SendResult } from "@/src/ports/messenger";
 
-const BASE_URL = "https://graph.facebook.com/v26.0";
-const TIMEOUT_MS = 15_000;
+export const BASE_URL = "https://graph.facebook.com/v26.0";
+export const TIMEOUT_MS = 15_000;
 const NOT_ON_WHATSAPP = 131026;
 // Rate and throughput limits: the same message can be sent later.
 const TRANSIENT_CODES = new Set([4, 80007, 130429, 131048, 131056]);
@@ -9,8 +9,6 @@ const TRANSIENT_CODES = new Set([4, 80007, 130429, 131048, 131056]);
 export interface WhatsAppConfig {
   token: string;
   phoneNumberId: string;
-  templateName: string;
-  templateLanguage: string;
 }
 
 function failureFor(status: number, code: number | undefined): SendFailure {
@@ -75,12 +73,12 @@ export function createWhatsAppClient(
   };
 
   return {
-    sendTemplate: (to, params) =>
+    sendTemplate: (to, { name, language }, params) =>
       send(to, {
         type: "template",
         template: {
-          name: config.templateName,
-          language: { code: config.templateLanguage },
+          name,
+          language: { code: language },
           components: [
             {
               type: "body",

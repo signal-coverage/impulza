@@ -118,6 +118,7 @@ describe("runDaily", () => {
     expect(deps.messenger.sent[0]).toEqual({
       to: e164("bakery", 1),
       kind: "TEMPLATE",
+      template: "impulza_presentacion_zoe",
       params: ["bakery 1"],
     });
     for (const b of await deps.store.listBusinesses()) {
@@ -436,5 +437,174 @@ describe("runDaily", () => {
     });
     expect(await runDaily(deps)).toMatchObject({ contacted: 2 });
     vi.restoreAllMocks();
+  });
+});
+
+describe("follow-ups in the daily run", () => {
+  const days = (n: number) => hoursAgo(n * 24);
+  /** Sent the first message `ago` days back and never heard from. */
+  const silent = (id: string, ago: number) => ({
+    business: business(id, {
+      placeId: `silent-${id}`,
+      state: "CONTACTED",
+      contactedAt: days(ago),
+    }),
+    message: message(id, { createdAt: days(ago) }),
+    place: place("bakery", 1, { placeId: `silent-${id}`, name: `Name ${id}` }),
+  });
+  const silentOnes = (
+    entries: ReturnType<typeof silent>[],
+    options: Options = {},
+  ) =>
+    setup({
+      ...options,
+      known: [...entries.map((e) => e.place), ...(options.known ?? [])],
+      data: {
+        businesses: entries.map((e) => e.business),
+        messages: entries.map((e) => e.message),
+        ...options.data,
+        settings: { followUpEnabled: true, ...options.data?.settings },
+      },
+    });
+  const sentTemplates = (deps: ReturnType<typeof setup>) =>
+    deps.messenger.sent.map((s) => s.kind === "TEMPLATE" && s.template);
+
+  it("sends none unless switched on", async () => {
+    const deps = silentOnes([silent("1", 5)], {
+      data: { settings: { followUpEnabled: false } },
+    });
+    expect(await runDaily(deps)).toEqual({
+      contacted: 0,
+      unreachable: 0,
+      reason: "QUEUE_EXHAUSTED",
+    });
+    expect(deps.messenger.sent).toEqual([]);
+  });
+
+  it("follows up the silent ones, then contacts new ones", async () => {
+    const deps = silentOnes([silent("1", 5), silent("2", 2)], {
+      data: { targets: [target("bakery")] },
+      results: { bakery: places("bakery", 1) },
+    });
+    expect(await runDaily(deps)).toEqual({
+      contacted: 1,
+      unreachable: 0,
+      followedUp: 1,
+      reason: "QUEUE_EXHAUSTED",
+    });
+    expect(sentTemplates(deps)).toEqual([
+      "impulza_seguimiento",
+      "impulza_presentacion_zoe",
+    ]);
+    expect(deps.messenger.sent[0]).toMatchObject({ params: ["Name 1"] });
+    // It was already contacted: nothing about it changes.
+    expect((await deps.store.getBusiness("1"))?.contactedAt).toEqual(days(5));
+
+    await runDaily(deps);
+    expect(deps.messenger.sent).toHaveLength(2);
+  });
+
+  it("takes half the daily cap at most, the longest waiting first", async () => {
+    const deps = silentOnes(
+      [silent("1", 5), silent("2", 9), silent("3", 7)],
+      {
+        data: { settings: { dailyCap: 4 }, targets: [target("bakery")] },
+        results: { bakery: places("bakery", 5) },
+      },
+    );
+    expect(await runDaily(deps)).toMatchObject({
+      followedUp: 2,
+      contacted: 2,
+      reason: "CAP_REACHED",
+    });
+    expect(
+      deps.messenger.sent.slice(0, 2).map((s) => s.kind === "TEMPLATE" && s.params[0]),
+    ).toEqual(["Name 2", "Name 3"]);
+    expect(deps.messenger.sent).toHaveLength(4);
+
+    // A second run the same day adds nothing.
+    await runDaily(deps);
+    expect(deps.messenger.sent).toHaveLength(4);
+  });
+
+  it("never goes over the daily cap", async () => {
+    const deps = silentOnes([silent("1", 5)], {
+      data: {
+        settings: { dailyCap: 2 },
+        messages: [
+          silent("1", 5).message,
+          message("x"),
+          message("y"),
+        ],
+      },
+    });
+    expect(await runDaily(deps)).toMatchObject({ reason: "CAP_REACHED" });
+    expect(deps.messenger.sent).toEqual([]);
+  });
+
+  // Each lookup is billed.
+  it("looks up no more names than it can write to", async () => {
+    const entries = [silent("1", 5), silent("2", 6), silent("3", 7)];
+    const deps = silentOnes(entries, {
+      data: { settings: { dailyCap: 2 } },
+    });
+    const details = vi.spyOn(deps.places, "details");
+    deps.directory = createPlaceDirectory(deps.places, deps.clock);
+    await runDaily(deps);
+    expect(details).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes over one whose name is not available", async () => {
+    const deps = silentOnes([silent("1", 9), silent("2", 5)], {
+      data: { settings: { dailyCap: 2 } },
+    });
+    const listed = silent("2", 5).place;
+    deps.directory = createPlaceDirectory(
+      createFakePlaces(undefined, [listed]),
+      deps.clock,
+    );
+    expect(await runDaily(deps)).toMatchObject({ followedUp: 1 });
+    expect(deps.messenger.sent[0]).toMatchObject({ params: ["Name 2"] });
+  });
+
+  it("stops following up after three refusals and still contacts", async () => {
+    const deps = silentOnes(
+      [silent("1", 5), silent("2", 6), silent("3", 7), silent("4", 8)],
+      {
+        data: { targets: [target("bakery")] },
+        results: { bakery: places("bakery", 1) },
+        respond: (sent) =>
+          sent.kind === "TEMPLATE" && sent.template === "impulza_seguimiento"
+            ? { ok: false, reason: "REJECTED" }
+            : ok(),
+      },
+    );
+    expect(await runDaily(deps)).toEqual({
+      contacted: 1,
+      unreachable: 0,
+      followUpsFailed: true,
+      reason: "QUEUE_EXHAUSTED",
+    });
+    expect(deps.messenger.sent).toHaveLength(4);
+  });
+
+  // The first message did reach it, so it stays contacted.
+  it("leaves a business as it is when the follow-up is refused", async () => {
+    const deps = silentOnes([silent("1", 5)], {
+      respond: () => ({ ok: false, reason: "NOT_ON_WHATSAPP" }),
+    });
+    await runDaily(deps);
+    expect((await deps.store.getBusiness("1"))?.state).toBe("CONTACTED");
+  });
+
+  it("marks one that opted out meanwhile", async () => {
+    const deps = silentOnes([silent("1", 5)], {
+      data: {
+        optOuts: [{ phone: "+5491123456789", createdAt: hoursAgo(1) }],
+      },
+    });
+    await runDaily(deps);
+    expect(deps.messenger.sent).toEqual([]);
+    expect((await deps.store.getBusiness("1"))?.state).toBe("OPTED_OUT");
   });
 });

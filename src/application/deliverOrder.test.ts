@@ -1,9 +1,12 @@
 import { strFromU8, unzipSync } from "fflate";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createFakeMessenger } from "@/src/adapters/memory/fakes";
 import { createMemoryFiles } from "@/src/adapters/memory/files";
 import type { MemoryData } from "@/src/adapters/memory/store";
-import { deliverOrder } from "@/src/application/deliverOrder";
+import {
+  deliverOrder,
+  giveUpDelivery,
+} from "@/src/application/deliverOrder";
 import {
   business,
   hoursAgo,
@@ -194,5 +197,41 @@ describe("deliverOrder", () => {
     await deliverOrder(deps, "o1");
     expect((await read()).business.handoff).toBe(true);
     expect(deps.messenger.sent).toEqual([]);
+  });
+});
+
+describe("giveUpDelivery, once the job has no retries left", () => {
+  const giving = async (records: MemoryData = {}) => {
+    const alerts = { send: vi.fn(async () => {}) };
+    const { deps, read } = await setup(records);
+    return { deps: { ...deps, alerts }, read, alerts };
+  };
+  const alert = { kind: "DELIVERY_FAILED", businessId: "b1", orderId: "o1" };
+
+  it("hands the chat to the owner and tells them", async () => {
+    const { deps, read, alerts } = await giving();
+    await giveUpDelivery(deps, "o1");
+    expect((await read()).business.handoff).toBe(true);
+    expect((await read()).order.status).toBe("PAID");
+    expect(alerts.send.mock.calls).toEqual([[alert]]);
+    expect(deps.messenger.sent).toEqual([]);
+  });
+
+  // It may have been handed over for something else, long before.
+  it("tells them even when the chat is already theirs", async () => {
+    const { deps, alerts } = await giving({
+      businesses: [business("b1", { state: "PAID", handoff: true })],
+    });
+    await giveUpDelivery(deps, "o1");
+    expect(alerts.send).toHaveBeenCalledWith(alert);
+  });
+
+  it.each([
+    ["the order was delivered", { orders: [{ ...order, status: "DELIVERED" as const }] }],
+    ["the business is gone", { businesses: [] }],
+  ])("does nothing when %s", async (_, records) => {
+    const { deps, alerts } = await giving(records);
+    await giveUpDelivery(deps, "o1");
+    expect(alerts.send).not.toHaveBeenCalled();
   });
 });

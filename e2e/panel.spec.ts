@@ -157,3 +157,54 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
 
   expect(errors).toEqual([]);
 });
+
+test("chooses templates, follows up and resumes in demo mode", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await test.step("choose an approved template", async () => {
+    await page.goto("/settings");
+    const first = page.getByRole("combobox", { name: /^First message/ });
+    await first.selectOption({ label: "impulza_presentacion_corta (es_AR)" });
+    await expect(first).toBeEnabled();
+    // Only approved ones are offered; the others are just listed.
+    await expect(first.getByRole("option", { name: /promo/ })).toHaveCount(0);
+    await expect(page.getByText("impulza_promo (es_AR)")).toBeVisible();
+    await page.reload();
+    await expect(first).toHaveValue("impulza_presentacion_corta|es_AR");
+  });
+
+  await test.step("follow up with a business that never replied", async () => {
+    const paused = page.getByText("Paused", { exact: true });
+    if (await paused.isVisible()) await paused.click();
+    await expect(page.getByText("Sending enabled")).toBeVisible();
+    await page
+      .getByText("Follow up with businesses that never replied")
+      .click();
+    await page.getByLabel(/^Daily cap/).fill("50");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Send today's messages" }).click();
+    await expect(page.getByText(/Followed up [1-9]\d*\./)).toBeVisible();
+    // Ferretería El Tornillo, contacted four days ago.
+    await page.goto("/businesses/demo-biz-4");
+    await expect(page.getByText(/· Follow-up/)).toBeVisible();
+  });
+
+  await test.step("resume a chat the client left", async () => {
+    // Taller Ruta 9, silent for three days.
+    await page.goto("/businesses/demo-biz-7");
+    await page.getByRole("button", { name: "Resume chat" }).click();
+    await expect(
+      page.getByText("Already sent. Waiting for the client to write."),
+    ).toBeVisible();
+    await expect(page.getByText(/· Resume/)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Resume chat" }),
+    ).toBeDisabled();
+  });
+
+  expect(errors).toEqual([]);
+});

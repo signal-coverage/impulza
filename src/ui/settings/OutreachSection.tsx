@@ -3,6 +3,10 @@
 import { Button, Switch } from "@heroui/react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import {
+  FOLLOW_UP_AFTER_DAYS,
+  FOLLOW_UP_UNTIL_DAYS,
+} from "@/src/domain/recontact";
 import { Notices } from "@/src/ui/Notices";
 import { Panel } from "@/src/ui/Panel";
 import { Field } from "@/src/ui/settings/Field";
@@ -46,6 +50,26 @@ export function OutreachSection({ settings }: { settings: Settings }) {
         </Switch.Content>
       </Switch>
 
+      <div className="grid gap-1">
+        <Switch
+          isSelected={settings.followUpEnabled}
+          isDisabled={update.isPending}
+          onChange={(followUpEnabled) => update.mutate({ followUpEnabled })}
+        >
+          <Switch.Content className="flex items-center gap-3 text-sm font-medium">
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+            Follow up with businesses that never replied
+          </Switch.Content>
+        </Switch>
+        <p className="text-xs text-soft">
+          The daily run writes to each of them once, {FOLLOW_UP_AFTER_DAYS} to{" "}
+          {FOLLOW_UP_UNTIL_DAYS} days after the first message, using at most
+          half the daily cap.
+        </p>
+      </div>
+
       <form
         className="grid gap-3"
         onSubmit={(event) => {
@@ -59,7 +83,8 @@ export function OutreachSection({ settings }: { settings: Settings }) {
         }}
       >
         <Field
-          label="Daily cap (first messages per day)"
+          label="Daily cap (templates sent per day)"
+          hint="First messages, follow-ups and resumed chats."
           type="number"
           min={1}
           max={50}

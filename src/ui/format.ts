@@ -63,8 +63,16 @@ const RUN_REASONS = {
 export function describeRun(run: {
   contacted: number;
   unreachable: number;
+  followedUp?: number;
+  followUpsFailed?: boolean;
   reason?: keyof typeof RUN_REASONS;
 }): string {
-  const counts = `Contacted ${run.contacted}, unreachable ${run.unreachable}.`;
-  return run.reason ? `${counts} ${RUN_REASONS[run.reason]}` : counts;
+  return [
+    `Contacted ${run.contacted}, unreachable ${run.unreachable}.`,
+    run.followedUp && `Followed up ${run.followedUp}.`,
+    run.followUpsFailed && "WhatsApp kept refusing the follow-up.",
+    run.reason && RUN_REASONS[run.reason],
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

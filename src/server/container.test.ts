@@ -10,9 +10,11 @@ import {
 } from "@/src/application/testFixtures";
 import { NotConfiguredError } from "@/src/ports/errors";
 import { createContainer, getContainer } from "@/src/server/container";
+import { DEFAULT_SETTINGS } from "@/src/ports/store";
 import { configuredServices, readEnv } from "@/src/server/env";
 
 const production = readEnv({ NODE_ENV: "production" });
+const TEMPLATE = { name: "presentacion", language: "es_AR" };
 const development = readEnv({ NODE_ENV: "development" });
 
 describe("createContainer in production", () => {
@@ -88,7 +90,7 @@ describe("createContainer with a database", () => {
       }),
     );
     await expect(
-      container.messenger.sendTemplate("+5491123456789", ["a"]),
+      container.messenger.sendTemplate("+5491123456789", TEMPLATE, ["a"]),
     ).rejects.toThrow(NotConfiguredError);
     expect(container.canSimulateReply).toBe(false);
   });
@@ -102,13 +104,19 @@ describe("messenger", () => {
     WHATSAPP_PHONE_NUMBER_ID: "123",
   };
 
+  const template = { name: "presentacion", language: "es_AR" };
+
   async function sendWith(source: Record<string, string>) {
     const fetchFn = vi.fn(async () =>
       Response.json({ messages: [{ id: "wamid.real" }] }),
     );
     vi.stubGlobal("fetch", fetchFn);
     const { messenger } = createContainer(readEnv(source));
-    const result = await messenger.sendTemplate("+5491123456789", ["a"]);
+    const result = await messenger.sendTemplate(
+      "+5491123456789",
+      template,
+      ["a"],
+    );
     return { fetchFn, result };
   }
 
@@ -118,29 +126,29 @@ describe("messenger", () => {
     ).rejects.toThrow(NotConfiguredError);
   });
 
-  it("uses WhatsApp with real places and the configured template", async () => {
+  it("uses WhatsApp with real places", async () => {
     const { fetchFn, result } = await sendWith({
       ...whatsapp,
       NODE_ENV: "development",
       DATABASE_URL: "postgres://x",
       GOOGLE_PLACES_API_KEY: "key",
-      WHATSAPP_TEMPLATE_NAME: "mi_plantilla",
     });
     expect(result).toEqual({ ok: true, externalId: "wamid.real" });
     const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
-    expect(String(init.body)).toContain('"name":"mi_plantilla"');
+    expect(String(init.body)).toContain('"name":"presentacion"');
     expect(String(init.body)).toContain('"code":"es_AR"');
   });
 
-  it("sends Zoe's introduction template unless told otherwise", async () => {
-    const { fetchFn } = await sendWith({
-      ...whatsapp,
-      NODE_ENV: "development",
-      DATABASE_URL: "postgres://x",
-      GOOGLE_PLACES_API_KEY: "key",
-    });
-    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
-    expect(String(init.body)).toContain('"name":"impulza_presentacion_zoe"');
+  it.each([
+    [{}, "impulza_presentacion_zoe"],
+    [{ WHATSAPP_TEMPLATE_NAME: "mi_plantilla" }, "mi_plantilla"],
+  ])("sends first messages with the template of %j", async (extra, name) => {
+    const { templates } = createContainer(
+      readEnv({ NODE_ENV: "development", ...extra }),
+    );
+    expect(
+      await templates.forSending(DEFAULT_SETTINGS, "FIRST"),
+    ).toMatchObject({ name });
   });
 
   it.each([
@@ -390,7 +398,7 @@ describe("when messages reach real people", () => {
       readEnv({ ...live, DATABASE_URL: "" }),
     );
     await expect(
-      messenger.sendTemplate("+5491123456789", ["a"]),
+      messenger.sendTemplate("+5491123456789", TEMPLATE, ["a"]),
     ).rejects.toThrow(NotConfiguredError);
     expect(fetchFn).not.toHaveBeenCalled();
     expect(canSimulateReply).toBe(false);
@@ -454,5 +462,44 @@ describe("email alerts to the owner", () => {
       )?.configured;
     expect(state(RESEND)).toBe(true);
     expect(state({ RESEND_API_KEY: "key" })).toBe(false);
+  });
+});
+
+describe("the template list", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is read from the account with the token and its id", async () => {
+    const fetchFn = vi.fn<typeof fetch>(async () =>
+      Response.json({ data: [] }),
+    );
+    vi.stubGlobal("fetch", fetchFn);
+    const { templates } = createContainer(
+      readEnv({
+        NODE_ENV: "production",
+        WHATSAPP_TOKEN: "token",
+        WHATSAPP_BUSINESS_ACCOUNT_ID: "555",
+      }),
+    );
+    expect(await templates.list()).toEqual([]);
+    expect(String(fetchFn.mock.calls[0][0])).toContain(
+      "/555/message_templates",
+    );
+  });
+
+  // Sending keeps working: only the list is missing.
+  it("says what to set without the account id", async () => {
+    const { templates } = createContainer(
+      readEnv({ NODE_ENV: "production", WHATSAPP_TOKEN: "token" }),
+    );
+    const overview = await templates.overview(DEFAULT_SETTINGS);
+    expect(overview.error).toContain("WHATSAPP_BUSINESS_ACCOUNT_ID");
+    expect(
+      await templates.forSending(DEFAULT_SETTINGS, "FOLLOW_UP"),
+    ).toMatchObject({ name: "impulza_seguimiento" });
+  });
+
+  it("is invented in demo mode", async () => {
+    const { templates } = createContainer(development);
+    expect((await templates.list()).length).toBeGreaterThan(3);
   });
 });

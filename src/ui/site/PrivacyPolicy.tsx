@@ -177,6 +177,28 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           <li>Avisarnos cuando algo necesita a una persona.</li>
           <li>Cuidar el servicio de fallas y abusos.</li>
         </Items>
+        <p>Cuándo te escribimos sin que nos hayas escrito recién:</p>
+        <Items>
+          <li>
+            el primer mensaje, para presentarnos y ofrecerte la página;
+          </li>
+          <li>
+            si no respondés, podemos mandarte un solo mensaje de seguimiento
+            unos días después;
+          </li>
+          <li>
+            si habías respondido y la conversación quedó a medias, podemos
+            mandarte un mensaje para retomar la charla, una sola vez hasta que
+            vuelvas a escribirnos.
+          </li>
+        </Items>
+        <p>
+          Para que no te lleguen más, alcanza con{" "}
+          <a href="#opt-out" className={TEXT_LINK}>
+            pedir la baja
+          </a>
+          .
+        </p>
         <p>No vendemos tus datos.</p>
       </Section>
 
@@ -186,8 +208,9 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           artificial (Claude, de Anthropic) y no es una persona.
         </p>
         <p>
-          El primer mensaje es un texto fijo que la presenta. Las respuestas que
-          siguen las puede escribir Zoe, que también interpreta si pedís la baja
+          El primer mensaje es un texto fijo que la presenta, igual que los de
+          seguimiento y los que retoman la charla. Las respuestas en la
+          conversación las puede escribir Zoe, que también interpreta si pedís la baja
           o querés hablar con una persona, arma la muestra de tu página y genera
           el enlace de pago. Algunos avisos, como el de la entrega, son textos
           fijos. A veces contesta una persona.
@@ -223,7 +246,7 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
         <Items>
           <Item term="Meta (WhatsApp Business Platform)">
             Envía y recibe los mensajes y las fotos. Recibe tu número, lo que se
-            escribe en la conversación y, en el primer mensaje, el nombre de tu
+            escribe en la conversación y, en los mensajes fijos, el nombre de tu
             negocio.
           </Item>
           <Item term="Anthropic">

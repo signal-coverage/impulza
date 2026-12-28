@@ -6,12 +6,15 @@ const handlers = () => ({
   daily: vi.fn(async () => ({})),
   inboundMessage: vi.fn(async () => {}),
   deliverOrder: vi.fn(async () => {}),
+  deliveryFailed: vi.fn(async () => {}),
 });
 
 const client = createInngestClient({ eventKey: "k", signingKey: "s" });
 
 interface Built {
-  opts: Record<string, unknown>;
+  opts: Record<string, unknown> & {
+    onFailure?: (context: object) => Promise<unknown>;
+  };
   fn: (context: object) => Promise<unknown>;
 }
 
@@ -49,6 +52,15 @@ describe("inngest functions", () => {
     expect(delivery.opts.retries).toBe(5);
     await delivery.fn({ event: { data: { orderId: "o1" } }, step });
     expect(run.deliverOrder).toHaveBeenCalledWith("o1");
+  });
+
+  it("gives up on a delivery once the retries are used up", async () => {
+    // The failure event carries the one that started the delivery.
+    await delivery.opts.onFailure!({
+      event: { data: { event: { data: { orderId: "o1" } } } },
+      step,
+    });
+    expect(run.deliveryFailed).toHaveBeenCalledWith("o1");
   });
 });
 

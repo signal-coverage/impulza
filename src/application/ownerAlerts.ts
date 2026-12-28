@@ -16,6 +16,7 @@ export type PaymentProblem =
 export type OwnerAlert =
   | { kind: "HANDOFF"; businessId: string }
   | { kind: "DELETION_REQUEST"; businessId: string }
+  | { kind: "DELIVERY_FAILED"; businessId: string; orderId: string }
   | {
       kind: "PAYMENT_RECEIVED";
       businessId: string;
@@ -57,6 +58,12 @@ function contentOf(alert: OwnerAlert): Mail {
         subject: "Someone asked to delete their data",
         text: "Read the chat and, if they confirm it, use Delete business. The privacy policy gives 5 business days to delete and 10 calendar days to answer a request for access.",
         key: `deletion-${alert.businessId}`,
+      };
+    case "DELIVERY_FAILED":
+      return {
+        subject: "A paid site could not be delivered",
+        text: "Sending it failed until the retries ran out, and the chat is now yours. Open the business and send the client the site.",
+        key: `delivery-${alert.orderId}`,
       };
     case "PAYMENT_RECEIVED":
       return {

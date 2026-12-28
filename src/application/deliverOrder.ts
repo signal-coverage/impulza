@@ -103,3 +103,23 @@ export async function deliverOrder(
       return handOff();
   }
 }
+
+/**
+ * For a delivery whose job ran out of retries: the client paid and has
+ * nothing, so the owner takes the chat and is told, whoever held it before.
+ */
+export async function giveUpDelivery(
+  deps: { store: Store; alerts?: OwnerAlerts },
+  orderId: string,
+): Promise<void> {
+  const order = await deps.store.getOrder(orderId);
+  if (order?.status !== "PAID") return;
+  const business = await deps.store.getBusiness(order.businessId);
+  if (!business) return;
+  await deps.store.updateBusiness(business.id, { handoff: true });
+  await deps.alerts?.send({
+    kind: "DELIVERY_FAILED",
+    businessId: business.id,
+    orderId,
+  });
+}

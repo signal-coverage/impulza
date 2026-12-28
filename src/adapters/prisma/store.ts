@@ -6,6 +6,7 @@ import type {
   Preview,
   SearchTarget,
   Settings,
+  TemplatePurpose,
 } from "@/src/domain/types";
 import { DEFAULT_SETTINGS, type Store } from "@/src/ports/store";
 import type { Db } from "@/src/prisma/db";
@@ -62,7 +63,7 @@ function toBusiness(row: BusinessRow): Business {
 
 interface MessageRow extends Omit<
   Message,
-  "direction" | "author" | "kind" | "status" | "mediaId"
+  "direction" | "author" | "kind" | "status" | "mediaId" | "purpose" | "test"
 > {
   seq: number;
   direction: string;
@@ -70,11 +71,22 @@ interface MessageRow extends Omit<
   kind: string;
   status: string;
   mediaId: string | null;
+  purpose: string | null;
+  testSend: boolean | null;
 }
 
-function toMessage({ mediaId, ...row }: MessageRow): Message {
-  const message = omit(row, "seq") as Message;
-  return mediaId === null ? message : { ...message, mediaId };
+function toMessage({
+  mediaId,
+  purpose,
+  testSend,
+  ...row
+}: MessageRow): Message {
+  return {
+    ...(omit(row, "seq") as Message),
+    ...(mediaId === null ? {} : { mediaId }),
+    ...(purpose === null ? {} : { purpose: purpose as TemplatePurpose }),
+    ...(testSend ? { test: true } : {}),
+  };
 }
 
 function toOrder(
@@ -93,9 +105,27 @@ function toTarget(row: SearchTarget & { seq: number }): SearchTarget {
   return omit(row, "seq");
 }
 
-function toSettings(row: Settings & { id: number }): Settings {
-  return omit(row, "id");
+interface SettingsRow extends Omit<Settings, "followUpEnabled" | "templates"> {
+  id: number;
+  followUpEnabled: boolean | null;
+  templates: unknown;
 }
+
+function toSettings(row: SettingsRow): Settings {
+  return {
+    ...omit(row, "id"),
+    followUpEnabled: row.followUpEnabled ?? false,
+    templates: (row.templates ?? {}) as Settings["templates"],
+  };
+}
+
+/** The templates are JSON to the database. */
+const toRow = <T extends Partial<Settings>>({ templates, ...rest }: T) => ({
+  ...rest,
+  ...(templates === undefined
+    ? {}
+    : { templates: templates as unknown as Json }),
+});
 
 /** The Store on PostgreSQL. Uniqueness and payment races are left to it. */
 export function createPrismaStore(db: Db): Store {
@@ -211,8 +241,12 @@ export function createPrismaStore(db: Db): Store {
       return { ...audit, findings: [...audit.findings] };
     },
 
-    async insertMessage(input) {
-      const data = { ...input, id: crypto.randomUUID() };
+    async insertMessage({ test, ...input }) {
+      const data = {
+        ...input,
+        testSend: test ?? null,
+        id: crypto.randomUUID(),
+      };
       // A message without externalId has nothing to conflict on.
       if (data.externalId === null) {
         return toMessage(await Message.create(data));
@@ -359,8 +393,8 @@ export function createPrismaStore(db: Db): Store {
       const data = defined(patch);
       return toSettings(
         await Settings.upsert({
-          create: { ...DEFAULT_SETTINGS, ...data, id: SETTINGS_ID },
-          update: data,
+          create: toRow({ ...DEFAULT_SETTINGS, ...data, id: SETTINGS_ID }),
+          update: toRow(data),
         }),
       );
     },
