@@ -66,3 +66,15 @@ body {
     transparent 1.5px 4px
   );
 }
+
+/* The landing page's example: one screen per trade, the chosen one shown. */
+.trade-sample [data-trade] {
+  display: none;
+}
+
+.trade-sample:has(input[value="panaderia"]:checked) [data-trade="panaderia"],
+.trade-sample:has(input[value="peluqueria"]:checked) [data-trade="peluqueria"],
+.trade-sample:has(input[value="floreria"]:checked) [data-trade="floreria"],
+.trade-sample:has(input[value="taller"]:checked) [data-trade="taller"] {
+  display: block;
+}

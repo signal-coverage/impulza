@@ -1,0 +1,82 @@
+import { expect, test } from "@playwright/test";
+
+// The public website: what Meta reviews, and what a crawler without cookies gets.
+
+for (const [path, heading] of [
+  ["/", "Una página web para que vean tu negocio"],
+  ["/privacy", "Política de privacidad"],
+]) {
+  test(`serves ${path} to a visitor without cookies`, async ({ request }) => {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    expect(response.headers()["set-cookie"]).toBeUndefined();
+    const html = await response.text();
+    expect(html).toContain(heading);
+    expect(html).toContain('<html lang="es-AR"');
+    expect(html).toContain('<meta name="robots" content="index, follow"');
+    expect(html).not.toMatch(/clerk/i);
+  });
+}
+
+test("keeps crawlers out of the panel and the client links", async ({
+  request,
+}) => {
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).toContain("Allow: /\n");
+  for (const path of ["/dashboard", "/businesses", "/d/"]) {
+    expect(robots).toContain(`Disallow: ${path}\n`);
+  }
+  // Previews carry a noindex header, which only works if they can be read.
+  expect(robots).not.toContain("Disallow: /p/");
+});
+
+test("walks from the landing page to the policy and the panel", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+
+  await test.step("the example changes with the trade", async () => {
+    const figure = page.getByRole("figure");
+    await expect(figure.getByText("Facturas")).toBeVisible();
+    await figure.getByText("Florería", { exact: true }).click();
+    await expect(figure.getByText("Ramos")).toBeVisible();
+    await expect(figure.getByText("Facturas")).toBeHidden();
+  });
+
+  await test.step("reach the data deletion instructions", async () => {
+    await page
+      .getByRole("contentinfo")
+      .getByRole("link", { name: "Cómo borrar tus datos" })
+      .click();
+    await expect(page).toHaveURL(/\/privacy#data-deletion$/);
+    await expect(
+      page.getByRole("heading", { name: "Cómo borrar tus datos" }),
+    ).toBeInViewport();
+  });
+
+  await test.step("open the panel", async () => {
+    await page.getByRole("link", { name: "Acceso al panel" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(
+      page.getByRole("link", { name: "Dashboard" }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+
+  expect(errors).toEqual([]);
+});
+
+test("fits a phone without scrolling sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const path of ["/", "/privacy"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow, path).toBe(0);
+  }
+});

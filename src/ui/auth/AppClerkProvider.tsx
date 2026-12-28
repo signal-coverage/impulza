@@ -1,4 +1,5 @@
 import { ClerkProvider } from "@clerk/nextjs";
+import { PANEL_HOME } from "@/src/server/access";
 
 // The panel's theme (app/globals.css): off-white, near-black, Geist.
 const appearance = {
@@ -22,8 +23,8 @@ export function AppClerkProvider({ children }: { children: React.ReactNode }) {
       appearance={appearance}
       signInUrl="/sign-in"
       signUpUrl="/sign-up"
-      signInFallbackRedirectUrl="/"
-      signUpFallbackRedirectUrl="/"
+      signInFallbackRedirectUrl={PANEL_HOME}
+      signUpFallbackRedirectUrl={PANEL_HOME}
       afterSignOutUrl="/sign-in"
     >
       {children}

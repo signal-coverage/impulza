@@ -1,12 +1,44 @@
 # Que te vean
 
-A CRM that finds local businesses, contacts them on WhatsApp, sells them a website through an AI agent and delivers it as a ZIP. Demo mode needs no account except Clerk, which guards the panel.
+A CRM that finds local businesses, contacts them on WhatsApp, sells them a website through an AI agent and delivers it as a ZIP. Demo mode needs no account except Clerk, which guards the panel. The same app serves the [public website](#public-website).
 
 **Nothing has been verified against the real external APIs** (Google Places and PageSpeed, WhatsApp, Anthropic, Mercado Pago, Vercel Blob, Inngest, Clerk) or against a real PostgreSQL server. Read [Before using real services](#before-using-real-services) before you add credentials.
 
+## Public website
+
+| Path | What it is |
+| --- | --- |
+| `/` | Landing page |
+| `/privacy` | Privacy policy |
+| `/privacy#data-deletion` | Data deletion instructions. Use this URL in the Meta app settings |
+
+Anyone can read them: they never go through Clerk, need no database and no Clerk keys, and set no cookies. The panel starts at `/dashboard`, linked discreetly from the footer.
+
+Meta's business verification expects the site to show who is behind it. Set these before you submit it:
+
+| Variable | Shown as |
+| --- | --- |
+| `PUBLIC_LEGAL_NAME` | The responsible party. Use the name Meta will check against your documents |
+| `PUBLIC_CONTACT_EMAIL` | The contact address, also for privacy requests |
+| `PUBLIC_ADDRESS` | The postal address |
+
+All three are optional. Without them the pages still read completely, and the way to get in touch is to reply to one of our WhatsApp messages, so nobody we have not messaged can reach us. The pages are prerendered: **the values are read at build time**, so rebuild or redeploy after changing them.
+
+The privacy policy (`src/ui/site/PrivacyPolicy.tsx`) describes what the code does. When you change what is collected, which provider receives it or how opting out works, update the policy and its date. It has not been reviewed by a lawyer.
+
+### When someone asks to delete their data
+
+The policy promises this is done by hand, within 5 business days (10 calendar days to answer a request for access). The panel cannot delete a business, so do it in the providers:
+
+1. Make sure the number is in the `OptOut` table, so a later search cannot contact it again.
+2. Delete the business's rows in `Message`, `Audit`, `Preview`, `Order` and `Business` (quote the names in SQL), keeping what accounting or tax rules require. Note the order ids first.
+3. Delete `clients/<business id>/` and `deliveries/<order id>.zip` from the Blob store.
+
+Nothing is sure to flag such a request. The chat waits for you only if the agent hands it off, which it may not do: it can answer by itself or read the message as an opt-out, and a number that had already opted out is not flagged either. Check new messages for it.
+
 ## Sign-in
 
-The panel opens only with a Clerk session of one user, the owner, in every environment. Without the Clerk keys every panel page leads to a setup page and the API answers `UNAUTHORIZED`.
+The panel (`/dashboard`, `/businesses` and `/settings`) opens only with a Clerk session of one user, the owner, in every environment. Without the Clerk keys every panel page leads to a setup page and the API answers `UNAUTHORIZED`.
 
 1. Create an application at <https://clerk.com>.
 2. Put its keys in `.env.local`:
@@ -16,7 +48,7 @@ The panel opens only with a Clerk session of one user, the owner, in every envir
    CLERK_SECRET_KEY=sk_test_...
    ```
 
-3. Run `pnpm install` and `pnpm dev`, open <http://localhost:3000> and sign up.
+3. Run `pnpm install` and `pnpm dev`, open <http://localhost:3000/dashboard> and sign up.
 4. The "Not authorized" page shows your user id. Add it to `.env.local` as `OWNER_CLERK_USER_ID` and restart the server.
 5. Optional: in the Clerk Dashboard, under **Restrictions**, restrict sign-ups so nobody else can create an account. Others could not open the panel anyway.
 
@@ -31,7 +63,7 @@ pnpm install
 pnpm dev
 ```
 
-Open <http://localhost:3000> and sign in. Leave **every other** environment variable unset: demo mode is on when there is no `DATABASE_URL` and no `GOOGLE_PLACES_API_KEY` outside production, and any other credential you set would be used for real. Data lives in memory and resets on restart. Sending starts paused.
+Open <http://localhost:3000/dashboard> and sign in. Leave **every other** environment variable unset: demo mode is on when there is no `DATABASE_URL` and no `GOOGLE_PLACES_API_KEY` outside production, and any other credential you set would be used for real. Data lives in memory and resets on restart. Sending starts paused.
 
 ### Walkthrough
 
@@ -70,6 +102,7 @@ Local values go in `.env.local`. Never commit them.
 | `BLOB_READ_WRITE_TOKEN` | Client photos and ZIP files | The Blob store **must be private** |
 | `INNGEST_EVENT_KEY` | Background jobs | Needs both keys |
 | `INNGEST_SIGNING_KEY` | Background jobs | Needs both keys |
+| `PUBLIC_LEGAL_NAME`, `PUBLIC_CONTACT_EMAIL`, `PUBLIC_ADDRESS` | Contact details on the public website | Optional, read at build time, see [Public website](#public-website) |
 
 In production a missing service fails loudly; it is never replaced by a fake.
 
@@ -145,6 +178,7 @@ Check each of these yourself; no test covers them.
 - [ ] A ZIP can be written to and read from the private Blob store
 - [ ] Inngest syncs `/api/inngest` and runs the daily function
 - [ ] You can sign up, sign in and sign out, and a second account only sees "Not authorized"
+- [ ] On the deployed site, `curl -I` of `/` and `/privacy` answers 200 with no redirect (check that your host adds no login wall of its own)
 
 ## Checks
 
@@ -153,7 +187,7 @@ pnpm test          # unit and store contract tests, including PostgreSQL via PGl
 pnpm lint
 pnpm exec tsc --noEmit
 pnpm build
-pnpm test:e2e      # browser smoke test of the demo walkthrough
+pnpm test:e2e      # browser smoke test of the public pages and the demo walkthrough
 ```
 
 The smoke test needs `pnpm exec playwright install chromium` once. It copies the app without any `.env` file to `.e2e-app/` and serves it on port 3210 (`E2E_PORT` changes it), so it does not touch a running dev server. It has no Clerk keys, so in that copy only it replaces `src/server/auth.ts` with `e2e/auth.fake.ts`; the app itself has no way to skip sign-in.

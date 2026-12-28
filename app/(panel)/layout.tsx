@@ -9,7 +9,7 @@ async function OwnerPanel({ children }: { children: React.ReactNode }) {
 
   const panel = (
     <Providers>
-      <div className="flex min-h-dvh flex-col md:flex-row">
+      <div lang="en" className="flex min-h-dvh flex-col md:flex-row">
         <Suspense fallback={<SidebarShell />}>
           <Sidebar />
         </Suspense>

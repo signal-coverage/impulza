@@ -7,6 +7,8 @@ describe("SetupNotice", () => {
   it("names the variables that open the panel", () => {
     const html = renderToStaticMarkup(<SetupNotice />);
     expect(html).toContain("Que te vean");
+    // The document is in Spanish; these screens say what language they are in.
+    expect(html).toContain('lang="en"');
     for (const name of [
       "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
       "CLERK_SECRET_KEY",
