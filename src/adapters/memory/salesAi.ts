@@ -2,6 +2,7 @@
  * A scripted stand-in for the sales agent in demo mode: a sample preview for
  * the first message, a payment link when the client accepts.
  */
+import { awaitingEmail } from "@/src/domain/payerEmail";
 import type { Business } from "@/src/domain/types";
 import type { SalesAi } from "@/src/ports/salesAi";
 
@@ -27,7 +28,8 @@ export function createFakeSalesAi(
     async reply({ business, history, tools }) {
       const said = history.at(-1)?.body ?? "";
       if (business.state === "PREVIEW_SENT") {
-        if (!ACCEPTS.test(said)) {
+        // Whatever they answered about the email, the sale goes on.
+        if (!ACCEPTS.test(said) && !awaitingEmail(history)) {
           return "¿Qué te gustaría cambiar de la muestra? Zoe, de Impulza";
         }
         await tools.createPaymentLink();

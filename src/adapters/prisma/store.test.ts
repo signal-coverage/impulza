@@ -143,6 +143,23 @@ describe("prisma store against a real database", () => {
     expect(await current.listOrders({ status: "PAID" })).toHaveLength(1);
   });
 
+  it("records one of two reversals of an order that race", async () => {
+    const current = await emptyStore();
+    const saved = await current.insertOrder(order("d1"));
+    await current.markOrderPaid(saved.id, "pay-1");
+    const refund = {
+      kind: "REFUNDED" as const,
+      amountArs: 3_000_000_000,
+      at: new Date("2026-12-29T12:00:00Z"),
+    };
+    const results = await Promise.all([
+      current.recordReversal(saved.id, refund),
+      current.recordReversal(saved.id, refund),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect((await current.getOrder(saved.id))?.reversal).toEqual(refund);
+  });
+
   it("round-trips nulls, milliseconds, large amounts and nested JSON", async () => {
     const current = await emptyStore();
     const saved = await current.insertBusiness(business("p1"));
@@ -193,6 +210,10 @@ describe("deletion on a real database", () => {
       phone: "+5491123456789",
       siteData: { name: "La Espiga" },
     });
+    await current.updateBusiness(saved!.id, {
+      payerEmail: "ana@example.com",
+      design: "BOLD",
+    });
     await current.removeBusiness(saved!.id);
     const { rows } = await pglite.query<Record<string, unknown>>(
       'SELECT * FROM "Business"',
@@ -206,6 +227,8 @@ describe("deletion on a real database", () => {
       zone: "",
       contactedAt: null,
       handoff: false,
+      payerEmail: null,
+      design: null,
     });
   });
 });

@@ -1,6 +1,7 @@
 /** The sales flow through the panel API, with the demo fakes. */
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { EMAIL_QUESTION } from "@/src/domain/payerEmail";
 import { createFakeMessenger, fixedClock } from "@/src/adapters/memory/fakes";
 import { createMemoryStore, type MemoryData } from "@/src/adapters/memory/store";
 import {
@@ -122,8 +123,14 @@ describe("the demo sales walk", () => {
       downloadPath: null,
     });
 
+    // The email is asked for first, with no link yet.
     await api.business.simulateReply({ id: "b1", body: "Me gusta, quiero" });
+    expect(bodies(messenger).at(-1)).toBe(EMAIL_QUESTION);
+    expect((await api.business.get({ id: "b1" })).order).toBeNull();
+
+    await api.business.simulateReply({ id: "b1", body: "ana@example.com" });
     detail = await api.business.get({ id: "b1" });
+    expect(detail.business.payerEmail).toBe("ana@example.com");
     expect(detail.order).toMatchObject({
       status: "PENDING",
       amountArs: 150_000,

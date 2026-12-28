@@ -4,8 +4,19 @@ import {
   describeRun,
   formatArs,
   formatShortDate,
+  reversalLabel,
   weekdayLabel,
 } from "@/src/ui/format";
+
+describe("reversalLabel", () => {
+  it("names each way money goes back, in words", () => {
+    expect(
+      (["PARTIAL_REFUND", "REFUNDED", "CHARGED_BACK"] as const).map(
+        reversalLabel,
+      ),
+    ).toEqual(["Partly refunded", "Refunded", "Charged back"]);
+  });
+});
 
 describe("formatArs", () => {
   it("uses the Argentine thousands separator", () => {

@@ -43,6 +43,16 @@ describe("createOrder", () => {
     });
   });
 
+  it("passes on the email the client gave", async () => {
+    const { deps, createCheckout } = setup({
+      businesses: [business("b1", { payerEmail: "ana@correo.com" })],
+    });
+    await createOrder(deps, "b1");
+    expect(createCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ payerEmail: "ana@correo.com" }),
+    );
+  });
+
   it("reuses the pending order and its link", async () => {
     const { deps, createCheckout } = setup();
     const first = await createOrder(deps, "b1");

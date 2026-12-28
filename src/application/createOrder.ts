@@ -56,6 +56,7 @@ export async function createOrder(
     amountArs: order.amountArs,
     title: ORDER_TITLE,
     replaces: order.preferenceId,
+    payerEmail: business.payerEmail,
   });
   return store.updateOrder(order.id, {
     preferenceId: link.checkoutId,

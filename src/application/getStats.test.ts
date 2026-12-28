@@ -30,6 +30,44 @@ async function waitingFor(state: "DELIVERED" | "OPTED_OUT", orders: Order[]) {
   };
 }
 
+describe("the sales figures", () => {
+  const at = new Date("2026-12-27T12:00:00Z");
+  const sale = (businessId: string, reversedArs?: number) => ({
+    ...paid,
+    id: `o-${businessId}`,
+    businessId,
+    amountArs: 1000,
+    createdAt: at,
+    ...(reversedArs !== undefined && {
+      reversal: {
+        kind:
+          reversedArs === 1000
+            ? ("REFUNDED" as const)
+            : ("PARTIAL_REFUND" as const),
+        amountArs: reversedArs,
+        at,
+      },
+    }),
+  });
+  const won = (id: string) =>
+    business(id, { state: "DELIVERED", handoff: true, contactedAt: at });
+
+  it("takes refunds out of the money, the success rate and the funnel", async () => {
+    const deps = outreach({
+      businesses: [won("b1"), won("b2"), won("b3")],
+      orders: [sale("b1"), sale("b2", 1000), sale("b3", 400)],
+    });
+    const stats = await getStats(deps);
+    expect(stats.receivedArs).toBe(1600);
+    expect(stats.reversedArs).toBe(1400);
+    expect(stats.funnel.steps.map((step) => step.count)).toEqual([3, 3, 3, 2]);
+    expect(stats.funnel.reversed).toBe(1);
+    expect(stats.successRate).toBeCloseTo(2 / 3);
+    // Refunded before delivery: no site is owed, the chat still waits.
+    expect(stats.waiting).toBe(3);
+  });
+});
+
 describe("handoffs the owner must see", () => {
   it("counts a delivered client that needs a person", async () => {
     expect(await waitingFor("DELIVERED", [])).toEqual({

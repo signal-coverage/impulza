@@ -153,7 +153,13 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           </Item>
           <Item term="Del pago">
             El monto, el estado y los números de operación que nos informa
-            Mercado Pago. No vemos ni guardamos los datos de tu tarjeta.
+            Mercado Pago, también si después hay una devolución o un
+            desconocimiento del pago. No vemos ni guardamos los datos de tu
+            tarjeta.
+          </Item>
+          <Item term="Tu correo electrónico">
+            Antes de pasarte el link de pago te lo pedimos una vez. Es opcional:
+            si no nos lo das, la compra sigue igual.
           </Item>
           <Item term="De tu visita a este sitio">
             No usamos cookies de seguimiento ni herramientas de estadísticas. El
@@ -260,9 +266,9 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           </Item>
           <Item term="Mercado Pago">
             Procesa el pago. De nuestra parte recibe el monto, un concepto
-            genérico, un número de pedido y una dirección de correo armada con
-            ese número, que no es tuya. Lo que cargás al pagar lo recibe
-            directamente Mercado Pago.
+            genérico, un número de pedido y tu correo electrónico, si nos lo
+            diste; si no, una dirección armada con el número de pedido, que no es
+            tuya. Lo que cargás al pagar lo recibe directamente Mercado Pago.
           </Item>
           <Item term="Vercel">
             Aloja este sitio y el sistema, así que por sus servidores pasan los
@@ -326,6 +332,12 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           {OPT_OUT_EXAMPLES[3]} como mensaje completo.
         </p>
         <p>
+          Hay una sola excepción: si te preguntamos por tu mail antes del pago y
+          respondés solamente «no» o «no gracias», entendemos que preferís no
+          darlo, y no es una baja. Para darte de baja en ese momento, mandá{" "}
+          {OPT_OUT_EXAMPLES[0]}.
+        </p>
+        <p>
           La baja queda registrada en el momento y no te volvemos a enviar
           mensajes desde nuestro sistema, ni siquiera uno de confirmación. Para
           poder respetarlo, conservamos tu número en una lista de bajas.
@@ -353,9 +365,9 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           </li>
         </ol>
         <p>
-          Borramos tu teléfono, la conversación, los datos y las fotos de tu
-          negocio, el análisis de tu sitio, las muestras y el archivo de tu
-          página. Los enlaces dejan de funcionar, así que descargá antes lo que
+          Borramos tu teléfono, tu correo electrónico, la conversación, los
+          datos y las fotos de tu negocio, el análisis de tu sitio, las muestras
+          y el archivo de tu página. Los enlaces dejan de funcionar, así que descargá antes lo que
           quieras conservar.
         </p>
         <p>Esto es lo que conservamos:</p>

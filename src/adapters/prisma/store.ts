@@ -1,9 +1,12 @@
 import { optionalFilters } from "@prisma/orm-postgres/orm-client";
+import type { DesignId } from "@/src/domain/design";
+import { REVERSAL_KINDS } from "@/src/domain/reversal";
 import type {
   Business,
   Message,
   Order,
   Preview,
+  ReversalKind,
   SearchTarget,
   Settings,
   TemplatePurpose,
@@ -50,15 +53,24 @@ function omit<T extends object, K extends keyof T>(row: T, key: K): Omit<T, K> {
 
 type Json = Record<string, never>;
 
-interface BusinessRow extends Omit<Business, "state" | "offer" | "siteData"> {
+interface BusinessRow extends Omit<
+  Business,
+  "state" | "offer" | "siteData" | "design" | "payerEmail"
+> {
   seq: number;
   state: string;
   offer: string;
   siteData: unknown;
+  design: string | null;
+  payerEmail: string | null;
 }
 
-function toBusiness(row: BusinessRow): Business {
-  return omit(row, "seq") as Business;
+function toBusiness({ design, payerEmail, ...row }: BusinessRow): Business {
+  return {
+    ...(omit(row, "seq") as Business),
+    ...(design === null ? {} : { design: design as DesignId }),
+    ...(payerEmail === null ? {} : { payerEmail }),
+  };
 }
 
 interface MessageRow extends Omit<
@@ -89,10 +101,32 @@ function toMessage({
   };
 }
 
-function toOrder(
-  row: Omit<Order, "status"> & { seq: number; status: string },
-): Order {
-  return omit(row, "seq") as Order;
+interface OrderRow extends Omit<Order, "status" | "reversal"> {
+  seq: number;
+  status: string;
+  reversal: string | null;
+  reversedArs: number | null;
+  reversedAt: Date | null;
+}
+
+function toOrder({
+  reversal,
+  reversedArs,
+  reversedAt,
+  ...row
+}: OrderRow): Order {
+  return {
+    ...(omit(row, "seq") as Order),
+    ...(reversal === null
+      ? {}
+      : {
+          reversal: {
+            kind: reversal as ReversalKind,
+            amountArs: reversedArs!,
+            at: reversedAt!,
+          },
+        }),
+  };
 }
 
 function toPreview(
@@ -216,6 +250,7 @@ export function createPrismaStore(db: Db): Store {
         preferenceId: null,
       }).deleteAll();
       await Order.where({ businessId: id }).updateAll({ paymentUrl: null });
+      await Business.where({ id }).updateAll({ payerEmail: null });
     },
     async removeBusiness(id) {
       await Business.where({ id }).updateAll({
@@ -226,6 +261,8 @@ export function createPrismaStore(db: Db): Store {
         siteData: null,
         handoff: false,
         contactedAt: null,
+        design: null,
+        payerEmail: null,
       });
     },
 
@@ -346,6 +383,27 @@ export function createPrismaStore(db: Db): Store {
         if (isUniqueViolation(error)) return null;
         throw error;
       }
+    },
+
+    async recordReversal(id, { kind, amountArs, at }) {
+      const data = { reversal: kind, reversedArs: amountArs, reversedAt: at };
+      const weaker = REVERSAL_KINDS.slice(0, REVERSAL_KINDS.indexOf(kind));
+      // Each UPDATE checks and writes at once, so of two racing reports one
+      // wins. Together they say what `isNews` says.
+      const [first] = await Order.where({ id })
+        .where((o) => o.reversal.isNull())
+        .updateAll(data);
+      if (first) return toOrder(first);
+      if (weaker.length > 0) {
+        const [worse] = await Order.where({ id })
+          .where((o) => o.reversal.in(weaker))
+          .updateAll(data);
+        if (worse) return toOrder(worse);
+      }
+      const [more] = await Order.where({ id, reversal: kind })
+        .where((o) => o.reversedArs.lt(amountArs))
+        .updateAll(data);
+      return more ? toOrder(more) : null;
     },
 
     async addOptOut(optOut) {

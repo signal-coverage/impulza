@@ -16,12 +16,15 @@ const OPT_OUT_PHRASES = new Set([
   "no me manden mas mensajes",
 ]);
 
-export function isOptOutText(text: string): boolean {
-  const normalized = text
+/** Lower case words only, without accents or punctuation. */
+export const plainWords = (text: string): string =>
+  text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
-  return OPT_OUT_PHRASES.has(normalized);
+
+export function isOptOutText(text: string): boolean {
+  return OPT_OUT_PHRASES.has(plainWords(text));
 }

@@ -51,7 +51,8 @@ describe("createPreview", () => {
     expect(await deps.store.getPreview(token)).toEqual({
       token,
       businessId: "b1",
-      data,
+      // A bakery gets the editorial design.
+      data: { ...data, design: "EDITORIAL" },
       createdAt: now,
       expiresAt: new Date("2027-01-11T15:00:00Z"),
     });
@@ -85,5 +86,41 @@ describe("createPreview", () => {
     await expect(
       createPreview(setup({ production: false }), "nope", data),
     ).rejects.toThrow("nope");
+  });
+});
+
+describe("the design of a preview", () => {
+  const designs = async (deps: ReturnType<typeof setup>) =>
+    (await deps.store.listPreviews("b1")).map((p) => p.data.design);
+
+  it("is kept from one preview to the next, unless the owner changes it", async () => {
+    const deps = setup({ production: false });
+    await createPreview(deps, "b1", data);
+    await createPreview(deps, "b1", data);
+    await deps.store.updateBusiness("b1", { design: "BOLD" });
+    await createPreview(deps, "b1", data);
+    // Back to automatic: what the client saw last stays.
+    await deps.store.updateBusiness("b1", { design: null });
+    await createPreview(deps, "b1", data);
+
+    expect(await designs(deps)).toEqual([
+      "EDITORIAL",
+      "EDITORIAL",
+      "BOLD",
+      "BOLD",
+    ]);
+  });
+
+  it("stays classic for a client who was shown one before there was a choice", async () => {
+    const deps = setup({ production: false });
+    await deps.store.insertPreview({
+      token: "old",
+      businessId: "b1",
+      data,
+      createdAt: new Date("2026-12-20T15:00:00Z"),
+      expiresAt: now,
+    });
+    await createPreview(deps, "b1", data);
+    expect(await designs(deps)).toEqual([undefined, "CLASSIC"]);
   });
 });

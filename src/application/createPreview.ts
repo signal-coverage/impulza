@@ -1,4 +1,5 @@
 import { appBaseUrl } from "@/src/application/appUrl";
+import { designForPreview } from "@/src/domain/design";
 import { randomToken } from "@/src/domain/token";
 import type { SiteData } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
@@ -18,16 +19,17 @@ export async function createPreview(
 ): Promise<{ token: string; url: string }> {
   const { store, clock, env } = deps;
   const base = appBaseUrl(env);
-  if (!(await store.getBusiness(businessId))) {
-    throw new Error(`Business ${businessId} not found`);
-  }
+  const business = await store.getBusiness(businessId);
+  if (!business) throw new Error(`Business ${businessId} not found`);
+  const previous = (await store.listPreviews(businessId)).at(-1);
 
   const token = randomToken();
   const createdAt = clock.now();
   await store.insertPreview({
     token,
     businessId,
-    data,
+    // Fixed with the preview, and what is delivered is its latest one.
+    data: { ...data, design: designForPreview(business, previous?.data) },
     createdAt,
     expiresAt: new Date(createdAt.getTime() + PREVIEW_DAYS * DAY_MS),
   });

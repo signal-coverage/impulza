@@ -27,6 +27,11 @@ import {
   recentWithin,
   REPLY_LIMITS,
 } from "@/src/domain/aiLimits";
+import {
+  awaitingEmail,
+  declinesEmail,
+  EMAIL_QUESTION,
+} from "@/src/domain/payerEmail";
 import { priceFor } from "@/src/domain/price";
 import type { Business, Message } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
@@ -157,9 +162,17 @@ export async function handleReply(
       .filter((m) => m.body)
       .map((m) => shown(m).body)
       .join("\n");
-    const intent = said
-      ? await ai.classify(clip(said, MAX_CLASSIFY_CHARS))
-      : "OTHER";
+    const thread = await store.listMessages({ businessId });
+    const answeringEmail = awaitingEmail(
+      thread.filter((m) => !pending.some((p) => p.id === m.id)),
+    );
+    // The classifier sees the words alone, with no idea that we asked for an
+    // email: a "no" or a bare address would not read as what it is.
+    let intent =
+      said && !(answeringEmail && declinesEmail(said))
+        ? await ai.classify(clip(said, MAX_CLASSIFY_CHARS))
+        : "OTHER";
+    if (answeringEmail && intent === "OFF_TOPIC") intent = "OTHER";
     if (intent === "HUMAN") return handOff();
     if (intent === "OPT_OUT") {
       await tools.markOptOut();
@@ -203,7 +216,8 @@ export async function handleReply(
   if (!fresh || !(await mayAnswer(store, fresh))) return;
   if ((await pendingOf(store, businessId)).at(-1)?.id !== messageId) return;
 
-  let body = text.trim();
+  // Our own words: the model does not get to ask for personal data its way.
+  let body = made.askEmail ? EMAIL_QUESTION : text.trim();
   if (!body || body.length > MAX_REPLY_CHARS) return handOff();
   // A link written by the model could point anywhere.
   const known = await knownLinks(deps, businessId);

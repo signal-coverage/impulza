@@ -99,6 +99,14 @@ describe("the alert emails", () => {
       reason: "PAID_TWICE",
     },
     { kind: "DELIVERY_FAILED", businessId: "b1", orderId: "o1" },
+    {
+      kind: "PAYMENT_REVERSED",
+      businessId: "b1",
+      orderId: "o1",
+      paymentId: "pay-9",
+      reversal: "REFUNDED",
+      amountArs: 180_000,
+    },
   ];
 
   it.each(every)("links to the business for $kind", async (alert) => {
@@ -123,7 +131,48 @@ describe("the alert emails", () => {
     expect(sent[0].key).toBe("delivery-o1");
   });
 
-  it.each(["MISMATCH", "PAID_TWICE", "OPTED_OUT", "DELETED"] as const)(
+  const reversed = async (
+    reversal: "PARTIAL_REFUND" | "REFUNDED" | "CHARGED_BACK",
+    amountArs: number,
+  ) => {
+    const { sent, mailer } = mailbox();
+    await createOwnerAlerts(mailer, env).send({
+      kind: "PAYMENT_REVERSED",
+      orderId: "o1",
+      paymentId: "pay-9",
+      reversal,
+      amountArs,
+    });
+    return sent[0];
+  };
+
+  it.each([
+    ["REFUNDED", "A payment was refunded"],
+    ["CHARGED_BACK", "A payment was charged back"],
+    ["PARTIAL_REFUND", "Part of a payment was refunded"],
+  ] as const)("reports a %s by order, kind and amount", async (kind, subject) => {
+    const mail = await reversed(kind, 1500);
+    expect(mail.subject).toBe(subject);
+    expect(mail.text).toContain("ARS 1.500");
+    expect(mail.text).toContain("pay-9");
+    expect(mail.key).toBe(`reversal-o1-${kind}-1500`);
+  });
+
+  it("warns that a chargeback has to be answered", async () => {
+    expect((await reversed("CHARGED_BACK", 1500)).text).toMatch(/deadline/);
+  });
+
+  it("states no amount it was not given", async () => {
+    expect((await reversed("PARTIAL_REFUND", 0)).text).not.toContain("ARS");
+  });
+
+  it.each([
+    "MISMATCH",
+    "PAID_TWICE",
+    "OPTED_OUT",
+    "DELETED",
+    "EXTRA_REVERSED",
+  ] as const)(
     "names the payment with a %s problem, once per payment",
     async (reason) => {
       const { sent, mailer } = mailbox();

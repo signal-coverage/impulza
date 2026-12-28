@@ -12,7 +12,13 @@ import { DemoTools } from "@/src/ui/business/DemoTools";
 import { OrderLinks } from "@/src/ui/business/OrderLinks";
 import { ReplyForm } from "@/src/ui/business/ReplyForm";
 import { ResumeChat } from "@/src/ui/business/ResumeChat";
-import { formatArs, formatShortDate, stateLabel } from "@/src/ui/format";
+import { SiteDesign } from "@/src/ui/business/SiteDesign";
+import {
+  formatArs,
+  formatShortDate,
+  reversalLabel,
+  stateLabel,
+} from "@/src/ui/format";
 import { Notices } from "@/src/ui/Notices";
 import { Panel } from "@/src/ui/Panel";
 import { useTRPC, type Outputs } from "@/src/ui/trpc";
@@ -28,6 +34,7 @@ function Facts({ detail }: { detail: Detail }) {
     ["Category", business.category],
     ["Zone", business.zone],
     ["Phone", business.phone ?? "—"],
+    ["Payment email", business.payerEmail ?? "—"],
     ["Address", address ?? "—"],
     [
       "Website",
@@ -53,6 +60,15 @@ function Facts({ detail }: { detail: Detail }) {
       order ? `${formatArs(order.amountArs)} · ${stateLabel(order.status)}` : "—",
     ],
   ];
+  if (order?.reversal) {
+    const { kind, amountArs, at } = order.reversal;
+    facts.push([
+      reversalLabel(kind),
+      [amountArs > 0 && formatArs(amountArs), formatShortDate(at)]
+        .filter(Boolean)
+        .join(" · "),
+    ]);
+  }
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
       {facts.map(([term, value]) => (
@@ -90,12 +106,14 @@ export function BusinessDetail({ id }: { id: string }) {
   const query = useQuery(trpc.business.get.queryOptions({ id }));
   const setHandoff = useMutation(trpc.business.setHandoff.mutationOptions());
   const markLost = useMutation(trpc.business.markLost.mutationOptions());
+  const setDesign = useMutation(trpc.business.setDesign.mutationOptions());
   const router = useRouter();
   // The business is gone by the time the screen refreshes: no error for that.
   const [deleted, setDeleted] = useState(false);
   const error = deleted
     ? undefined
-    : (query.error ?? setHandoff.error ?? markLost.error)?.message;
+    : (query.error ?? setHandoff.error ?? markLost.error ?? setDesign.error)
+        ?.message;
   const detail = query.data;
 
   return (
@@ -115,6 +133,11 @@ export function BusinessDetail({ id }: { id: string }) {
             <span className="rounded-md border border-line px-2 py-0.5 text-xs">
               {stateLabel(detail.business.state)}
             </span>
+            {detail.order?.reversal && (
+              <span className="rounded-md border border-ink px-2 py-0.5 text-xs font-medium">
+                {reversalLabel(detail.order.reversal.kind)}
+              </span>
+            )}
             {detail.business.handoff && (
               <span className="rounded-md bg-ink px-2 py-0.5 text-xs text-white">
                 Waiting for you
@@ -156,6 +179,11 @@ export function BusinessDetail({ id }: { id: string }) {
             <div className="grid content-start gap-5">
               <Panel title="Business">
                 <Facts detail={detail} />
+                <SiteDesign
+                  design={detail.design}
+                  disabled={setDesign.isPending}
+                  onChoose={(design) => setDesign.mutate({ id, design })}
+                />
                 <OrderLinks detail={detail} />
               </Panel>
               <Panel title="Site audit">

@@ -109,6 +109,22 @@ describe("receivePaymentWebhook", () => {
     await expect(receivePaymentWebhook(deps, notify(id))).rejects.toThrow();
   });
 
+  // order.charged_back comes as an order notification with the order's id.
+  it("records a chargeback read from the order", async () => {
+    const { deps, payments } = setup();
+    const id = payments.approve(order);
+    await receivePaymentWebhook(deps, notify(id));
+    payments.change(id, {
+      status: "CLOSED",
+      reversal: { kind: "CHARGED_BACK", amountArs: 1000 },
+    });
+    const response = await receivePaymentWebhook(deps, notify(id));
+    expect(response.status).toBe(200);
+    expect((await deps.store.getOrder("o1"))?.reversal?.kind).toBe(
+      "CHARGED_BACK",
+    );
+  });
+
   it("is unavailable without the webhook secret", async () => {
     const { deps } = setup();
     const response = await receivePaymentWebhook(

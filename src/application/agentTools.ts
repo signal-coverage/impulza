@@ -6,6 +6,12 @@ import {
   handOffToOwner,
   type OwnerAlerts,
 } from "@/src/application/ownerAlerts";
+import {
+  answersNoToEmail,
+  emailGiven,
+  emailWasAsked,
+} from "@/src/domain/payerEmail";
+import { priceFor } from "@/src/domain/price";
 import type { Business, SiteData } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
 import type { Payments } from "@/src/ports/payments";
@@ -26,6 +32,8 @@ export interface ToolsResult {
   paymentUrl: string | null;
   handedOff: boolean;
   optedOut: boolean;
+  /** The reply must be our question for the client's email, and no link. */
+  askEmail: boolean;
 }
 
 const TEXT_LIMITS = {
@@ -77,12 +85,18 @@ export function createAgentTools(
     paymentUrl: null,
     handedOff: false,
     optedOut: false,
+    askEmail: false,
   };
 
   const current = async () => {
     const business = await store.getBusiness(businessId);
     if (!business) throw new Error(`Business ${businessId} not found`);
     return business;
+  };
+
+  const hasPrice = async () => {
+    const { offer } = await current();
+    return priceFor(offer, await store.getSettings()) !== null;
   };
 
   const handoff = async (reason: string) => {
@@ -136,6 +150,18 @@ export function createAgentTools(
         return "The order is already paid: hand off any further request.";
       }
       return orHandOff(async () => {
+        // Asked once, before the first link. It never holds the sale back.
+        if (!orders.some((order) => order.paymentUrl) && (await hasPrice())) {
+          const messages = await store.listMessages({ businessId });
+          if (!emailWasAsked(messages)) {
+            made.askEmail = true;
+            return "Not yet: we are asking the client for their email first, in our own message. Send no link, and call createPaymentLink again after they answer.";
+          }
+          const payerEmail = emailGiven(messages);
+          if (payerEmail) {
+            await store.updateBusiness(businessId, { payerEmail });
+          }
+        }
         try {
           const order = await createOrder(deps, businessId);
           made.paymentUrl = order.paymentUrl;
@@ -148,6 +174,14 @@ export function createAgentTools(
     },
 
     async markOptOut() {
+      const messages = await store.listMessages({ businessId });
+      const last = messages.findLastIndex((m) => m.direction === "IN");
+      if (
+        last !== -1 &&
+        answersNoToEmail(messages[last].body, messages.slice(0, last))
+      ) {
+        return "Not opted out: they only declined to give an email. Call createPaymentLink.";
+      }
       const { phone } = await current();
       if (phone) await store.addOptOut({ phone, createdAt: clock.now() });
       await advanceBusiness(store, businessId, "OPTED_OUT");

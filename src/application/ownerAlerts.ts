@@ -5,13 +5,15 @@
  */
 import { appBaseUrl } from "@/src/application/appUrl";
 import type { Mail, Mailer } from "@/src/ports/mailer";
+import type { ReversalKind } from "@/src/domain/types";
 import type { Store } from "@/src/ports/store";
 
 export type PaymentProblem =
   | "MISMATCH"
   | "PAID_TWICE"
   | "OPTED_OUT"
-  | "DELETED";
+  | "DELETED"
+  | "EXTRA_REVERSED";
 
 export type OwnerAlert =
   | { kind: "HANDOFF"; businessId: string }
@@ -22,6 +24,15 @@ export type OwnerAlert =
       businessId: string;
       orderId: string;
       amountArs: number;
+    }
+  | {
+      kind: "PAYMENT_REVERSED";
+      reversal: ReversalKind;
+      /** Zero when Mercado Pago did not say how much. */
+      amountArs: number;
+      orderId: string;
+      paymentId: string;
+      businessId?: string;
     }
   | {
       kind: "PAYMENT_PROBLEM";
@@ -44,7 +55,33 @@ const PROBLEMS: Record<PaymentProblem, string> = {
     "A business that asked not to be contacted has paid. Nothing will be sent to it.",
   DELETED:
     "A payment arrived for a business you deleted. Nothing is delivered: refund it.",
+  EXTRA_REVERSED:
+    "A second payment of an order was refunded or charged back. The order keeps its first payment.",
 };
+
+const REVERSALS: Record<
+  ReversalKind,
+  { subject: string; what: string; after: string }
+> = {
+  PARTIAL_REFUND: {
+    subject: "Part of a payment was refunded",
+    what: "of an order was refunded",
+    after: "The order stands, and the site is delivered as usual.",
+  },
+  REFUNDED: {
+    subject: "A payment was refunded",
+    what: "of an order was refunded",
+    after: "A site not sent yet will not be sent.",
+  },
+  CHARGED_BACK: {
+    subject: "A payment was charged back",
+    what: "of an order is being charged back",
+    after:
+      "A site not sent yet will not be sent. Check the case in Mercado Pago: answering it has a deadline.",
+  },
+};
+
+const ars = (amount: number) => `ARS ${amount.toLocaleString("es-AR")}`;
 
 function contentOf(alert: OwnerAlert): Mail {
   switch (alert.kind) {
@@ -68,9 +105,18 @@ function contentOf(alert: OwnerAlert): Mail {
     case "PAYMENT_RECEIVED":
       return {
         subject: "A payment was received",
-        text: `ARS ${alert.amountArs.toLocaleString("es-AR")} was paid. The site is sent automatically: open the business to check it was delivered.`,
+        text: `${ars(alert.amountArs)} was paid. The site is sent automatically: open the business to check it was delivered.`,
         key: `paid-${alert.orderId}`,
       };
+    case "PAYMENT_REVERSED": {
+      const { subject, what, after } = REVERSALS[alert.reversal];
+      const amount = alert.amountArs ? ars(alert.amountArs) : "Some";
+      return {
+        subject,
+        text: `${amount} ${what}. ${after}\nPayment number: ${alert.paymentId}`,
+        key: `reversal-${alert.orderId}-${alert.reversal}-${alert.amountArs}`,
+      };
+    }
     case "PAYMENT_PROBLEM":
       return {
         subject: "A payment needs your attention",

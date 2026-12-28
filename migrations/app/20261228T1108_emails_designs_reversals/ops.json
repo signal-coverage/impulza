@@ -1,0 +1,302 @@
+[
+  {
+    "id": "column.public.Business.design",
+    "label": "Add column \"design\" to \"Business\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "design",
+        "table": "Business"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"design\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Business",
+          "design"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"design\" on \"Business\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"design\"",
+        "sql": "ALTER TABLE \"public\".\"Business\" ADD COLUMN \"design\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"design\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Business",
+          "design"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"design\" on \"Business\""
+        }
+      },
+      {
+        "description": "verify column \"design\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Business",
+          "design",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Business.payerEmail",
+    "label": "Add column \"payerEmail\" to \"Business\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "payerEmail",
+        "table": "Business"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"payerEmail\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Business",
+          "payerEmail"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"payerEmail\" on \"Business\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"payerEmail\"",
+        "sql": "ALTER TABLE \"public\".\"Business\" ADD COLUMN \"payerEmail\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"payerEmail\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Business",
+          "payerEmail"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"payerEmail\" on \"Business\""
+        }
+      },
+      {
+        "description": "verify column \"payerEmail\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Business",
+          "payerEmail",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.reversal",
+    "label": "Add column \"reversal\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "reversal",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"reversal\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "reversal"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"reversal\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"reversal\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"reversal\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"reversal\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "reversal"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"reversal\" on \"Order\""
+        }
+      },
+      {
+        "description": "verify column \"reversal\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "reversal",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.reversedArs",
+    "label": "Add column \"reversedArs\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "reversedArs",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"reversedArs\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "reversedArs"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"reversedArs\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"reversedArs\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"reversedArs\" int8"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"reversedArs\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "reversedArs"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"reversedArs\" on \"Order\""
+        }
+      },
+      {
+        "description": "verify column \"reversedArs\" has type \"bigint\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "reversedArs",
+          "bigint"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.reversedAt",
+    "label": "Add column \"reversedAt\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "reversedAt",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"reversedAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "reversedAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"reversedAt\" on \"Order\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"reversedAt\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"reversedAt\" timestamptz(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"reversedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "reversedAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"reversedAt\" on \"Order\""
+        }
+      },
+      {
+        "description": "verify column \"reversedAt\" has type \"timestamp(3) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "reversedAt",
+          "timestamp(3) with time zone"
+        ]
+      }
+    ]
+  }
+]

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'dd5aaa4c44d390ceab3f7d5d1b40cd7f1c67c7a0d1ed8313ba7f4be503f55113'>;
+  StorageHashBase<'4fa1ebf9fd1f0d7f4b573ad54b06abb9035596663e9c65ef93a71221a63acfbe'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
@@ -336,9 +336,11 @@ export namespace Models {
     category: FieldOutputTypes['public']['Business']['category'];
     contactedAt: FieldOutputTypes['public']['Business']['contactedAt'];
     createdAt: FieldOutputTypes['public']['Business']['createdAt'];
+    design: FieldOutputTypes['public']['Business']['design'];
     handoff: FieldOutputTypes['public']['Business']['handoff'];
     id: FieldOutputTypes['public']['Business']['id'];
     offer: FieldOutputTypes['public']['Business']['offer'];
+    payerEmail: FieldOutputTypes['public']['Business']['payerEmail'];
     phone: FieldOutputTypes['public']['Business']['phone'];
     placeId: FieldOutputTypes['public']['Business']['placeId'];
     seq: FieldOutputTypes['public']['Business']['seq'];
@@ -377,6 +379,9 @@ export namespace Models {
     paymentId: FieldOutputTypes['public']['Order']['paymentId'];
     paymentUrl: FieldOutputTypes['public']['Order']['paymentUrl'];
     preferenceId: FieldOutputTypes['public']['Order']['preferenceId'];
+    reversal: FieldOutputTypes['public']['Order']['reversal'];
+    reversedArs: FieldOutputTypes['public']['Order']['reversedArs'];
+    reversedAt: FieldOutputTypes['public']['Order']['reversedAt'];
     seq: FieldOutputTypes['public']['Order']['seq'];
     status: FieldOutputTypes['public']['Order']['status'];
     readonly [RelationKeys]?: never;
@@ -521,6 +526,12 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
+                readonly design: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly handoff: {
                   readonly dataType: 'pg/bool';
                   readonly codecId: 'pg/bool@1';
@@ -537,6 +548,12 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly payerEmail: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly phone: {
@@ -766,6 +783,25 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly reversal: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly reversedArs: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8number@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly reversedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
                 readonly seq: {
@@ -1057,6 +1093,10 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly design: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly handoff: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
@@ -1067,6 +1107,10 @@ type ContractBase = Omit<
               };
               readonly offer: {
                 readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly payerEmail: {
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly phone: {
@@ -1102,9 +1146,11 @@ type ContractBase = Omit<
                 readonly category: { readonly column: 'category' };
                 readonly contactedAt: { readonly column: 'contactedAt' };
                 readonly createdAt: { readonly column: 'createdAt' };
+                readonly design: { readonly column: 'design' };
                 readonly handoff: { readonly column: 'handoff' };
                 readonly id: { readonly column: 'id' };
                 readonly offer: { readonly column: 'offer' };
+                readonly payerEmail: { readonly column: 'payerEmail' };
                 readonly phone: { readonly column: 'phone' };
                 readonly placeId: { readonly column: 'placeId' };
                 readonly seq: { readonly column: 'seq' };
@@ -1257,6 +1303,22 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly reversal: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly reversedArs: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8number@1' };
+              };
+              readonly reversedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly seq: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -1279,6 +1341,9 @@ type ContractBase = Omit<
                 readonly paymentId: { readonly column: 'paymentId' };
                 readonly paymentUrl: { readonly column: 'paymentUrl' };
                 readonly preferenceId: { readonly column: 'preferenceId' };
+                readonly reversal: { readonly column: 'reversal' };
+                readonly reversedArs: { readonly column: 'reversedArs' };
+                readonly reversedAt: { readonly column: 'reversedAt' };
                 readonly seq: { readonly column: 'seq' };
                 readonly status: { readonly column: 'status' };
               };

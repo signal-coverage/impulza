@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import type { ReversalKind } from "@/src/domain/types";
 import type { Store } from "@/src/ports/store";
 
 const at = (iso: string) => new Date(iso);
@@ -98,6 +99,31 @@ export function describeStoreContract(
         await store.updateBusiness(first!.id, { state: "LOST" });
         const lost = await store.listBusinesses({ state: "LOST" });
         expect(lost.map((b) => b.placeId)).toEqual(["p1"]);
+      });
+
+      it("keeps the payer email and the design, and clears them with null", async () => {
+        const saved = await store.insertBusiness(business("p1"));
+        expect(saved).not.toHaveProperty("payerEmail");
+        expect(saved).not.toHaveProperty("design");
+
+        await store.updateBusiness(saved!.id, {
+          payerEmail: "ana@example.com",
+          design: "EDITORIAL",
+        });
+        // Other patches leave them alone.
+        await store.updateBusiness(saved!.id, { handoff: true });
+        expect(await store.getBusiness(saved!.id)).toMatchObject({
+          payerEmail: "ana@example.com",
+          design: "EDITORIAL",
+        });
+
+        await store.updateBusiness(saved!.id, {
+          payerEmail: null,
+          design: null,
+        });
+        const cleared = await store.getBusiness(saved!.id);
+        expect(cleared).not.toHaveProperty("payerEmail");
+        expect(cleared).not.toHaveProperty("design");
       });
 
       it("does not let callers mutate stored records", async () => {
@@ -282,6 +308,72 @@ export function describeStoreContract(
       });
     });
 
+    describe("reversals", () => {
+      const reversal = (kind: ReversalKind, amountArs: number) => ({
+        kind,
+        amountArs,
+        at: at("2026-12-29T12:00:00Z"),
+      });
+
+      async function paidOrder() {
+        const saved = await store.insertOrder(order("b1", "d1"));
+        await store.markOrderPaid(saved.id, "pay-1");
+        return saved.id;
+      }
+
+      it("records a reversal without touching the fulfilment status", async () => {
+        const id = await paidOrder();
+        expect(await store.getOrder(id)).not.toHaveProperty("reversal");
+
+        const recorded = await store.recordReversal(
+          id,
+          reversal("PARTIAL_REFUND", 300),
+        );
+        expect(recorded).toMatchObject({
+          status: "PAID",
+          paymentId: "pay-1",
+          reversal: reversal("PARTIAL_REFUND", 300),
+        });
+        expect((await store.getOrder(id))?.reversal).toEqual(
+          reversal("PARTIAL_REFUND", 300),
+        );
+        expect((await store.listOrders())[0].reversal?.amountArs).toBe(300);
+      });
+
+      it("only moves forward: repeats and older news change nothing", async () => {
+        const id = await paidOrder();
+        const record = (kind: ReversalKind, amountArs: number) =>
+          store.recordReversal(id, reversal(kind, amountArs));
+
+        expect(await record("PARTIAL_REFUND", 300)).not.toBeNull();
+        expect(await record("PARTIAL_REFUND", 300)).toBeNull();
+        expect(await record("PARTIAL_REFUND", 200)).toBeNull();
+        expect(await record("PARTIAL_REFUND", 500)).not.toBeNull();
+        expect(await record("REFUNDED", 1000)).not.toBeNull();
+        expect(await record("PARTIAL_REFUND", 1000)).toBeNull();
+        expect(await record("CHARGED_BACK", 1000)).not.toBeNull();
+        expect(await record("REFUNDED", 1000)).toBeNull();
+        expect((await store.getOrder(id))?.reversal?.kind).toBe("CHARGED_BACK");
+      });
+
+      it("survives the order being marked delivered", async () => {
+        const id = await paidOrder();
+        await store.recordReversal(id, reversal("REFUNDED", 1000));
+        await store.updateOrder(id, { status: "DELIVERED" });
+        expect(await store.getOrder(id)).toMatchObject({
+          status: "DELIVERED",
+          reversal: { kind: "REFUNDED" },
+        });
+        expect(await store.markOrderPaid(id, "pay-2")).toBeNull();
+      });
+
+      it("returns null for an unknown order", async () => {
+        expect(
+          await store.recordReversal("missing", reversal("REFUNDED", 1000)),
+        ).toBeNull();
+      });
+    });
+
     describe("opt-outs", () => {
       it("remembers a number, once or twice", async () => {
         const when = at("2026-12-27T12:00:00Z");
@@ -321,6 +413,10 @@ export function describeStoreContract(
             handoff: true,
             contactedAt: at("2026-12-27T13:00:00Z"),
           }))!;
+          await store.updateBusiness(id, {
+            payerEmail: "ana@example.com",
+            design: "BOLD",
+          });
           await store.saveAudit({
             businessId: id,
             score: 30,
@@ -363,6 +459,10 @@ export function describeStoreContract(
         expect(await store.getAudit(gone)).toBeNull();
         expect(await store.listPreviews(gone)).toEqual([]);
         expect(await store.getPreview("t-p1")).toBeNull();
+        expect(await store.getBusiness(gone)).not.toHaveProperty("payerEmail");
+        expect((await store.getBusiness(kept))?.payerEmail).toBe(
+          "ana@example.com",
+        );
 
         const orders = await store.listOrders({ businessId: gone });
         expect(orders).toMatchObject([

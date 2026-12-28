@@ -1,3 +1,7 @@
+import type { DesignId } from "@/src/domain/design";
+import { boldStyles } from "@/src/render/boldStyles";
+import { editorialStyles } from "@/src/render/editorialStyles";
+
 // Dark enough for white text on top.
 const PALETTE = {
   amber: "#9a4a0b",
@@ -34,9 +38,15 @@ export function accentFor(category: string): string {
   return colors[sum % colors.length];
 }
 
-export function stylesFor(category: string): string {
+export function stylesFor(
+  category: string,
+  design: DesignId = "CLASSIC",
+): string {
+  const accent = accentFor(category);
+  if (design === "EDITORIAL") return editorialStyles(accent);
+  if (design === "BOLD") return boldStyles(accent);
   return `:root {
-  --accent: ${accentFor(category)};
+  --accent: ${accent};
   --ink: #1c1b1a;
   --muted: #5d5a57;
   --line: #e7e3df;

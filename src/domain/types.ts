@@ -1,3 +1,5 @@
+import type { DesignId } from "@/src/domain/design";
+
 export type BusinessState =
   | "NEW"
   | "CONTACTED"
@@ -21,6 +23,11 @@ export interface SiteData {
   whatsapp: string;
   photos: string[];
   category: string;
+  /**
+   * Of a preview only: the look it was made with, which it keeps. Absent on
+   * previews made before there was a choice: those are CLASSIC.
+   */
+  design?: DesignId;
 }
 
 export interface Business {
@@ -35,6 +42,10 @@ export interface Business {
   handoff: boolean;
   contactedAt: Date | null;
   createdAt: Date;
+  /** The owner's choice for the next preview. Absent: picked automatically. */
+  design?: DesignId;
+  /** The address the client gave for the payment. */
+  payerEmail?: string;
 }
 
 export interface Audit {
@@ -81,7 +92,7 @@ export interface Message {
   mediaId?: string;
   /** Of a template. Absent on first messages sent before there were others. */
   purpose?: TemplatePurpose;
-  /** It went to the test recipient, not to the business. */
+  /** It went to, or came from, the test recipient, not the business. */
   test?: true;
 }
 
@@ -94,6 +105,17 @@ export interface Preview {
 }
 
 export type OrderStatus = "PENDING" | "PAID" | "DELIVERED";
+
+export type ReversalKind = "PARTIAL_REFUND" | "REFUNDED" | "CHARGED_BACK";
+
+/** Money that went back to the client. */
+export interface Reversal {
+  kind: ReversalKind;
+  /** Of the order's amount, how much went back. */
+  amountArs: number;
+  /** When we learned of it. */
+  at: Date;
+}
 
 export interface Order {
   id: string;
@@ -110,6 +132,8 @@ export interface Order {
   paymentUrl: string | null;
   downloadToken: string;
   createdAt: Date;
+  /** Apart from `status`, so a late payment notification cannot erase it. */
+  reversal?: Reversal;
 }
 
 export interface OptOut {

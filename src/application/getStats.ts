@@ -1,31 +1,36 @@
+import { buildFunnel, type Funnel } from "@/src/domain/funnel";
+import { keptArs, owesDelivery } from "@/src/domain/reversal";
 import { argentinaDateKey, startOfArgentinaDay } from "@/src/domain/schedule";
-import type { BusinessState } from "@/src/domain/types";
 import { waitsForOwner } from "@/src/domain/waiting";
 import type { Clock } from "@/src/ports/clock";
 import type { Store } from "@/src/ports/store";
 
 const DAY_MS = 24 * 60 * 60_000;
 const DAYS = 5;
-const WON: BusinessState[] = ["PAID", "DELIVERED"];
 
 export interface Stats {
   days: Array<{ date: string; contacted: number; replied: number }>;
-  /** Paid businesses over contacted ones, 0 to 1. */
+  funnel: Funnel;
+  /** The funnel's sales over its contacted businesses, 0 to 1. */
   successRate: number;
   /** Handoffs the owner still has to attend. */
   waiting: number;
+  /** What was paid and not given back. */
   receivedArs: number;
+  /** Refunded or charged back. */
+  reversedArs: number;
 }
 
 export async function getStats(deps: {
   store: Store;
   clock: Clock;
 }): Promise<Stats> {
-  const [businesses, inbound, orders] = await Promise.all([
+  const [businesses, messages, orders] = await Promise.all([
     deps.store.listBusinesses(),
-    deps.store.listMessages({ direction: "IN" }),
+    deps.store.listMessages(),
     deps.store.listOrders(),
   ]);
+  const inbound = messages.filter((m) => m.direction === "IN");
 
   // Messages come oldest first, so the first one seen is the first reply.
   const firstReplies = new Map<string, Date>();
@@ -48,17 +53,18 @@ export async function getStats(deps: {
     };
   });
 
-  const won = contacted.filter((b) => WON.includes(b.state)).length;
-  const owed = new Set(
-    orders.filter((o) => o.status === "PAID").map((o) => o.businessId),
-  );
+  const funnel = buildFunnel(businesses, messages, orders);
+  const [reached, , , sold] = funnel.steps.map((step) => step.count);
+  const owed = new Set(orders.filter(owesDelivery).map((o) => o.businessId));
+  const paid = orders.filter((o) => o.status !== "PENDING");
+  const sum = (amounts: number[]) => amounts.reduce((a, b) => a + b, 0);
 
   return {
     days,
-    successRate: contacted.length === 0 ? 0 : won / contacted.length,
+    funnel,
+    successRate: reached === 0 ? 0 : sold / reached,
     waiting: businesses.filter((b) => waitsForOwner(b, owed.has(b.id))).length,
-    receivedArs: orders
-      .filter((o) => o.status !== "PENDING")
-      .reduce((sum, o) => sum + o.amountArs, 0),
+    receivedArs: sum(paid.map(keptArs)),
+    reversedArs: sum(paid.map((o) => o.reversal?.amountArs ?? 0)),
   };
 }

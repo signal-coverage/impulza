@@ -1,3 +1,5 @@
+import type { ReversalKind } from "@/src/domain/types";
+
 export interface CheckoutLink {
   checkoutId: string;
   url: string;
@@ -15,6 +17,8 @@ export interface Checkout {
   currency: string;
   /** The order the checkout was created for. */
   orderId: string | null;
+  /** Money given or taken back after it was paid. */
+  reversal?: { kind: ReversalKind; amountArs: number };
 }
 
 export interface Payments {
@@ -27,6 +31,8 @@ export interface Payments {
     amountArs: number;
     title: string;
     replaces?: string | null;
+    /** The one the client gave, if any: the adapter decides what to send. */
+    payerEmail?: string;
   }): Promise<CheckoutLink>;
   /** Null when the checkout does not exist. */
   getCheckout(checkoutId: string): Promise<Checkout | null>;

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { PAGE_SIZE, type Show } from "@/src/domain/pipeline";
 import type { BusinessState } from "@/src/domain/types";
-import { formatShortDate, stateLabel } from "@/src/ui/format";
+import { formatShortDate, reversalLabel, stateLabel } from "@/src/ui/format";
 import { Notices } from "@/src/ui/Notices";
 import { summaryOf } from "@/src/ui/pipeline/BusinessCard";
 import { CardMenu } from "@/src/ui/pipeline/CardMenu";
@@ -93,6 +93,11 @@ export function BusinessList({ show }: { show?: string }) {
             {card.handoff && (
               <span className="rounded-md bg-ink px-2 py-0.5 text-xs text-white">
                 Waiting for you
+              </span>
+            )}
+            {card.reversal && (
+              <span className="rounded-md border border-ink px-2 py-0.5 text-xs font-medium">
+                {reversalLabel(card.reversal)}
               </span>
             )}
             <span className="w-28 text-xs">{stateLabel(card.state)}</span>
