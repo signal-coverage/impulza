@@ -82,6 +82,9 @@ describe("proxy", () => {
     "/p/some-token/styles.css",
     "/d/some-token",
     "/robots.txt",
+    "/favicon.ico",
+    "/icon.svg",
+    "/apple-icon.png",
   ])("leaves the public path %s alone", (path) => {
     expect(matches(path)).toBe(false);
   });

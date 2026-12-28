@@ -31,7 +31,7 @@ describe("Resend mailer", () => {
       Authorization: "Bearer secret-key",
       "Content-Type": "application/json",
       // Resend rejects requests without one.
-      "User-Agent": "que-te-vean/1.0",
+      "User-Agent": "impulza/1.0",
     });
     expect(JSON.parse(String(init?.body))).toEqual({
       from: "onboarding@resend.dev",

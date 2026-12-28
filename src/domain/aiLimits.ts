@@ -34,7 +34,7 @@ export const MAX_REPLY_CHARS = 1_500;
 
 /** The only answer to an off-topic request: no model writes it. */
 export const OFF_TOPIC_REDIRECT =
-  "Con eso no te puedo ayudar: por acá solo me ocupo de la página web de tu negocio. Si querés, seguimos con eso. Que te vean";
+  "Con eso no te puedo ayudar: por acá solo me ocupo de la página web de tu negocio. Si querés, seguimos con eso. Zoe, de Impulza";
 
 const CUT = "\n[...]\n";
 

@@ -82,7 +82,7 @@ describe("the off-topic redirect", () => {
     expect(OFF_TOPIC_REDIRECT.length).toBeLessThan(200);
     expect(OFF_TOPIC_REDIRECT).toContain("página web");
     expect(OFF_TOPIC_REDIRECT).toContain("Si querés");
-    expect(OFF_TOPIC_REDIRECT).toContain("Que te vean");
+    expect(OFF_TOPIC_REDIRECT).toContain("Zoe, de Impulza");
     expect(isOptOutText(OFF_TOPIC_REDIRECT)).toBe(false);
   });
 });

@@ -6,7 +6,7 @@ import { SetupNotice } from "@/src/ui/auth/SetupNotice";
 describe("SetupNotice", () => {
   it("names the variables that open the panel", () => {
     const html = renderToStaticMarkup(<SetupNotice />);
-    expect(html).toContain("Que te vean");
+    expect(html).toContain("Impulza");
     // The document is in Spanish; these screens say what language they are in.
     expect(html).toContain('lang="en"');
     for (const name of [

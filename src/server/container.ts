@@ -139,7 +139,7 @@ export function createContainer(
       ? {
           token: env.whatsappToken!,
           phoneNumberId: env.whatsappPhoneNumberId!,
-          templateName: env.whatsappTemplateName ?? "que_te_vean_presentacion",
+          templateName: env.whatsappTemplateName ?? "impulza_presentacion_zoe",
           templateLanguage: env.whatsappTemplateLanguage ?? "es_AR",
         }
       : null;
@@ -243,9 +243,9 @@ export const inngestKeys = (env: Env) => ({
   signingKey: env.inngestSigningKey,
 });
 
-const cache = globalThis as typeof globalThis & { queTeVean?: Container };
+const cache = globalThis as typeof globalThis & { impulza?: Container };
 
 export function getContainer(): Container {
-  cache.queTeVean ??= createContainer(readEnv());
-  return cache.queTeVean;
+  cache.impulza ??= createContainer(readEnv());
+  return cache.impulza;
 }

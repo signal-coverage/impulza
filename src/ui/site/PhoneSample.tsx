@@ -72,8 +72,8 @@ function Screen({ trade }: { trade: (typeof TRADES)[number] }) {
 }
 
 /**
- * An example of the page a business gets, in the only color on the whole site.
- * Choosing a trade changes it, with no script.
+ * An example of the page a business gets, in its trade's color. Choosing a
+ * trade changes it, with no script.
  */
 export function PhoneSample() {
   return (
@@ -94,7 +94,7 @@ export function PhoneSample() {
               defaultChecked={index === 0}
               className="peer sr-only"
             />
-            <span className="block rounded-full border border-line px-3 py-1.5 text-sm peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink">
+            <span className="block rounded-full border border-line bg-white px-3 py-1.5 text-sm peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink">
               {trade.label}
             </span>
           </label>

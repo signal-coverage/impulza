@@ -69,6 +69,7 @@ describe("the way into the panel", () => {
   it("is what the sidebar links to and marks as current", async () => {
     const { prelude } = await prerender(<SidebarShell path="/dashboard" />);
     const html = await new Response(prelude).text();
+    expect(html).toContain("Impulza");
     expect(html).not.toContain('href="/"');
     expect(html).toMatch(
       /aria-current="page"[^>]*href="\/dashboard"|href="\/dashboard"[^>]*aria-current="page"/,

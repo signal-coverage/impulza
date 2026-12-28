@@ -42,7 +42,7 @@ function toolSet(tools: AgentTools) {
       execute: () => tools.markOptOut(),
     }),
     handoff: tool({
-      description: "Pass the chat to a person of Que te vean.",
+      description: "Pass the chat to a person of Impulza.",
       inputSchema: z.object({ reason: z.string() }),
       execute: ({ reason }) => tools.handoff(reason),
     }),

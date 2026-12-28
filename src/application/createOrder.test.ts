@@ -38,7 +38,7 @@ describe("createOrder", () => {
     expect(createCheckout).toHaveBeenCalledWith({
       id: order.id,
       amountArs: 220_000,
-      title: "Sitio web - Que te vean",
+      title: "Sitio web - Impulza",
       replaces: null,
     });
   });
@@ -74,7 +74,7 @@ describe("createOrder", () => {
     expect(createCheckout).toHaveBeenLastCalledWith({
       id: first.id,
       amountArs: 150_000,
-      title: "Sitio web - Que te vean",
+      title: "Sitio web - Impulza",
       replaces: first.preferenceId,
     });
     expect(await deps.store.listOrders()).toHaveLength(1);

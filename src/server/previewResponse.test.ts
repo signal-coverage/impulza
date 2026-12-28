@@ -51,7 +51,7 @@ describe("previewResponse", () => {
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     const page = await response.text();
-    expect(page).toContain("Propuesta de Que te vean");
+    expect(page).toContain("Propuesta de Impulza");
     expect(page).toContain('href="/p/tok/styles.css"');
     expect(page).not.toContain("<script>");
   });

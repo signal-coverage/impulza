@@ -99,7 +99,7 @@ describe("deliverOrder", () => {
     expect(deps.messenger.sent).toEqual([
       expect.objectContaining({
         kind: "TEXT",
-        body: `¡Gracias por tu pago! Ya podés descargar tu sitio web desde este enlace privado: ${link}\nQue te vean`,
+        body: `¡Gracias por tu pago! Ya podés descargar tu sitio web desde este enlace privado: ${link}\nZoe, de Impulza`,
       }),
     ]);
     expect(after.order.status).toBe("DELIVERED");

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 // The public website: what Meta reviews, and what a crawler without cookies gets.
 
 for (const [path, heading] of [
-  ["/", "Una página web para que vean tu negocio"],
+  ["/", "Dale impulso a tu negocio"],
   ["/privacy", "Política de privacidad"],
 ]) {
   test(`serves ${path} to a visitor without cookies`, async ({ request }) => {
@@ -79,4 +79,29 @@ test("fits a phone without scrolling sideways", async ({ page }) => {
     );
     expect(overflow, path).toBe(0);
   }
+});
+
+test("serves the brand icons to a visitor without cookies", async ({
+  request,
+}) => {
+  for (const path of ["/favicon.ico", "/icon.svg", "/apple-icon.png"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(200);
+  }
+});
+
+test.describe("with JavaScript off", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("opens one step of the accordion at a time", async ({ page }) => {
+    await page.goto("/");
+    const first = page.getByText("Encontramos tu negocio en la ficha");
+    const second = page.getByText("El nombre, lo que hacés, los horarios");
+    await expect(first).toBeVisible();
+    await expect(second).toBeHidden();
+
+    await page.getByRole("heading", { name: "Le contás de tu negocio" }).click();
+    await expect(second).toBeVisible();
+    await expect(first).toBeHidden();
+  });
 });

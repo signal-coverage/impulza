@@ -48,6 +48,6 @@ export function proxy(request: NextRequest, event: NextFetchEvent) {
 // `$` keeps those two exceptions exact.
 export const config = {
   matcher: [
-    "/((?!$|privacy$|_next/|favicon.ico|robots.txt|p/|d/|api/webhooks/|api/inngest).*)",
+    "/((?!$|privacy$|_next/|favicon.ico|icon.svg|apple-icon.png|robots.txt|p/|d/|api/webhooks/|api/inngest).*)",
   ],
 };

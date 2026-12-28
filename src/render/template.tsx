@@ -40,7 +40,7 @@ export function Page({
       <body>
         {proposalBanner && (
           <div className="banner">
-            Propuesta de Que te vean: esta es una muestra sin compromiso, todavía
+            Propuesta de Impulza: esta es una muestra sin compromiso, todavía
             no es el sitio publicado.
           </div>
         )}

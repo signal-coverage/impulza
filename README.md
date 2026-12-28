@@ -1,6 +1,6 @@
-# Que te vean
+# Impulza
 
-A CRM that finds local businesses, contacts them on WhatsApp, sells them a website through an AI agent and delivers it as a ZIP. Demo mode needs no account except Clerk, which guards the panel. The same app serves the [public website](#public-website).
+A CRM that finds local businesses, contacts them on WhatsApp, sells them a website through an AI agent (Zoe, Impulza's virtual assistant) and delivers it as a ZIP. Demo mode needs no account except Clerk, which guards the panel. The same app serves the [public website](#public-website).
 
 **Nothing has been verified against the real external APIs** (Google Places and PageSpeed, WhatsApp, Anthropic, Mercado Pago, Vercel Blob, Inngest, Clerk, Resend) or against a real PostgreSQL server. Read [Before using real services](#before-using-real-services) before you add credentials.
 
@@ -103,7 +103,7 @@ Local values go in `.env.local`. Never commit them.
 | `WHATSAPP_PHONE_NUMBER_ID` | Sending messages | |
 | `WHATSAPP_VERIFY_TOKEN` | Webhook verification | Any string you choose |
 | `WHATSAPP_APP_SECRET` | Webhook signatures | |
-| `WHATSAPP_TEMPLATE_NAME` | First message | Optional, default `que_te_vean_presentacion` |
+| `WHATSAPP_TEMPLATE_NAME` | First message | Optional, default `impulza_presentacion_zoe` |
 | `WHATSAPP_TEMPLATE_LANGUAGE` | First message | Optional, default `es_AR` |
 | `MERCADOPAGO_ACCESS_TOKEN` | Payment links | Without it, development can simulate payments, except when WhatsApp is real |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Webhook signatures | |
@@ -166,10 +166,10 @@ After changing `src/prisma/contract.prisma`, run `pnpm contract:emit`, then upda
 
 ## WhatsApp template
 
-Create it in WhatsApp Manager: name `que_te_vean_presentacion`, language `es_AR`, category **marketing**, with one body variable, `{{1}}`, the business name. The body, with its line breaks:
+Create it in WhatsApp Manager: name `impulza_presentacion_zoe`, language `es_AR`, category **marketing**, with one body variable, `{{1}}`, the business name. It has to be **approved** before you unpause sending: until then Meta refuses every first message. `WHATSAPP_TEMPLATE_NAME`, when set, wins over the default name. The body, with its line breaks:
 
 ```text
-¡Hola, {{1}}! 👋 Somos *Que te vean*.
+¡Hola, {{1}}! 👋 Soy *Zoe*, la asistente virtual de *Impulza*.
 
 Te contactamos porque creemos que podemos ayudarte a mejorar tu presencia online y conseguir que más personas conozcan tu negocio.
 
@@ -206,6 +206,7 @@ To test, Mercado Pago may refuse any email that does not end in `@testuser.com` 
 
 ## Behaviors to know
 
+- **The agent is Zoe**, Impulza's virtual assistant. She signs as "Zoe, de Impulza", never claims to be human and says she is a virtual assistant when asked.
 - **The agent only works on this business's website.** Anything else gets one fixed line, twice a day at most; a third time the chat waits for you. It only answers businesses that got our first message.
 - **The agent has a ceiling per chat.** Over 80 messages in an hour or 200 in a day from the client, or 30 replies in an hour or 80 in a day, the chat waits for you. Opting out still works. Very long messages and histories are cut before the model reads them (`src/domain/aiLimits.ts`). There is no overall spending limit here: set one in the Anthropic console.
 - **A payment link can stop working.** It lasts 7 days, and Mercado Pago may close it after a rejected payment. When the client says so, the agent asks for a link again and gets a new one for the same order.

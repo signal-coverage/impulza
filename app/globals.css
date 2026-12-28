@@ -16,6 +16,12 @@
   --color-soft: #6b6b68;
   --color-paper: #f5f6f0;
   --color-line: #e4e4e1;
+  /* The public pages: orange fills carry ink text; ember is orange as text. */
+  --color-impulse: #ff5a1f;
+  --color-ember: #b23c06;
+  --color-mist: #f4f3f1;
+  --font-display: var(--font-bricolage, var(--font-geist-sans)), ui-sans-serif,
+    system-ui, sans-serif;
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -65,6 +71,46 @@ body {
     #8f8f8a 0 1.5px,
     transparent 1.5px 4px
   );
+}
+
+.public-site :focus-visible {
+  outline: 2px solid #b23c06;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.public-site) {
+    scroll-behavior: smooth;
+  }
+
+  /* The one animation: the example conversation arrives message by message. */
+  .chat-bubble {
+    animation: bubble-in 360ms ease-out both;
+  }
+}
+
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+.hero-stage {
+  background:
+    radial-gradient(
+      70% 80% at 85% 100%,
+      rgb(255 90 31 / 0.32),
+      transparent 70%
+    ),
+    #f4f3f1;
+}
+
+.map-grid {
+  background-image:
+    linear-gradient(#dddcd8 1px, transparent 1px),
+    linear-gradient(90deg, #dddcd8 1px, transparent 1px);
+  background-size: 2.25rem 2.25rem;
 }
 
 /* The landing page's example: one screen per trade, the chosen one shown. */

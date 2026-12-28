@@ -28,10 +28,10 @@ export function createFakeSalesAi(
       const said = history.at(-1)?.body ?? "";
       if (business.state === "PREVIEW_SENT") {
         if (!ACCEPTS.test(said)) {
-          return "¿Qué te gustaría cambiar de la muestra? Que te vean";
+          return "¿Qué te gustaría cambiar de la muestra? Zoe, de Impulza";
         }
         await tools.createPaymentLink();
-        return "¡Excelente! Te paso el enlace de pago. Que te vean";
+        return "¡Excelente! Te paso el enlace de pago. Zoe, de Impulza";
       }
       await tools.saveBusinessData({
         name:
@@ -42,7 +42,7 @@ export function createFakeSalesAi(
         services: ["Atención personalizada", "Consultas por WhatsApp"],
       });
       await tools.renderPreview();
-      return "¡Gracias por responder! Te preparé una muestra de tu página. Que te vean";
+      return "¡Gracias por responder! Te preparé una muestra de tu página. Zoe, de Impulza";
     },
   };
 }

@@ -3,11 +3,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import PublicLayout, {
   metadata as layoutMetadata,
 } from "@/app/(public)/layout";
-import LandingPage from "@/app/(public)/page";
-import PrivacyPage from "@/app/(public)/privacy/page";
+import LandingPage, {
+  metadata as landingMetadata,
+} from "@/app/(public)/page";
+import PrivacyPage, {
+  metadata as privacyMetadata,
+} from "@/app/(public)/privacy/page";
 import { PREVIEW_DAYS } from "@/src/application/createPreview";
 import { isOptOutText } from "@/src/domain/optOut";
 import { OPT_OUT_EXAMPLES } from "@/src/ui/site/PrivacyPolicy";
+
+// Next's compiler provides the fonts: there is none outside a build.
+vi.mock("next/font/google", () => ({
+  Bricolage_Grotesque: () => ({ variable: "display-font" }),
+}));
 
 // The public pages work with no Clerk keys and no database: importing either
 // Clerk or the container from them fails this file.
@@ -25,6 +34,8 @@ const render = (page: React.ReactNode) =>
   renderToStaticMarkup(<PublicLayout>{page}</PublicLayout>);
 const landing = () => render(<LandingPage />);
 const privacy = () => render(<PrivacyPage />);
+/** What a visitor reads, without the markup around it. */
+const textOf = (html: string) => html.replace(/<[^>]*>/g, " ");
 
 const NO_CONTACT = {
   PUBLIC_LEGAL_NAME: "",
@@ -74,6 +85,13 @@ describe.each([
 });
 
 describe("public metadata", () => {
+  it("goes by Impulza", () => {
+    expect(layoutMetadata.openGraph?.siteName).toBe("Impulza");
+    expect(landingMetadata.title).toMatch(/^Impulza/);
+    expect(privacyMetadata.title).toMatch(/Impulza$/);
+    expect(privacyMetadata.description).toContain("Impulza");
+  });
+
   // The root layout hides everything from search engines by default.
   it("lets the public pages be indexed", () => {
     expect(layoutMetadata.robots).toEqual({ index: true, follow: true });
@@ -92,12 +110,38 @@ describe("the privacy policy", () => {
     expect(deletion).toContain("lista de bajas");
     expect(deletion).toContain("identificador de la ficha de Google Maps");
     expect(deletion).toContain("contables o impositivas");
+    // Orders whose link was sent stay, paid or not.
+    expect(deletion).toContain("pedidos de pago");
+    expect(deletion).toContain("copias de respaldo");
   });
 
   it("names Argentina's law and its control body", () => {
     const html = privacy();
     expect(html).toContain("25.326");
     expect(html).toContain("Agencia de Acceso a la Información Pública");
+  });
+
+  it("presents Zoe as a virtual assistant that is no person", () => {
+    const text = textOf(privacy());
+    expect(text).toContain("Zoe");
+    expect(text).toContain("asistente virtual");
+    expect(text).toContain("no es una persona");
+  });
+
+  it("says when the assistant stops answering by itself", () => {
+    const [, section] = privacy().split('id="ai"');
+    const ai = textOf(section.split('id="providers"')[0]);
+    expect(ai).toContain("temas que no tienen que ver");
+    expect(ai).toContain("demasiados mensajes");
+    expect(ai).toContain("pedís que borremos tus datos");
+  });
+
+  it("says that Vercel runs the whole site, not only the files", () => {
+    expect(textOf(privacy())).toMatch(/Aloja este sitio y el sistema/);
+  });
+
+  it("says that the download link does not expire", () => {
+    expect(textOf(privacy())).toMatch(/enlace de descarga no vence/);
   });
 
   it("names the providers the code sends data to", () => {
@@ -138,5 +182,44 @@ describe("the landing page", () => {
     const html = landing();
     expect(html).toContain("Tu negocio");
     expect(html).toContain("Ejemplo");
+  });
+
+  it("introduces Impulza and Zoe, its virtual assistant", () => {
+    const text = textOf(landing());
+    expect(text).toContain("Impulza");
+    expect(text).toContain("Zoe");
+    expect(text).toContain("asistente virtual");
+  });
+
+  it("states the company values", () => {
+    const [, section] = landing().split('id="values"');
+    const values = textOf(section);
+    expect(values).toContain("En qué creemos");
+    expect(values).toContain("Primero mirás, después decidís");
+    expect(values).toContain("no se hace pasar por una persona");
+    expect(values).toContain("Un no es un no");
+  });
+
+  // Native disclosure: it opens and closes with no script.
+  it("walks through the five steps in an accordion", () => {
+    const steps = landing().match(/<details[^>]*name="how"[^>]*>/g) ?? [];
+    expect(steps).toHaveLength(5);
+    expect(steps.filter((step) => step.includes("open"))).toEqual([steps[0]]);
+  });
+
+  it("links its navigation to sections that exist", () => {
+    const html = landing();
+    for (const id of ["how-it-works", "included", "values"]) {
+      expect(html).toContain(`href="/#${id}"`);
+      expect(html).toContain(`id="${id}"`);
+    }
+  });
+
+  // There are no clients yet: nothing may suggest otherwise.
+  it("claims no clients, figures, guarantees or prices", () => {
+    const text = textOf(landing());
+    expect(text).not.toMatch(/%|testimonio|garantiz|garantía/i);
+    expect(text).not.toMatch(/\$\s?\d|ARS/);
+    expect(text).not.toMatch(/nuestros clientes/i);
   });
 });
