@@ -181,6 +181,7 @@ export function createContainer(
       ? createMercadoPagoClient({
           accessToken: env.mercadoPagoAccessToken,
           appUrl: env.appUrl,
+          payerEmail: env.mercadoPagoPayerEmail,
         })
       : (simulatedPayments ?? unconfigured<Payments>("Mercado Pago")));
 

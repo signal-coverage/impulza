@@ -50,6 +50,7 @@ describe("confirmPayment", () => {
 
   it.each([
     ["a different amount", { amount: 999 }],
+    ["less money paid than charged", { paidAmount: 999 }],
     ["a different currency", { currency: "USD" }],
   ])("keeps the order pending and hands off on %s", async (_, overrides) => {
     const { deps, payments, jobs, read } = setup();
@@ -64,7 +65,8 @@ describe("confirmPayment", () => {
   });
 
   it.each([
-    ["is not approved", { status: "pending" }],
+    ["is still open", { status: "OPEN" as const }],
+    ["was closed unpaid", { status: "CLOSED" as const }],
     ["has no order", { orderId: null }],
     ["names an unknown order", { orderId: "nope" }],
   ])("ignores a payment that %s", async (_, overrides) => {
@@ -79,6 +81,26 @@ describe("confirmPayment", () => {
     const { deps, read } = setup();
     await confirmPayment(deps, "nope");
     expect((await read()).order.status).toBe("PENDING");
+  });
+
+  it("accepts more money than charged, as financing costs add up", async () => {
+    const { deps, payments, read } = setup();
+    await confirmPayment(deps, payments.approve(order, { paidAmount: 1200 }));
+    expect((await read()).order.status).toBe("PAID");
+  });
+
+  it("pays the order when an early notification is followed by the paid one", async () => {
+    const { deps, payments, jobs, read } = setup();
+    const link = await payments.createCheckout({ ...order, title: "Sitio" });
+    await confirmPayment(deps, link.checkoutId);
+    expect((await read()).order.status).toBe("PENDING");
+    const paymentId = payments.approve(order);
+    await confirmPayment(deps, paymentId);
+    // A late notification about the unpaid checkout changes nothing.
+    await confirmPayment(deps, link.checkoutId);
+    expect((await read()).order).toMatchObject({ status: "PAID", paymentId });
+    expect((await read()).business.handoff).toBe(false);
+    expect(jobs.deliverOrder).toHaveBeenCalledTimes(1);
   });
 
   it("queues the delivery again when the first queueing failed", async () => {

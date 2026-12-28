@@ -14,6 +14,7 @@ const VARIABLES = {
   whatsappTemplateLanguage: "WHATSAPP_TEMPLATE_LANGUAGE",
   mercadoPagoAccessToken: "MERCADOPAGO_ACCESS_TOKEN",
   mercadoPagoWebhookSecret: "MERCADOPAGO_WEBHOOK_SECRET",
+  mercadoPagoPayerEmail: "MERCADOPAGO_PAYER_EMAIL",
   blobReadWriteToken: "BLOB_READ_WRITE_TOKEN",
   inngestEventKey: "INNGEST_EVENT_KEY",
   inngestSigningKey: "INNGEST_SIGNING_KEY",

@@ -10,7 +10,7 @@ export function verifyMercadoPagoSignature(input: {
   dataId: string | null;
   secret: string;
 }): boolean {
-  // Without an id the signature would not cover which payment it is about.
+  // Without an id the signature would not cover which order it is about.
   if (!input.dataId) return false;
   try {
     WebhookSignatureValidator.validate({

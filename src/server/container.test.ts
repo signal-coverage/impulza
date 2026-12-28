@@ -192,7 +192,7 @@ describe("sales and delivery services in production", () => {
       NotConfiguredError,
     );
     await expect(
-      container.payments.createPreference({ id: "o", amountArs: 1, title: "t" }),
+      container.payments.createCheckout({ id: "o", amountArs: 1, title: "t" }),
     ).rejects.toThrow(NotConfiguredError);
     await expect(container.files.get("x")).rejects.toThrow(NotConfiguredError);
     await expect(container.jobs.inboundMessage("b", "m")).rejects.toThrow(
@@ -241,6 +241,32 @@ describe("sales and delivery services in development", () => {
       readEnv({ NODE_ENV: "development", MERCADOPAGO_ACCESS_TOKEN: "t" }),
     );
     expect(container.simulatedPayments).toBeNull();
+  });
+
+  it("passes the configured payer email to Mercado Pago", async () => {
+    const fetchFn = vi.fn<typeof fetch>(async () =>
+      Response.json({ id: "ORD01", checkout_url: "https://mp" }),
+    );
+    vi.stubGlobal("fetch", fetchFn);
+    try {
+      const container = createContainer(
+        readEnv({
+          NODE_ENV: "development",
+          MERCADOPAGO_ACCESS_TOKEN: "t",
+          MERCADOPAGO_PAYER_EMAIL: "buyer@testuser.com",
+        }),
+      );
+      await container.payments.createCheckout({
+        id: "o",
+        amountArs: 1,
+        title: "t",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(JSON.parse(String(fetchFn.mock.calls[0][1]!.body)).payer).toEqual({
+      email: "buyer@testuser.com",
+    });
   });
 
   it("allows no simulated reply next to a real WhatsApp", () => {
@@ -331,7 +357,7 @@ describe("when messages reach real people", () => {
   it("sends no invented payment link and accepts no simulated payment", async () => {
     const container = createContainer(readEnv(live));
     await expect(
-      container.payments.createPreference({ id: "o", amountArs: 1, title: "t" }),
+      container.payments.createCheckout({ id: "o", amountArs: 1, title: "t" }),
     ).rejects.toThrow(NotConfiguredError);
     expect(container.simulatedPayments).toBeNull();
     expect(container.canSimulateReply).toBe(false);
