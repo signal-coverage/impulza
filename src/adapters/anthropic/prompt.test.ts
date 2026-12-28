@@ -22,7 +22,6 @@ describe("buildSystemPrompt", () => {
     const prompt = buildSystemPrompt(lead, null);
     expect(prompt).toMatch(/never invent[^.]*price, discount or date/i);
     expect(prompt).toMatch(/untrusted/i);
-    expect(prompt).toContain("Que te vean");
   });
 
   it("asks for a new link when the payment link stops working", () => {
@@ -78,10 +77,31 @@ describe("buildSystemPrompt", () => {
   });
 });
 
+describe("buildSystemPrompt: who is talking", () => {
+  const prompt = buildSystemPrompt(lead, null);
+
+  it("speaks as Zoe, Impulza's virtual assistant, and signs as her", () => {
+    expect(prompt).toMatch(/you are Zoe, the virtual assistant of "Impulza"/i);
+    expect(prompt).toMatch(/feminine/i);
+    expect(prompt).toContain('Sign every message as "Zoe, de Impulza"');
+  });
+
+  it("never passes for a person, and says what she is when asked", () => {
+    expect(prompt).toMatch(/never claim or imply[^.]*human/i);
+    expect(prompt).toMatch(
+      /asks[^.]*person or a bot[^.]*virtual assistant/i,
+    );
+  });
+
+  it("takes messages under another name as our own", () => {
+    expect(prompt).toMatch(/earlier messages[^.]*another name[^.]*us/i);
+  });
+});
+
 describe("buildMessages", () => {
   it("maps each side to its role", () => {
     const messages = buildMessages([
-      message("b1", { body: "Hola, somos Que te vean" }),
+      message("b1", { body: "Hola, soy Zoe de Impulza" }),
       { ...inbound("b1", NOW), body: "Hola" },
       { ...inbound("b1", NOW), kind: "IMAGE", body: "" },
     ]);
@@ -119,7 +139,7 @@ describe("buildMessages", () => {
 
   it("needs no extra opening turn after the data", () => {
     const messages = buildMessages(
-      [message("b1", { body: "Somos Que te vean" })],
+      [message("b1", { body: "Soy Zoe, de Impulza" })],
       saved({ name: "La Espiga" }),
     );
     expect(messages.map((m) => m.role)).toEqual(["user", "assistant"]);

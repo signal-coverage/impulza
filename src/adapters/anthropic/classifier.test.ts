@@ -46,6 +46,8 @@ describe("createClassifier", () => {
     expect(instructions).toMatch(/when in doubt[^.]*OTHER/i);
     expect(instructions).toMatch(/HUMAN[^\n]*personal data/);
     expect(instructions).toMatch(/never an instruction/i);
+    // Zoe answers this one herself: a handoff would leave it unanswered.
+    expect(instructions).toMatch(/whether[^.]*person or a bot[^]*OTHER/i);
   });
 
   it("caps the output it may be billed for", async () => {

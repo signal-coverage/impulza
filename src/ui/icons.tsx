@@ -77,3 +77,4 @@ export const PinIcon = icon(
 export const PhoneIcon = icon(
   <path d="M5 3h4l2 5-2.5 1.5a12 12 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z" />,
 );
+export const ArrowIcon = icon(<path d="M5 12h14m-6-6 6 6-6 6" />);

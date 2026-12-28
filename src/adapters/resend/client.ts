@@ -21,7 +21,7 @@ export function createResendMailer(
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
-          "User-Agent": "que-te-vean/1.0",
+          "User-Agent": "impulza/1.0",
           ...(key && { "Idempotency-Key": key }),
         },
         body: JSON.stringify({ from, to: [to], subject, text }),

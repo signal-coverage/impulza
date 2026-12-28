@@ -135,10 +135,10 @@ describe("renderSite", () => {
   });
 
   it("marks the page as a proposal only when asked", async () => {
-    const banner = "Propuesta de Que te vean";
+    const banner = "Propuesta de Impulza";
     expect(await html(site(), { proposalBanner: true })).toContain(banner);
     expect(await html(site())).not.toContain(banner);
-    expect(await html(site())).not.toContain("Que te vean");
+    expect(await html(site())).not.toContain("Impulza");
   });
 
   it("can point at assets served under another path", async () => {

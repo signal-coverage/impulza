@@ -1,10 +1,10 @@
-# Que te vean: design
+# Impulza: design
 
 Sales CRM for local business websites.
 
-Status: draft, not approved yet. Name: **Que te vean** (project folder `que-te-vean`). Items marked **(proposal)** were not decided by the owner.
+Status: draft, not approved yet. Name: **Impulza** (project folder `impulza`); the AI assistant is **Zoe**. Items marked **(proposal)** were not decided by the owner.
 
-Name check on 2026-12-27: `quetevean.com` is taken; `quetevean.com.ar`, `holaquetevean` and `somosquetevean` (both `.com` and `.com.ar`) were free. INPI shows no identical mark in force and none with those words in class 35 or 42; two longer marks contain them: "VISUAL 360° - QUE TE VEAN -" (class 20) and "COMO QUIERAS QUE TE VEAN" (class 44). This search is indicative: confirm with a trademark agent.
+The name replaced an earlier one. No domain or trademark check is recorded for Impulza: check domains and INPI, classes 35 and 42, and confirm with a trademark agent.
 
 ## 1. Intent
 
@@ -92,8 +92,8 @@ Run in Git Bash. Tried on 2026-12-27 with Node 24.19.0 and pnpm 12.31.0 (all ste
 ```bash
 npm install -g pnpm@12 &&
 cd ~/Desktop &&
-pnpm create next-app@latest que-te-vean --typescript --tailwind --eslint --app --use-pnpm --yes &&
-cd que-te-vean &&
+pnpm create next-app@latest impulza --typescript --tailwind --eslint --app --use-pnpm --yes &&
+cd impulza &&
 pnpm add --allow-build=protobufjs @trpc/server @trpc/client @trpc/tanstack-react-query @tanstack/react-query zod @clerk/nextjs @heroui/react @heroui/styles ai @ai-sdk/anthropic inngest mercadopago @vercel/blob fflate &&
 pnpm add -D prettier prettier-plugin-tailwindcss husky lint-staged vitest @playwright/test &&
 pnpm dlx prisma@latest orm init --yes --target postgres --authoring psl &&
@@ -107,7 +107,7 @@ pnpm exec husky init
 - pnpm 12 fails an install while a dependency's build script is unapproved, hence `--allow-build=protobufjs`.
 - The build passes. `pnpm lint` fails only on the generated `src/prisma/contract.d.ts`: add it to the ignores in `eslint.config.mjs`.
 - Before the first end-to-end test, run `pnpm exec playwright install`.
-- This file then moves to `que-te-vean/docs/`.
+- This file then moves to `impulza/docs/`.
 
 ## 6. Components
 
@@ -127,7 +127,7 @@ Data: `Business`, `Audit`, `Message`, `Preview`, `Order`, `OptOut`.
 
 Messages:
 
-- Messages are signed **Que te vean**.
+- Messages are signed **Zoe, de Impulza**.
 - The first message says who is writing. On 2026-12-28 the owner decided that it carries no advertising label and no opt-out instruction, although the earlier version of this rule required both, citing Ley 25.326 art. 27 and Disposición 4/2009. Opt-out replies are still honored.
 - Text a client reads addresses them with Argentine voseo, never "usted" or "tú".
 - "No" or an opt-out stops all messages to that number, permanently.

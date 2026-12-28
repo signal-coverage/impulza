@@ -50,7 +50,7 @@ function contacted(data: MemoryData): MemoryData {
 type Script = (tools: AgentTools, input: ReplyInput) => Promise<string>;
 
 function scripted(
-  script: Script = async () => "¡Hola! Que te vean",
+  script: Script = async () => "¡Hola! Zoe, de Impulza",
   intent: Intent = "OTHER",
 ) {
   return {
@@ -112,7 +112,7 @@ describe("handleReply", () => {
   it("sends the agent's answer and marks the message handled", async () => {
     const { deps, ai, statusOf, sentBodies } = setup();
     await handleReply(deps, "b1", "in1");
-    expect(sentBodies()).toEqual(["¡Hola! Que te vean"]);
+    expect(sentBodies()).toEqual(["¡Hola! Zoe, de Impulza"]);
     expect(await statusOf("in1")).toBe("HANDLED");
     expect(ai.reply.mock.calls[0][0]).toMatchObject({ priceArs: 150_000 });
     const sent = await deps.store.listMessages({
@@ -551,7 +551,7 @@ describe("handleReply guardrails", () => {
       data: { messages: [...sentEarlier(20), ...afterMany(57)] },
     });
     await handleReply(deps, "b1", "in1");
-    expect(sentBodies()).toEqual(["¡Hola! Que te vean"]);
+    expect(sentBodies()).toEqual(["¡Hola! Zoe, de Impulza"]);
     expect((await read()).handoff).toBe(false);
   });
 

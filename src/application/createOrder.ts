@@ -5,7 +5,7 @@ import type { Clock } from "@/src/ports/clock";
 import type { Payments } from "@/src/ports/payments";
 import type { Store } from "@/src/ports/store";
 
-export const ORDER_TITLE = "Sitio web - Que te vean";
+export const ORDER_TITLE = "Sitio web - Impulza";
 
 export class NoPriceError extends Error {
   constructor() {

@@ -7,6 +7,7 @@ import { MAX_PHOTOS } from "@/src/application/clientPhotos";
 import { PREVIEW_DAYS } from "@/src/application/createPreview";
 import type { PublicContact } from "@/src/server/publicContact";
 import { MailLink } from "@/src/ui/site/SiteFrame";
+import { TEXT_LINK } from "@/src/ui/site/styles";
 
 const LAST_UPDATED = "28 de diciembre de 2026";
 
@@ -28,8 +29,6 @@ const SECTIONS = [
 
 type SectionId = (typeof SECTIONS)[number][0];
 
-const LINK = "underline underline-offset-4 hover:no-underline";
-
 function Section({
   id,
   children,
@@ -42,9 +41,9 @@ function Section({
     <section
       id={id}
       aria-labelledby={`${id}-title`}
-      className="grid scroll-mt-6 gap-4 border-t border-line pt-8"
+      className="grid scroll-mt-28 gap-4 border-t border-line pt-10"
     >
-      <h2 id={`${id}-title`} className="text-2xl font-semibold tracking-tight">
+      <h2 id={`${id}-title`} className="font-display text-3xl leading-tight font-semibold tracking-tight">
         {title}
       </h2>
       {children}
@@ -53,7 +52,7 @@ function Section({
 }
 
 const Items = ({ children }: { children: React.ReactNode }) => (
-  <ul className="grid list-disc gap-2 pl-5">{children}</ul>
+  <ul className="grid list-disc gap-2 pl-5 marker:text-impulse">{children}</ul>
 );
 
 /** A lead-in that names what the rest of the item is about. */
@@ -84,19 +83,19 @@ function Channel({ email }: { email?: string }) {
 export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
   const { legalName, email, address } = contact;
   return (
-    <article className="mx-auto grid max-w-[44rem] gap-10 px-5 py-12 leading-relaxed md:py-16">
+    <article className="mx-auto grid max-w-[46rem] gap-12 px-5 pt-14 leading-relaxed md:pt-24">
       <header className="grid gap-4">
-        <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl">
+        <h1 className="font-display text-[clamp(2.75rem,9vw,5.5rem)] leading-[0.95] font-semibold tracking-[-0.04em] text-balance">
           Política de privacidad
         </h1>
         <p className="text-lg text-soft">
-          Qué datos usa Que te vean, de dónde salen, para qué los usamos y cómo
+          Qué datos usa Impulza, de dónde salen, para qué los usamos y cómo
           pedir que los corrijamos o los borremos. Vale para los negocios que
           contactamos, para quienes nos escriben y para quienes visitan este
           sitio.
         </p>
         <p className="text-sm text-soft">Última actualización: {LAST_UPDATED}.</p>
-        <nav aria-label="Contenido" className="rounded-xl bg-paper p-5 text-sm">
+        <nav aria-label="Contenido" className="rounded-3xl bg-mist p-6 text-sm">
           <ul className="grid gap-2 sm:grid-cols-2">
             {SECTIONS.map(([id, title]) => (
               <li key={id}>
@@ -114,10 +113,10 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           {legalName ? (
             <>
               El responsable de tus datos es {legalName}, que trabaja con el
-              nombre Que te vean.
+              nombre Impulza.
             </>
           ) : (
-            <>El responsable de tus datos es Que te vean.</>
+            <>El responsable de tus datos es Impulza.</>
           )}
           {address && <> Su domicilio es {address}.</>}
         </p>
@@ -143,12 +142,14 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           </Item>
           <Item term="De la conversación por WhatsApp">
             Tu número, los mensajes que nos mandás y los que te mandamos, con su
-            fecha y su estado de envío. De los audios, videos y documentos solo
-            queda anotado que mandaste uno, no guardamos el archivo.
+            fecha y su estado de envío. De los audios, videos, documentos y
+            otros envíos solo queda anotado que mandaste uno, no guardamos el
+            archivo.
           </Item>
           <Item term="Lo que nos contás para armar tu página">
             Nombre, descripción, servicios, horarios, dirección, número de
-            contacto y hasta {MAX_PHOTOS} fotos.
+            contacto y hasta {MAX_PHOTOS} fotos. Vos elegís qué contarnos, pero
+            sin el nombre del negocio no podemos armar la muestra.
           </Item>
           <Item term="Del pago">
             El monto, el estado y los números de operación que nos informa
@@ -159,6 +160,11 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
             servidor que aloja el sitio puede registrar datos técnicos, como la
             dirección IP, para funcionar y protegerse.
           </Item>
+          <Item term="Registros técnicos del sistema">
+            Para detectar fallas anotamos identificadores internos, errores y,
+            cuando una conversación pasa a una persona, una nota breve del
+            motivo.
+          </Item>
         </Items>
       </Section>
 
@@ -168,22 +174,44 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           <li>Responder tus mensajes y armar la muestra de tu página.</li>
           <li>Cobrar y entregarte el sitio.</li>
           <li>Respetar tu pedido de no recibir más mensajes.</li>
+          <li>Avisarnos cuando algo necesita a una persona.</li>
+          <li>Cuidar el servicio de fallas y abusos.</li>
         </Items>
         <p>No vendemos tus datos.</p>
       </Section>
 
       <Section id="ai">
         <p>
-          El primer mensaje es un texto fijo. Las respuestas que siguen las
-          puede escribir un asistente de inteligencia artificial (Claude, de
-          Anthropic), que también interpreta si pedís la baja o querés hablar
-          con una persona, arma la muestra de tu página y genera el enlace de
-          pago. A veces contesta una persona.
+          Zoe es la asistente virtual de Impulza. Funciona con inteligencia
+          artificial (Claude, de Anthropic) y no es una persona.
         </p>
         <p>
-          El asistente puede equivocarse. Si algo no te cierra, pedí hablar con
-          una persona. El precio lo define Que te vean, no la inteligencia
-          artificial.
+          El primer mensaje es un texto fijo que la presenta. Las respuestas que
+          siguen las puede escribir Zoe, que también interpreta si pedís la baja
+          o querés hablar con una persona, arma la muestra de tu página y genera
+          el enlace de pago. Algunos avisos, como el de la entrega, son textos
+          fijos. A veces contesta una persona.
+        </p>
+        <p>
+          Zoe deja de contestar y la conversación queda para una persona cuando:
+        </p>
+        <Items>
+          <li>pedís hablar con una persona, o ella no puede resolver algo;</li>
+          <li>pedís que borremos tus datos;</li>
+          <li>llegan demasiados mensajes en poco tiempo;</li>
+          <li>
+            se insiste con temas que no tienen que ver con tu página, después de
+            un aviso fijo;
+          </li>
+          <li>algo falla.</li>
+        </Items>
+        <p>
+          Los mensajes y las conversaciones muy largas se recortan antes de que
+          los lea.
+        </p>
+        <p>
+          Zoe puede equivocarse. Si algo no te cierra, pedí hablar con una
+          persona. El precio lo define Impulza, no la inteligencia artificial.
         </p>
       </Section>
 
@@ -194,8 +222,9 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
         </p>
         <Items>
           <Item term="Meta (WhatsApp Business Platform)">
-            Envía y recibe los mensajes y las fotos. Recibe tu número y, en el
-            primer mensaje, el nombre de tu negocio.
+            Envía y recibe los mensajes y las fotos. Recibe tu número, lo que se
+            escribe en la conversación y, en el primer mensaje, el nombre de tu
+            negocio.
           </Item>
           <Item term="Anthropic">
             Procesa el texto de la conversación, el rubro, la zona, los
@@ -208,13 +237,19 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           </Item>
           <Item term="Mercado Pago">
             Procesa el pago. De nuestra parte recibe el monto, un concepto
-            genérico y un número de pedido.
+            genérico, un número de pedido y una dirección de correo armada con
+            ese número, que no es tuya. Lo que cargás al pagar lo recibe
+            directamente Mercado Pago.
           </Item>
           <Item term="Vercel">
-            Guarda en un espacio privado las fotos que mandás y el archivo ZIP
-            de tu sitio.
+            Aloja este sitio y el sistema, así que por sus servidores pasan los
+            mensajes y quedan los registros técnicos. También guarda, en un
+            espacio privado, las fotos que mandás y el archivo ZIP de tu sitio.
           </Item>
-          <Item term="Neon">Aloja nuestra base de datos.</Item>
+          <Item term="Neon">
+            Aloja nuestra base de datos, con la conversación y los datos de tu
+            negocio.
+          </Item>
           <Item term="Inngest">
             Ordena tareas automáticas. Recibe identificadores internos, no tus
             mensajes.
@@ -222,7 +257,7 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           <Item term="Resend">
             Nos avisa por correo cuando algo necesita a una persona: una
             conversación, un pedido de borrado o un pago. Recibe un
-            identificador interno y, si es un pago, el monto y los números de
+            enlace al panel con un identificador interno y, si es un pago, el monto y los números de
             operación; no tus mensajes, tu número ni tu nombre.
           </Item>
         </Items>
@@ -255,7 +290,8 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
         </p>
         <p>
           El enlace de la muestra deja de funcionar a los {PREVIEW_DAYS} días,
-          pero eso no borra los datos.
+          pero eso no borra los datos. El enlace de descarga no vence: funciona
+          hasta que borremos tus datos.
         </p>
       </Section>
 
@@ -272,7 +308,7 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           poder respetarlo, conservamos tu número en una lista de bajas.
         </p>
         <p>
-          Si lo decís con otras palabras, el asistente intenta entenderlo, pero
+          Si lo decís con otras palabras, Zoe intenta entenderlo, pero
           para que no falle conviene mandar solo {OPT_OUT_EXAMPLES[0]}.
         </p>
       </Section>
@@ -289,23 +325,35 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           </li>
           <li>Escribí: “Quiero que borren mis datos”.</li>
           <li>
-            Una persona de Que te vean revisa el pedido y hace el borrado a
-            mano; no es automático.
+            Ese mensaje no recibe respuesta automática: una persona de Impulza
+            revisa el pedido y hace el borrado a mano.
           </li>
         </ol>
         <p>
           Borramos tu teléfono, la conversación, los datos y las fotos de tu
-          negocio, las muestras y el archivo de tu sitio. Los enlaces dejan de
-          funcionar, así que descargá antes lo que quieras conservar.
+          negocio, el análisis de tu sitio, las muestras y el archivo de tu
+          página. Los enlaces dejan de funcionar, así que descargá antes lo que
+          quieras conservar.
         </p>
+        <p>Esto es lo que conservamos:</p>
+        <Items>
+          <li>tu número en la lista de bajas, para no volver a escribirte;</li>
+          <li>
+            el identificador de la ficha de Google Maps de tu negocio, sin tu
+            nombre, tu teléfono ni tus mensajes, para que la búsqueda no lo
+            vuelva a sumar;
+          </li>
+          <li>
+            el monto, el estado y los números de operación de los pedidos de
+            pago que ya te habíamos enviado, hayas pagado o no, porque pueden
+            hacer falta por las normas contables o impositivas.
+          </li>
+        </Items>
         <p>
-          Podemos conservar tu número en la lista de bajas, para no volver a
-          escribirte; el identificador de la ficha de Google Maps de tu negocio,
-          sin ningún otro dato tuyo, para que la búsqueda no lo vuelva a sumar;
-          y los datos de un pago que las normas contables o impositivas obliguen
-          a guardar. Tampoco podemos borrar lo que quede en tu propio WhatsApp
-          ni lo que Meta, Mercado Pago u otras empresas conserven según sus
-          propias reglas.
+          Tampoco podemos borrar lo que quede en tu propio WhatsApp, en los
+          registros técnicos y las copias de respaldo de nuestros proveedores,
+          que duran lo que cada uno fije, ni lo que Meta, Mercado Pago u otras
+          empresas conserven según sus propias reglas.
         </p>
       </Section>
 
@@ -330,7 +378,7 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           denuncias y reclamos de quienes resulten afectados en sus derechos por
           incumplimiento de las normas sobre protección de datos personales.
           Podés conocerla en{" "}
-          <a href="https://www.argentina.gob.ar/aaip" className={LINK}>
+          <a href="https://www.argentina.gob.ar/aaip" className={TEXT_LINK}>
             argentina.gob.ar/aaip
           </a>
           .

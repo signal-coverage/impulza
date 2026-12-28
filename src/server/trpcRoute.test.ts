@@ -13,7 +13,7 @@ const listPipeline = () =>
 const reset = () => {
   vi.unstubAllEnvs();
   // The container keeps the environment it was built with.
-  delete (globalThis as { queTeVean?: unknown }).queTeVean;
+  delete (globalThis as { impulza?: unknown }).impulza;
 };
 
 describe("/api/trpc without Clerk keys", () => {

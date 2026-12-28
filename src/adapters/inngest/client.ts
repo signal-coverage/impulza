@@ -10,7 +10,7 @@ export function createInngestClient(keys: {
   eventKey?: string;
   signingKey?: string;
 }) {
-  return new Inngest({ id: "que-te-vean", ...keys });
+  return new Inngest({ id: "impulza", ...keys });
 }
 
 /**

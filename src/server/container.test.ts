@@ -132,6 +132,17 @@ describe("messenger", () => {
     expect(String(init.body)).toContain('"code":"es_AR"');
   });
 
+  it("sends Zoe's introduction template unless told otherwise", async () => {
+    const { fetchFn } = await sendWith({
+      ...whatsapp,
+      NODE_ENV: "development",
+      DATABASE_URL: "postgres://x",
+      GOOGLE_PLACES_API_KEY: "key",
+    });
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(String(init.body)).toContain('"name":"impulza_presentacion_zoe"');
+  });
+
   it.each([
     ["in demo mode", {}],
     ["while places are invented", { DATABASE_URL: "postgres://x" }],

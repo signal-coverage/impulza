@@ -46,7 +46,7 @@ describe("fake sales AI", () => {
   it("addresses the client with voseo in the chat and the sample", async () => {
     const { tools: called, answer } = await reply("Hola, me interesa");
     expect(answer).toBe(
-      "¡Gracias por responder! Te preparé una muestra de tu página. Que te vean",
+      "¡Gracias por responder! Te preparé una muestra de tu página. Zoe, de Impulza",
     );
     expect(called.saveBusinessData).toHaveBeenCalledWith(
       expect.objectContaining({ tagline: "Tu bakery en Palermo" }),
@@ -68,7 +68,7 @@ describe("fake sales AI", () => {
     });
     expect(called.createPaymentLink).toHaveBeenCalled();
     expect(called.renderPreview).not.toHaveBeenCalled();
-    expect(answer).toBe("¡Excelente! Te paso el enlace de pago. Que te vean");
+    expect(answer).toBe("¡Excelente! Te paso el enlace de pago. Zoe, de Impulza");
   });
 
   it("asks what to change otherwise", async () => {
@@ -76,7 +76,7 @@ describe("fake sales AI", () => {
       state: "PREVIEW_SENT",
     });
     expect(called.createPaymentLink).not.toHaveBeenCalled();
-    expect(answer).toBe("¿Qué te gustaría cambiar de la muestra? Que te vean");
+    expect(answer).toBe("¿Qué te gustaría cambiar de la muestra? Zoe, de Impulza");
   });
 });
 
