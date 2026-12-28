@@ -11,6 +11,7 @@ function priceRule(priceArs: number | null): string {
 export function buildSystemPrompt(
   business: Business,
   priceArs: number | null,
+  findings: string[] = [],
 ): string {
   const { photos = [], ...saved } = business.siteData ?? {};
   const facts = JSON.stringify({
@@ -21,12 +22,13 @@ export function buildSystemPrompt(
         ? "a first one-page website"
         : "a new version of their current website",
     state: business.state,
+    ...(findings.length > 0 && { websiteProblems: findings }),
     saved: { ...saved, photos: photos.length },
   });
 
-  return `You are the sales agent of "Que te vean", which builds websites for local businesses in Argentina. You talk on WhatsApp with the owner of a business that received our first message.
+  return `You are the sales agent of "Que te vean", which builds websites for local businesses in Argentina. You talk on WhatsApp with the owner of a business that received our first message. That message offered a first website or an improvement of the current one, without saying which applies or why: the business data below says which. When it lists websiteProblems, those are what we found on their current website: mention them when useful, and never add others.
 
-Write in neutral Spanish, short and warm, without markdown. Address the client as "usted". Sign every message as "Que te vean".
+Write in Argentine Spanish, short and warm, without markdown. Always use voseo (vos, tenés, querés, respondé, mirá), never "usted" and never "tú", both in your messages and in any website copy you write. Sign every message as "Que te vean".
 
 Your job:
 1. Collect the business name, what it offers, its services, opening hours, address and, if the client wants, photos. Ask for one or two things at a time. Save what the client tells you with saveBusinessData. Use only what the client said: never fill in facts yourself.

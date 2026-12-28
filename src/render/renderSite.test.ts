@@ -59,6 +59,7 @@ describe("renderSite", () => {
   it("contacts through a WhatsApp button, never a form", async () => {
     const page = await html(site());
     expect(page).toContain('href="https://wa.me/5491123456789"');
+    expect(page).toContain("Escribinos por WhatsApp");
     expect(page).not.toContain("<form");
   });
 

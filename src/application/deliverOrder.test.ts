@@ -97,7 +97,10 @@ describe("deliverOrder", () => {
     expect(strFromU8(entries["index.html"])).not.toContain("Propuesta");
     expect(strFromU8(entries["index.html"])).toContain('src="images/photo-1.png"');
     expect(deps.messenger.sent).toEqual([
-      expect.objectContaining({ kind: "TEXT", body: expect.stringContaining(link) }),
+      expect.objectContaining({
+        kind: "TEXT",
+        body: `¡Gracias por tu pago! Ya podés descargar tu sitio web desde este enlace privado: ${link}\nQue te vean`,
+      }),
     ]);
     expect(after.order.status).toBe("DELIVERED");
     expect(after.business.state).toBe("DELIVERED");

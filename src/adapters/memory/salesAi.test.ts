@@ -19,6 +19,7 @@ async function reply(text: string, overrides: Partial<Business> = {}) {
     business: business("b1", { state: "REPLIED", ...overrides }),
     history: [{ ...inbound("b1", NOW), body: text }],
     priceArs: 1,
+    findings: [],
     tools: agentTools,
   });
   return { answer, tools: agentTools };
@@ -42,6 +43,16 @@ describe("fake sales AI", () => {
     expect(called.createPaymentLink).not.toHaveBeenCalled();
   });
 
+  it("addresses the client with voseo in the chat and the sample", async () => {
+    const { tools: called, answer } = await reply("Hola, me interesa");
+    expect(answer).toBe(
+      "¡Gracias por responder! Te preparé una muestra de tu página. Que te vean",
+    );
+    expect(called.saveBusinessData).toHaveBeenCalledWith(
+      expect.objectContaining({ tagline: "Tu bakery en Palermo" }),
+    );
+  });
+
   it("keeps the name already saved", async () => {
     const { tools: called } = await reply("Hola", {
       siteData: { name: "La Espiga" },
@@ -57,7 +68,7 @@ describe("fake sales AI", () => {
     });
     expect(called.createPaymentLink).toHaveBeenCalled();
     expect(called.renderPreview).not.toHaveBeenCalled();
-    expect(answer).toContain("Que te vean");
+    expect(answer).toBe("¡Excelente! Te paso el enlace de pago. Que te vean");
   });
 
   it("asks what to change otherwise", async () => {
@@ -65,7 +76,7 @@ describe("fake sales AI", () => {
       state: "PREVIEW_SENT",
     });
     expect(called.createPaymentLink).not.toHaveBeenCalled();
-    expect(answer).toContain("?");
+    expect(answer).toBe("¿Qué te gustaría cambiar de la muestra? Que te vean");
   });
 });
 
@@ -76,6 +87,7 @@ describe("fake sales AI with invented listings", () => {
       business: business("b1", { state: "REPLIED" }),
       history: [],
       priceArs: null,
+      findings: [],
       tools: agentTools,
     });
     expect(agentTools.saveBusinessData).toHaveBeenCalledWith(

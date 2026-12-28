@@ -52,11 +52,12 @@ export function createSalesReply(model: LanguageModel) {
     business,
     history,
     priceArs,
+    findings,
     tools,
   }: ReplyInput): Promise<string> => {
     const { text, finishReason } = await generateText({
       model,
-      instructions: buildSystemPrompt(business, priceArs),
+      instructions: buildSystemPrompt(business, priceArs, findings),
       messages: buildMessages(history),
       tools: toolSet(tools),
       stopWhen: isStepCount(MAX_STEPS),

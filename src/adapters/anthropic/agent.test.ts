@@ -46,6 +46,7 @@ const input = (agentTools: AgentTools) => ({
   business: business("b1"),
   history: [{ ...inbound("b1", NOW), body: "Soy La Espiga" }],
   priceArs: null,
+  findings: ["No usa HTTPS"],
   tools: agentTools,
 });
 
@@ -69,7 +70,10 @@ describe("createSalesReply", () => {
     expect(agentTools.handoff).toHaveBeenCalledWith("price");
 
     const [first] = model.doGenerateCalls;
-    expect(first.prompt[0]).toMatchObject({ role: "system" });
+    expect(first.prompt[0]).toMatchObject({
+      role: "system",
+      content: expect.stringContaining("No usa HTTPS"),
+    });
     expect(first.prompt[1]).toMatchObject({ role: "user" });
     expect(first.tools?.map((t) => t.name)).toEqual([
       "saveBusinessData",

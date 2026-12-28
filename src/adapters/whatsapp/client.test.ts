@@ -25,10 +25,10 @@ const sentBody = (fetchFn: ReturnType<typeof setup>["fetchFn"]) =>
   JSON.parse(String(fetchFn.mock.calls[0][1]?.body));
 
 describe("WhatsApp client", () => {
-  it("sends the template with its two parameters", async () => {
+  it("sends the template with its one parameter", async () => {
     const { client, fetchFn } = setup(accepted);
     expect(
-      await client.sendTemplate("+5491123456789", ["La Espiga", "Detalle."]),
+      await client.sendTemplate("+5491123456789", ["La Espiga"]),
     ).toEqual({ ok: true, externalId: "wamid.1" });
 
     const [url, init] = fetchFn.mock.calls[0];
@@ -50,10 +50,7 @@ describe("WhatsApp client", () => {
         components: [
           {
             type: "body",
-            parameters: [
-              { type: "text", text: "La Espiga" },
-              { type: "text", text: "Detalle." },
-            ],
+            parameters: [{ type: "text", text: "La Espiga" }],
           },
         ],
       },

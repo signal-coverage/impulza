@@ -114,7 +114,7 @@ pnpm exec husky init
 Each one has a single job and is testable on its own.
 
 - **Finder.** Takes the next category and zone, queries Places, filters out known and opted-out businesses, stores up to 10. Text Search returns at most 60 results per query, so the queue of categories and zones must rotate.
-- **Auditor.** For businesses with a website: PageSpeed score, mobile usability, HTTPS. Produces the 2 or 3 findings the message mentions. No finding, no invented problem.
+- **Auditor.** For businesses with a website: PageSpeed score, mobile usability, HTTPS. Produces the 2 or 3 findings the panel shows and the sales agent uses. A redesign candidate with no finding is not contacted, and no problem is invented.
 - **Outreach.** Sends the template, enforces the daily cap, records delivery status. A number that is not on WhatsApp becomes `UNREACHABLE` and does not count toward the 10.
 - **Sales agent.** Answers inside WhatsApp. It can only: save business data, render a preview, create a payment link for a defined price, mark the business as opted out, and hand off to the owner.
 - **Page renderer.** Template plus structured data (JSON) gives one `index.html`, a CSS file and images. React components rendered to static markup.
@@ -128,7 +128,8 @@ Data: `Business`, `Audit`, `Message`, `Preview`, `Order`, `OptOut`.
 Messages:
 
 - Messages are signed **Que te vean**.
-- Every first message says who is writing, that it is advertising, and how to opt out (Ley 25.326 art. 27, Disposición 4/2009).
+- The first message says who is writing. On 2026-12-28 the owner decided that it carries no advertising label and no opt-out instruction, although the earlier version of this rule required both, citing Ley 25.326 art. 27 and Disposición 4/2009. Opt-out replies are still honored.
+- Text a client reads addresses them with Argentine voseo, never "usted" or "tú".
 - "No" or an opt-out stops all messages to that number, permanently.
 - At most one follow-up **(proposal)**.
 

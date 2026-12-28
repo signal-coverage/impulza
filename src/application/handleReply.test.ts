@@ -99,6 +99,29 @@ describe("handleReply", () => {
     expect(sent).toMatchObject([{ author: "AGENT", status: "SENT" }]);
   });
 
+  it("gives the agent the audit findings the first message left out", async () => {
+    const { deps, ai } = setup({
+      data: {
+        audits: [
+          {
+            businessId: "b1",
+            score: 20,
+            findings: ["No usa HTTPS"],
+            createdAt: hoursAgo(2),
+          },
+        ],
+      },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(ai.reply.mock.calls[0][0].findings).toEqual(["No usa HTTPS"]);
+  });
+
+  it("gives the agent no findings when the business was not audited", async () => {
+    const { deps, ai } = setup();
+    await handleReply(deps, "b1", "in1");
+    expect(ai.reply.mock.calls[0][0].findings).toEqual([]);
+  });
+
   it("answers the same message once", async () => {
     const { deps, ai } = setup();
     await handleReply(deps, "b1", "in1");

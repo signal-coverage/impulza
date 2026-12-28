@@ -28,21 +28,21 @@ export function createFakeSalesAi(
       const said = history.at(-1)?.body ?? "";
       if (business.state === "PREVIEW_SENT") {
         if (!ACCEPTS.test(said)) {
-          return "¿Qué le gustaría cambiar de la muestra? Que te vean";
+          return "¿Qué te gustaría cambiar de la muestra? Que te vean";
         }
         await tools.createPaymentLink();
-        return "¡Excelente! Le paso el enlace de pago. Que te vean";
+        return "¡Excelente! Te paso el enlace de pago. Que te vean";
       }
       await tools.saveBusinessData({
         name:
           business.siteData?.name ??
           (await nameOf?.(business)) ??
           `${capitalize(business.category)} de muestra`,
-        tagline: `Su ${business.category} en ${business.zone}`,
+        tagline: `Tu ${business.category} en ${business.zone}`,
         services: ["Atención personalizada", "Consultas por WhatsApp"],
       });
       await tools.renderPreview();
-      return "¡Gracias por responder! Le preparé una muestra de su página. Que te vean";
+      return "¡Gracias por responder! Te preparé una muestra de tu página. Que te vean";
     },
   };
 }

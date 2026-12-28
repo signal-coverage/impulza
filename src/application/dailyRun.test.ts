@@ -118,7 +118,7 @@ describe("runDaily", () => {
     expect(deps.messenger.sent[0]).toEqual({
       to: e164("bakery", 1),
       kind: "TEMPLATE",
-      params: ["bakery 1", expect.stringContaining("página web")],
+      params: ["bakery 1"],
     });
     for (const b of await deps.store.listBusinesses()) {
       expect(b.state).toBe("CONTACTED");
@@ -308,7 +308,7 @@ describe("runDaily", () => {
     expect(deps.messenger.sent).toEqual([]);
   });
 
-  it("mentions the audit findings in a redesign message", async () => {
+  it("keeps the audit findings out of the message, but stored", async () => {
     const deps = setup({
       data: { targets: [target("bakery")] },
       results: {
@@ -320,9 +320,11 @@ describe("runDaily", () => {
       })),
     });
     await runDaily(deps);
-    expect(deps.messenger.sent[0]).toMatchObject({
-      params: ["bakery 1", expect.stringContaining("No usa HTTPS")],
-    });
+    expect(deps.messenger.sent[0]).toMatchObject({ params: ["bakery 1"] });
+    const [contacted] = await deps.store.listBusinesses();
+    expect((await deps.store.getAudit(contacted.id))?.findings).toEqual([
+      "No usa HTTPS",
+    ]);
   });
 
   it("marks a redesign without findings as LOST and sends nothing", async () => {
