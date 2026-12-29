@@ -1,0 +1,817 @@
+/*
+ * The public pages. Everything is visible and in place without scripts: the
+ * `data-reveal-state` attribute that hides things is added by
+ * src/ui/site/motion/ScrollMotion.tsx, never by the server, and only for a visitor
+ * who has not asked for reduced motion.
+ */
+
+.public-site {
+  --header: 4rem;
+  --hero: #fe832d;
+  /* Not `--font-display`: that one is resolved at :root, without the face. */
+  --headline: var(--font-bricolage), var(--font-geist-sans), sans-serif;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.public-site :focus-visible {
+  outline: 2px solid #b23c06;
+  outline-offset: 3px;
+}
+
+/* What waits to slide in from the side must not widen the page. */
+.public-site main {
+  overflow-x: clip;
+}
+
+.public-site .anchor {
+  scroll-margin-top: var(--header);
+}
+
+/* --- Header ------------------------------------------------------------- */
+
+.site-header {
+  background: var(--color-paper);
+  box-shadow: 0 1px 0 rgb(27 27 27 / 0.1);
+  transition:
+    background-color 300ms,
+    box-shadow 300ms;
+}
+
+.public-site:has([data-hero]) .site-header[data-top] {
+  background: transparent;
+  box-shadow: none;
+}
+
+.nav-link {
+  background: linear-gradient(currentColor, currentColor) left bottom / 0 2px
+    no-repeat;
+  transition: background-size 300ms var(--ease-out);
+}
+
+.nav-link:hover,
+.nav-link[aria-current] {
+  background-size: 100% 2px;
+}
+
+.press {
+  transition:
+    translate 250ms var(--ease-out),
+    scale 120ms,
+    box-shadow 250ms;
+}
+
+.press:hover {
+  translate: 0 -3px;
+  box-shadow: 0 14px 22px -14px rgb(0 0 0 / 0.55);
+}
+
+.press:active {
+  translate: 0 0;
+  scale: 0.95;
+}
+
+/* --- Type --------------------------------------------------------------- */
+
+.display {
+  font-family: var(--headline);
+  font-stretch: 75%;
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* Room above for accents, so clipping a rising line never cuts them. */
+.display-line {
+  display: block;
+  overflow: clip;
+  margin-top: -0.14em;
+  padding-top: 0.14em;
+}
+
+.display-line > span {
+  display: block;
+}
+
+/* --- Opening ------------------------------------------------------------ */
+
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  margin-top: calc(-1 * var(--header));
+  padding-top: var(--header);
+  /* The colors along the top of the photo, so the two meet unseen. */
+  background: linear-gradient(
+    90deg,
+    #ff963f,
+    #ff8b34 14%,
+    #fe832c 28%,
+    #ff7f25 43%,
+    #fa781e 57%,
+    #fb7b1d 85%,
+    #ff7e23
+  );
+}
+
+.hero-copy {
+  position: relative;
+  z-index: 1;
+  padding-top: 2.5rem;
+  padding-bottom: 1.5rem;
+}
+
+.hero-title {
+  font-size: clamp(4rem, 20vw, 8rem);
+  line-height: 0.88;
+}
+
+.hero-photo {
+  position: relative;
+  order: 2;
+  height: min(112vw, 34rem);
+}
+
+.hero-drift {
+  height: 100%;
+  translate: 0 var(--shift, 0px);
+  mask-image: linear-gradient(transparent, #000 3.5rem);
+}
+
+.hero-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 92% 0;
+  transform-origin: 75% 30%;
+}
+
+.seal {
+  position: absolute;
+  z-index: 1;
+  top: 0.5rem;
+  right: 1rem;
+  width: 6.5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--color-paper);
+}
+
+.seal-ring {
+  width: 100%;
+  height: 100%;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  fill: var(--color-ink);
+}
+
+.seal-mark {
+  position: absolute;
+  inset: 0;
+  width: 36%;
+  height: 36%;
+  margin: auto;
+}
+
+@media (min-width: 64rem) {
+  .hero {
+    justify-content: center;
+    min-height: clamp(40rem, 100svh, 62rem);
+  }
+
+  .hero-photo {
+    position: absolute;
+    inset: var(--header) 0 0;
+    height: auto;
+  }
+
+  .hero-copy {
+    padding-top: 1rem;
+    padding-bottom: 2rem;
+  }
+
+  .hero-title {
+    font-size: clamp(5rem, min(12vw, 21svh), 12rem);
+  }
+
+  .hero-image {
+    object-position: 100% 0;
+  }
+
+  .seal {
+    top: 2rem;
+    right: 3rem;
+    width: 8.5rem;
+  }
+}
+
+/* --- Collage ------------------------------------------------------------ */
+
+.collage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 11rem;
+  gap: 0.75rem;
+}
+
+.collage-tall {
+  grid-area: 1 / 1 / span 2;
+}
+
+.collage-top {
+  grid-area: 1 / 2;
+}
+
+.collage-side {
+  grid-area: 2 / 2;
+}
+
+.collage-wide {
+  grid-area: 3 / 1 / span 1 / -1;
+}
+
+.collage-low {
+  grid-area: 4 / 1 / span 1 / -1;
+}
+
+@media (min-width: 48rem) {
+  .collage {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: repeat(12, clamp(2.4rem, 3.9vw, 3.6rem));
+    grid-auto-rows: auto;
+    gap: 1.25rem;
+  }
+
+  .collage-tall {
+    grid-area: 1 / 1 / 10 / 4;
+  }
+
+  .collage-wide {
+    grid-area: 2 / 4 / 8 / 10;
+  }
+
+  .collage-top {
+    grid-area: 1 / 10 / 5 / 13;
+  }
+
+  .collage-side {
+    grid-area: 6 / 10 / 12 / 13;
+  }
+
+  .collage-low {
+    grid-area: 9 / 6 / 13 / 9;
+  }
+}
+
+/* On a phone the tiles sit close: a long drift would pile them up. */
+.drift {
+  translate: 0 calc(var(--shift, 0px) * 0.08);
+}
+
+@media (min-width: 48rem) {
+  .drift {
+    translate: 0 var(--shift, 0px);
+  }
+}
+
+.zoom img {
+  transition: scale 700ms var(--ease-out);
+}
+
+.zoom:hover img {
+  scale: 1.1;
+}
+
+/* --- Cards -------------------------------------------------------------- */
+
+.strip {
+  display: flex;
+  gap: 1.25rem;
+  overflow-x: auto;
+  padding: 0.75rem max(1.25rem, (100% - 86rem) / 2) 0.75rem;
+  scroll-padding-inline: max(1.25rem, (100% - 86rem) / 2);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.strip-item {
+  flex: 0 0 min(78vw, 20rem);
+  scroll-snap-align: start;
+}
+
+/* `.card` belongs to HeroUI's styles. */
+.lift {
+  overflow: clip;
+  border-radius: 0.5rem;
+  transition:
+    translate 400ms var(--ease-out),
+    box-shadow 400ms;
+}
+
+.lift:hover {
+  translate: 0 -0.6rem;
+}
+
+.art {
+  display: grid;
+  aspect-ratio: 4 / 5;
+  align-content: end;
+  justify-items: center;
+  overflow: clip;
+  border-radius: 0.5rem;
+}
+
+.art.place-items-center {
+  align-content: center;
+}
+
+.art-object {
+  transition:
+    scale 500ms var(--ease-out),
+    rotate 500ms var(--ease-out);
+}
+
+.lift:hover .art-object {
+  scale: 1.1;
+  rotate: -2deg;
+}
+
+/* --- Full-width photo --------------------------------------------------- */
+
+.parallax-image {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: calc(100% + 220px);
+  top: -110px;
+  object-fit: cover;
+  translate: 0 var(--shift, 0px);
+}
+
+.shade {
+  background: rgb(15 10 6 / 0.62);
+}
+
+@media (min-width: 48rem) {
+  .shade {
+    background: linear-gradient(
+      90deg,
+      rgb(15 10 6 / 0.82),
+      rgb(15 10 6 / 0.4) 55%,
+      rgb(15 10 6 / 0.55)
+    );
+  }
+}
+
+/* The example page: one screen per trade, the chosen one shown. */
+.trade-sample [data-trade] {
+  display: none;
+}
+
+.trade-sample:has(input[value="panaderia"]:checked) [data-trade="panaderia"],
+.trade-sample:has(input[value="peluqueria"]:checked) [data-trade="peluqueria"],
+.trade-sample:has(input[value="floreria"]:checked) [data-trade="floreria"],
+.trade-sample:has(input[value="taller"]:checked) [data-trade="taller"] {
+  display: block;
+}
+
+/* --- Moving strips ------------------------------------------------------ */
+
+.marquee {
+  overflow: clip;
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+}
+
+.marquee-set {
+  display: flex;
+  flex: none;
+  min-width: 100vw;
+  justify-content: space-around;
+  gap: var(--gap, 2.5rem);
+  padding-right: var(--gap, 2.5rem);
+}
+
+.marquee:has(.tile) {
+  --gap: 1.25rem;
+}
+
+.tile {
+  flex: none;
+  width: min(70vw, 19rem);
+  aspect-ratio: 3 / 4;
+  overflow: clip;
+  border-radius: 0.5rem;
+}
+
+.tile img {
+  transition: scale 700ms var(--ease-out);
+}
+
+.tile:hover img {
+  scale: 1.12;
+}
+
+/* --- Steps -------------------------------------------------------------- */
+
+.steps {
+  position: relative;
+  display: grid;
+  gap: 4rem;
+  max-width: 68rem;
+  margin-inline: auto;
+}
+
+/* The track, and over it how far the reader has got. */
+.steps::before,
+.steps::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(1.375rem - 2px);
+  width: 4px;
+  border-radius: 4px;
+  background: rgb(27 27 27 / 0.1);
+}
+
+.steps::after {
+  background: var(--color-impulse);
+  transform-origin: top;
+  scale: 1 var(--progress, 1);
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  gap: 1rem 1.25rem;
+  align-content: start;
+}
+
+.step-number {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-row: span 2;
+  align-self: start;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--color-ink);
+  color: #fff;
+  font-weight: 600;
+}
+
+.step-icon {
+  display: none;
+}
+
+.step-shots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  height: 10rem;
+}
+
+.step-shots > * {
+  min-height: 0;
+}
+
+.step-shots > * > * {
+  height: 100%;
+}
+
+@media (min-width: 64rem) {
+  .steps {
+    gap: 3.5rem;
+  }
+
+  /* From the first number to the last: each sits mid-way down its row. */
+  .steps::before,
+  .steps::after {
+    top: 6rem;
+    bottom: 6rem;
+  }
+
+  .step {
+    grid-template-columns: 2.75rem 4rem 24rem minmax(0, 1fr);
+    gap: 2.5rem;
+    align-items: center;
+    align-content: center;
+  }
+
+  .step-number {
+    grid-row: auto;
+    align-self: center;
+  }
+
+  .step-icon {
+    display: block;
+  }
+
+  .step-shots {
+    height: 12rem;
+  }
+
+  /* Uneven sizes, so the column reads as a collage and not a table. */
+  .step:nth-child(even) .step-shots {
+    height: 16rem;
+  }
+}
+
+/* --- Values, closing band, footer --------------------------------------- */
+
+.value {
+  position: relative;
+}
+
+.value::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--color-impulse);
+  transform-origin: top;
+}
+
+.closing {
+  background: linear-gradient(
+    180deg,
+    var(--color-paper),
+    #ffc49a 40%,
+    var(--hero)
+  );
+}
+
+.wordmark {
+  container-type: inline-size;
+}
+
+.wordmark p {
+  display: flex;
+  justify-content: center;
+  overflow: clip;
+  padding-top: 0.08em;
+  color: var(--color-impulse);
+  font-family: var(--headline);
+  font-size: 33cqw;
+  font-stretch: 75%;
+  font-weight: 800;
+  line-height: 0.92;
+  white-space: nowrap;
+}
+
+.wordmark span {
+  display: block;
+}
+
+.draw path {
+  stroke-dasharray: 1;
+}
+
+.rule {
+  display: block;
+  height: 2px;
+  background: var(--color-ink);
+  transform-origin: left;
+}
+
+/* --- Motion ------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.public-site) {
+    scroll-behavior: smooth;
+  }
+
+  /* On arrival: the photo pulls back as the headline rises line by line. */
+  .hero-image {
+    animation: hero-zoom 2.2s var(--ease-out) both;
+  }
+
+  .hero-title .display-line > span {
+    animation: line-up 1.1s var(--ease-out) both;
+    animation-delay: calc(200ms + var(--i) * 170ms);
+  }
+
+  .hero-follow {
+    animation: rise 1s var(--ease-out) both;
+    animation-delay: calc(800ms + var(--i) * 160ms);
+  }
+
+  .seal {
+    animation: seal-in 900ms cubic-bezier(0.34, 1.56, 0.64, 1) 1.1s both;
+  }
+
+  .seal-ring {
+    animation: spin 14s linear infinite;
+  }
+
+  .ping {
+    animation: ping 1.6s ease-out infinite;
+  }
+
+  .marquee-track {
+    animation: marquee var(--seconds) linear infinite;
+  }
+
+  .marquee:hover .marquee-track,
+  .public-site:has(#pause-motion:checked)
+    :is(.marquee-track, .seal-ring, .ping) {
+    animation-play-state: paused;
+  }
+
+  .trade-sample [data-trade] {
+    animation: screen-in 450ms var(--ease-out);
+  }
+
+  /* Reveals. Nothing below applies until the script marks an element. */
+  [data-reveal="curtain"] > * {
+    clip-path: inset(0 0 0 0);
+  }
+
+  [data-reveal="up"][data-reveal-state="waiting"] {
+    opacity: 0;
+    translate: 0 5rem;
+  }
+
+  [data-reveal="right"][data-reveal-state="waiting"] {
+    opacity: 0;
+    translate: 7rem 0;
+  }
+
+  [data-reveal="zoom"][data-reveal-state="waiting"] {
+    opacity: 0;
+    scale: 0.7;
+  }
+
+  [data-reveal="pop"][data-reveal-state="waiting"] {
+    opacity: 0;
+    scale: 0.6;
+    translate: 0 2.5rem;
+  }
+
+  [data-reveal="curtain"][data-reveal-state="waiting"] > * {
+    clip-path: inset(100% 0 0 0);
+  }
+
+  [data-reveal="curtain"][data-reveal-state="waiting"] img {
+    scale: 1.45;
+  }
+
+  [data-reveal="lines"][data-reveal-state="waiting"] .display-line > span {
+    translate: 0 115%;
+  }
+
+  [data-reveal="letters"][data-reveal-state="waiting"] span {
+    translate: 0 100%;
+  }
+
+  [data-reveal="draw"][data-reveal-state="waiting"] path {
+    stroke-dashoffset: 1;
+  }
+
+  [data-reveal="rule"][data-reveal-state="waiting"] {
+    scale: 0 1;
+  }
+
+  [data-reveal-state="waiting"] .value::before {
+    scale: 1 0;
+  }
+
+  [data-reveal-state="shown"]:is(
+    [data-reveal="up"],
+    [data-reveal="right"],
+    [data-reveal="zoom"]
+  ) {
+    transition:
+      opacity 800ms ease-out,
+      translate 1.1s var(--ease-out),
+      scale 1.1s var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 140ms);
+  }
+
+  [data-reveal="pop"][data-reveal-state="shown"] {
+    transition:
+      opacity 400ms ease-out,
+      translate 700ms var(--ease-out),
+      scale 700ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition-delay: calc(var(--i, 0) * 140ms);
+  }
+
+  [data-reveal="curtain"][data-reveal-state="shown"] > * {
+    transition: clip-path 1.2s var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 140ms);
+  }
+
+  [data-reveal="curtain"][data-reveal-state="shown"] img {
+    transition: scale 1.6s var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 140ms);
+  }
+
+  [data-reveal="curtain"][data-reveal-state="shown"] img:hover {
+    transition-delay: 0s;
+  }
+
+  [data-reveal="lines"][data-reveal-state="shown"] .display-line > span {
+    transition: translate 1.1s var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 150ms);
+  }
+
+  [data-reveal="letters"][data-reveal-state="shown"] span {
+    transition: translate 1.1s var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 90ms);
+  }
+
+  [data-reveal="draw"][data-reveal-state="shown"] path {
+    transition: stroke-dashoffset 1.8s ease-in-out 250ms;
+  }
+
+  [data-reveal="rule"][data-reveal-state="shown"] {
+    transition: scale 1.2s var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 200ms);
+  }
+
+  [data-reveal-state="shown"] .value::before {
+    transition: scale 1s var(--ease-out) 500ms;
+  }
+}
+
+/* Asked for less motion: the strips stand still and are scrolled by hand. */
+@media (prefers-reduced-motion: reduce) {
+  .public-site *,
+  .public-site *::before,
+  .public-site *::after {
+    transition: none !important;
+  }
+
+  .marquee {
+    overflow-x: auto;
+  }
+
+  .marquee-set {
+    min-width: 0;
+  }
+
+  .marquee-set[data-copy] {
+    display: none;
+  }
+}
+
+@keyframes hero-zoom {
+  from {
+    scale: 1.3;
+  }
+}
+
+@keyframes line-up {
+  from {
+    translate: 0 115%;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 3rem;
+  }
+}
+
+@keyframes seal-in {
+  from {
+    scale: 0;
+    rotate: -180deg;
+  }
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes ping {
+  to {
+    opacity: 0;
+    scale: 1.45 2;
+  }
+}
+
+@keyframes marquee {
+  to {
+    translate: -50% 0;
+  }
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    translate: 0 1.5rem;
+  }
+}

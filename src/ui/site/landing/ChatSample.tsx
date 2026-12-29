@@ -1,4 +1,5 @@
 import { BrandMark } from "@/src/ui/BrandMark";
+import { order } from "@/src/ui/site/landing/Display";
 
 // How a chat with Zoe starts. An example: no real business or person in it.
 const MESSAGES = [
@@ -17,8 +18,8 @@ const MESSAGES = [
 
 export function ChatSample() {
   return (
-    <div className="mx-auto w-full max-w-md">
-      <div className="flex items-center gap-3 pb-4">
+    <div className="mx-auto w-full max-w-md rounded-2xl bg-paper p-5 shadow-[0_40px_60px_-40px_rgb(0_0_0/0.6)]">
+      <div className="flex items-center gap-3 border-b border-ink/10 pb-4">
         <BrandMark className="size-10" />
         <p className="leading-tight">
           <span className="block font-semibold">Zoe</span>
@@ -27,16 +28,17 @@ export function ChatSample() {
           </span>
         </p>
       </div>
-      <ul className="grid gap-2 text-[0.9375rem] leading-snug">
+      <ul className="mt-4 grid gap-2 text-[0.9375rem] leading-snug">
         {MESSAGES.map(([from, text], index) => (
           <li
             key={text}
-            className={`chat-bubble max-w-[85%] rounded-2xl px-4 py-2.5 shadow-[0_8px_20px_-14px_rgb(0_0_0/0.3)] ${
+            data-reveal="pop"
+            className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${
               from === "zoe"
                 ? "justify-self-start rounded-tl-md bg-white"
                 : "justify-self-end rounded-tr-md bg-ink text-white"
             }`}
-            style={{ animationDelay: `${index * 450}ms` }}
+            style={order(index * 3)}
           >
             <span className="sr-only">
               {from === "zoe" ? "Zoe: " : "Cliente: "}

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // The public website: what Meta reviews, and what a crawler without cookies gets.
 
@@ -11,7 +11,10 @@ for (const [path, heading] of [
     expect(response.status()).toBe(200);
     expect(response.headers()["set-cookie"]).toBeUndefined();
     const html = await response.text();
-    expect(html).toContain(heading);
+    // A headline may be split in lines: read it without the markup.
+    expect(html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ")).toContain(
+      heading,
+    );
     expect(html).toContain('<html lang="es-AR"');
     expect(html).toContain('<meta name="robots" content="index, follow"');
     expect(html).not.toMatch(/clerk/i);
@@ -64,9 +67,10 @@ test("walks from the landing page to the policy, with no way into the panel", as
 
   await test.step("the panel still opens by its address", async () => {
     await page.goto("/dashboard");
-    await expect(
-      page.getByRole("link", { name: "Overview" }),
-    ).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   expect(errors).toEqual([]);
@@ -77,6 +81,12 @@ test("fits a phone without scrolling sideways", async ({ page }) => {
   for (const path of ["/", "/privacy"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    // Measured with things still waiting to slide in from the side.
+    if (path === "/") {
+      await expect(
+        page.locator('[data-reveal-state="waiting"]').first(),
+      ).toBeAttached();
+    }
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
@@ -95,18 +105,127 @@ test("serves the brand icons to a visitor without cookies", async ({
   }
 });
 
+test("lands each menu link on its section, in the order of the page", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const links = page
+    .getByRole("navigation", { name: "Principal" })
+    .locator('a[href^="/#"]');
+  const header = (await page.locator(".site-header").boundingBox())!.height;
+  const offsets: number[] = [];
+
+  for (const link of await links.all()) {
+    const id = (await link.getAttribute("href"))!.slice(2);
+    const section = page.locator(`#${id}`);
+    await link.click();
+    // The section starts right under the sticky header.
+    await expect
+      .poll(async () =>
+        Math.abs((await section.boundingBox())!.y - header).toFixed(0),
+      )
+      .toMatch(/^[0-4]$/);
+    await expect(link).toHaveAttribute("aria-current", "location");
+    offsets.push(await page.evaluate(() => window.scrollY));
+  }
+  expect(offsets).toHaveLength(3);
+  expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
+});
+
+test("lands on a section when coming from another page", async ({ page }) => {
+  await page.goto("/privacy");
+  await page
+    .getByRole("navigation", { name: "Principal" })
+    .getByRole("link", { name: "Valores" })
+    .click();
+  await expect(page).toHaveURL(/\/#values$/);
+  await expect
+    .poll(async () => (await page.locator("#values").boundingBox())!.y)
+    .toBeLessThan(80);
+});
+
+const shiftOf = (element: Element) =>
+  getComputedStyle(element).getPropertyValue("--shift");
+
+test("moves as the page is scrolled", async ({ page }) => {
+  await page.goto("/");
+  const title = page.locator("#values h2");
+
+  await test.step("what is still below waits, then arrives", async () => {
+    await expect(title).toHaveAttribute("data-reveal-state", "waiting");
+    await title.scrollIntoViewIfNeeded();
+    await expect(title).toHaveAttribute("data-reveal-state", "shown");
+  });
+
+  await test.step("the strips go round by themselves", async () => {
+    const strip = page.locator(".marquee-track").first();
+    const position = () =>
+      strip.evaluate((element) => getComputedStyle(element).translate);
+    const before = await position();
+    await expect.poll(position).not.toBe(before);
+  });
+
+  await test.step("the photos lag behind the page", async () => {
+    await page.evaluate(() =>
+      window.scrollTo({ top: 300, behavior: "instant" }),
+    );
+    await expect
+      .poll(() => page.locator(".hero-drift").evaluate(shiftOf))
+      // 0.35 of the 300 px scrolled, less the header above the photo.
+      .toBe("83px");
+  });
+});
+
+test("fits the menu to the section being read", async ({ page }) => {
+  await page.goto("/");
+  const menu = page.getByRole("navigation", { name: "Principal" });
+  await expect(menu.locator("[aria-current]")).toHaveCount(0);
+  await page
+    .locator("#how-it-works")
+    .evaluate((section) => section.scrollIntoView({ behavior: "instant" }));
+  await expect(menu.locator("[aria-current]")).toHaveText("Cómo funciona");
+});
+
+/** Nothing on the page is hidden waiting for a scroll or a script. */
+const expectAllVisible = async (page: Page) => {
+  await expect(page.locator("[data-reveal-state]")).toHaveCount(0);
+  const hidden = await page
+    .locator("[data-reveal]")
+    .evaluateAll(
+      (elements) =>
+        elements.filter((element) => getComputedStyle(element).opacity !== "1")
+          .length,
+    );
+  expect(hidden).toBe(0);
+  await expect(
+    page.getByText("Cuando se acredita el pago, te mandamos"),
+  ).toBeVisible();
+};
+
+test("stands still for a visitor who asked for less motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await expectAllVisible(page);
+  for (const selector of [".marquee-track", ".hero-image", ".seal-ring"]) {
+    await expect(page.locator(selector).first()).toHaveCSS(
+      "animation-name",
+      "none",
+    );
+  }
+});
+
 test.describe("with JavaScript off", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("opens one step of the accordion at a time", async ({ page }) => {
+  test("shows the whole landing page", async ({ page }) => {
     await page.goto("/");
-    const first = page.getByText("Encontramos tu negocio en la ficha");
-    const second = page.getByText("El nombre, lo que hacés, los horarios");
-    await expect(first).toBeVisible();
-    await expect(second).toBeHidden();
-
-    await page.getByRole("heading", { name: "Le contás de tu negocio" }).click();
-    await expect(second).toBeVisible();
-    await expect(first).toBeHidden();
+    await expectAllVisible(page);
+    // The buttons that need a script are not offered.
+    await expect(
+      page.getByRole("button", { name: "Ver las siguientes" }),
+    ).toBeHidden();
   });
 });

@@ -1,5 +1,5 @@
-import { SearchSettings } from "@/src/ui/settings/SearchSettings";
+import { OutreachSettings } from "@/src/ui/settings/OutreachSettings";
 
-export default function SearchSettingsPage() {
-  return <SearchSettings />;
+export default function OutreachSettingsPage() {
+  return <OutreachSettings />;
 }

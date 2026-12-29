@@ -11,6 +11,7 @@ import { ListSkeleton } from "@/src/ui/loading/Skeletons";
 import { Notices } from "@/src/ui/Notices";
 import { withSelected } from "@/src/ui/pipeline/bulk";
 import { BulkActions, type BulkReport } from "@/src/ui/pipeline/BulkActions";
+import { BusinessToolbar } from "@/src/ui/pipeline/BusinessToolbar";
 import { summaryOf, type Card } from "@/src/ui/pipeline/BusinessCard";
 import { CardMenu, type CardActions } from "@/src/ui/pipeline/CardMenu";
 import { ShowMore } from "@/src/ui/pipeline/ShowMore";
@@ -134,7 +135,6 @@ export function BusinessList({ show }: { show?: string }) {
   return (
     <div className="grid gap-5 px-5 py-5 md:px-8">
       <TopBar
-        options={data.options}
         filters={data.filters}
         onFilters={data.setFilters}
         sort={data.sort}
@@ -146,6 +146,13 @@ export function BusinessList({ show }: { show?: string }) {
       <Notices notice={data.notice} error={data.error} />
       <Notices notice={data.nameNotice} />
       <h1 className="text-2xl font-medium tracking-tight">Businesses</h1>
+
+      <BusinessToolbar
+        options={data.options}
+        loading={data.list.isPending}
+        filters={data.filters}
+        onFilters={data.setFilters}
+      />
 
       <nav aria-label="State" className="flex flex-wrap gap-2">
         {TABS.map(([id, label]) => (
@@ -182,7 +189,7 @@ export function BusinessList({ show }: { show?: string }) {
               onBusy={setBusy}
             />
           </div>
-          <ul className="divide-y divide-line">
+          <ul aria-label="Businesses" className="divide-y divide-line">
             {rows.map((card) => (
               <Row
                 key={card.id}

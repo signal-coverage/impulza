@@ -1,25 +1,47 @@
 import Image from "next/image";
-import cake from "@/src/ui/site/photos/cake-on-orange.jpg";
-import { HEADING, SECTION, TEXT_LINK } from "@/src/ui/site/styles";
+import { Display } from "@/src/ui/site/landing/Display";
+import { PhoneSample } from "@/src/ui/site/PhoneSample";
+import friends from "@/src/ui/site/photos/friends-lunch.jpg";
+import { SECTION } from "@/src/ui/site/styles";
 
-/** One wide photo between the values and the answer to "who wrote to me?". */
+/** A full-width photo with the example page on top of it. */
 export function Showcase() {
   return (
-    <section className={`${SECTION} pt-24 md:pt-36`}>
-      <div className="relative overflow-clip rounded-[2rem] bg-[#fe822a] md:aspect-[2400/837] md:rounded-[2.5rem]">
+    <section className="relative isolate overflow-clip bg-ink text-white">
+      <div
+        data-parallax="frame"
+        data-travel="110"
+        className="absolute inset-0 -z-10 overflow-clip"
+      >
         <Image
-          src={cake}
-          alt="A smiling person in a yellow sweater holding a slice of layer cake against an orange background"
+          src={friends}
+          alt="Two friends raising glasses over lunch in a warmly lit restaurant"
           lang="en"
           placeholder="blur"
-          sizes="(min-width: 72rem) 70rem, (min-width: 48rem) 95vw, 190vw"
-          className="photo-settle aspect-square w-full object-cover object-left md:absolute md:inset-0 md:aspect-auto md:h-full"
+          sizes="(min-width: 48rem) 100vw, 250vw"
+          className="parallax-image object-[70%_center]"
         />
-        <div className="relative grid justify-items-start gap-4 p-6 md:absolute md:inset-y-0 md:right-0 md:w-1/2 md:content-center md:p-10">
-          <p className={HEADING}>Lo que hacés merece verse.</p>
-          <a href="#how-it-works" className={`font-medium ${TEXT_LINK}`}>
-            Ver cómo funciona
-          </a>
+      </div>
+      <div aria-hidden className="shade absolute inset-0 -z-10" />
+      <div
+        className={`${SECTION} grid items-center gap-14 py-24 md:grid-cols-[1.2fr_1fr] md:py-32`}
+      >
+        <div>
+          <Display lines={["Lo tuyo,", "en su", "celular"]} />
+          <p data-reveal="up" className="mt-6 max-w-sm text-lg text-white/90">
+            Elegí un rubro y mirá cómo puede quedar la página.
+          </p>
+          <p data-reveal="up" className="mt-7">
+            <a
+              href="#how-it-works"
+              className="press inline-flex items-center rounded-xl bg-white px-5 py-3 text-sm font-medium text-ink"
+            >
+              Ver cómo funciona
+            </a>
+          </p>
+        </div>
+        <div data-reveal="zoom">
+          <PhoneSample />
         </div>
       </div>
     </section>

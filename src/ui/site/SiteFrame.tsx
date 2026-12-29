@@ -1,14 +1,9 @@
 import Link from "next/link";
 import type { PublicContact } from "@/src/server/publicContact";
-import { BrandMark } from "@/src/ui/BrandMark";
+import { Brand } from "@/src/ui/site/Brand";
+import { Header } from "@/src/ui/site/Header";
+import { SECTIONS } from "@/src/ui/site/sections";
 import { TEXT_LINK } from "@/src/ui/site/styles";
-
-/** Sections of the landing page, linked from the header of every public page. */
-const SECTIONS = [
-  ["how-it-works", "Cómo funciona"],
-  ["included", "Qué incluye"],
-  ["values", "Valores"],
-] as const;
 
 export function MailLink({ email }: { email: string }) {
   return (
@@ -31,7 +26,7 @@ function ContactDetails({ contact }: { contact: PublicContact }) {
     <dl className="grid gap-1">
       {known.map(([label, value]) => (
         <div key={label} className="flex flex-wrap gap-x-2">
-          <dt className="text-soft">{label}:</dt>
+          <dt className="text-white/65">{label}:</dt>
           <dd className="min-w-0 wrap-anywhere">{value}</dd>
         </div>
       ))}
@@ -39,71 +34,54 @@ function ContactDetails({ contact }: { contact: PublicContact }) {
   );
 }
 
-function Brand() {
+/** The name, as wide as the page. The brand above already says it aloud. */
+function Wordmark() {
   return (
-    <Link
-      href="/"
-      className="flex items-center gap-2 rounded-full font-display text-xl font-semibold tracking-tight"
-    >
-      <BrandMark className="size-8" />
-      Impulza
-    </Link>
-  );
-}
-
-function Header() {
-  return (
-    <header className="sticky top-3 z-20 px-3">
-      <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 rounded-full border border-line bg-white/90 py-1.5 pr-1.5 pl-2 shadow-[0_12px_30px_-18px_rgb(0_0_0/0.35)] backdrop-blur">
-        <Brand />
-        <nav aria-label="Principal" className="flex items-center gap-1 text-sm">
-          {SECTIONS.map(([id, label]) => (
-            <Link
-              key={id}
-              href={`/#${id}`}
-              className="hidden rounded-full px-3 py-2 hover:bg-mist md:block"
-            >
-              {label}
-            </Link>
-          ))}
-          <Link
-            href="/privacy"
-            className="rounded-full bg-ink px-4 py-2 text-white hover:bg-ink/85"
-          >
-            Privacidad
-          </Link>
-        </nav>
-      </div>
-    </header>
+    <div aria-hidden className="wordmark">
+      <p data-reveal="letters">
+        {[..."IMPULZA"].map((letter, index) => (
+          <span key={index} style={{ "--i": index } as React.CSSProperties}>
+            {letter}
+          </span>
+        ))}
+      </p>
+    </div>
   );
 }
 
 function Footer({ contact }: { contact: PublicContact }) {
   return (
-    <footer className="mt-20 border-t border-line text-sm">
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 md:grid-cols-[1.4fr_1fr]">
+    <footer className="site-footer overflow-clip bg-ink text-sm text-white">
+      <div className="mx-auto grid max-w-[90rem] gap-10 px-5 py-14 md:grid-cols-[1.4fr_1fr_1fr] md:px-8">
         <div className="grid content-start justify-items-start gap-4">
           <Brand />
           <ContactDetails contact={contact} />
           {!contact.email && (
-            <p className="max-w-md text-soft">
+            <p className="max-w-md text-white/65">
               Para hablar con nosotros, respondé cualquiera de nuestros mensajes
               de WhatsApp.
             </p>
           )}
         </div>
-        <nav
-          aria-label="Pie de página"
-          className="flex flex-col items-start gap-2 md:items-end"
-        >
-          <Link href="/privacy" className={TEXT_LINK}>
-            Política de privacidad
-          </Link>
-          <Link href="/privacy#data-deletion" className={TEXT_LINK}>
-            Cómo borrar tus datos
-          </Link>
+        <nav aria-label="Pie de página" className="contents">
+          <div className="flex flex-col items-start gap-3">
+            {SECTIONS.map(([id, label]) => (
+              <Link key={id} href={`/#${id}`} className="nav-link">
+                {label}
+              </Link>
+            ))}
+          </div>
+          <div className="flex flex-col items-start gap-3 md:items-end">
+            <Link href="/privacy" className={TEXT_LINK}>
+              Política de privacidad
+            </Link>
+            <Link href="/privacy#data-deletion" className={TEXT_LINK}>
+              Cómo borrar tus datos
+            </Link>
+          </div>
         </nav>
       </div>
+      <Wordmark />
     </footer>
   );
 }
@@ -117,7 +95,7 @@ export function SiteFrame({
   children: React.ReactNode;
 }) {
   return (
-    <div className="public-site flex min-h-dvh flex-col bg-white pt-3 text-ink">
+    <div className="public-site flex min-h-dvh flex-col bg-paper text-ink">
       <a
         href="#content"
         className="sr-only rounded-full bg-ink px-4 py-2 text-sm text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-30"

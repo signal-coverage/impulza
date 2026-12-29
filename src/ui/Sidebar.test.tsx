@@ -32,7 +32,7 @@ describe("the sidebar", () => {
       ["Board", "/dashboard/board"],
       ["Businesses", "/businesses"],
       ["Settings", "/settings"],
-      ["Search & prices", "/settings"],
+      ["Outreach & prices", "/settings"],
       ["Templates", "/settings/templates"],
       ["Services", "/settings/services"],
     ]);
@@ -43,7 +43,7 @@ describe("the sidebar", () => {
     ["/dashboard/board", "Board"],
     ["/businesses", "Businesses"],
     ["/businesses/b1", "Businesses"],
-    ["/settings", "Search & prices"],
+    ["/settings", "Outreach & prices"],
     ["/settings/templates", "Templates"],
     ["/settings/services", "Services"],
   ])("marks one link as the current page at %s", (path, label) => {

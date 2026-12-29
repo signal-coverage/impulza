@@ -350,7 +350,7 @@ export const appRouter = router({
         if (!result) {
           throw new TRPCError({
             code: "BAD_REQUEST",
-            message: "Add an active search target in Settings first",
+            message: "Add an active search target on the Businesses page first",
           });
         }
         return result;

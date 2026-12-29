@@ -43,7 +43,10 @@ function Section({
       aria-labelledby={`${id}-title`}
       className="grid scroll-mt-28 gap-4 border-t border-line pt-10"
     >
-      <h2 id={`${id}-title`} className="font-display text-3xl leading-tight font-semibold tracking-tight">
+      <h2
+        id={`${id}-title`}
+        className="font-display text-3xl leading-tight font-semibold tracking-tight"
+      >
         {title}
       </h2>
       {children}
@@ -94,7 +97,9 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           contactamos, para quienes nos escriben y para quienes visitan este
           sitio.
         </p>
-        <p className="text-sm text-soft">Última actualización: {LAST_UPDATED}.</p>
+        <p className="text-sm text-soft">
+          Última actualización: {LAST_UPDATED}.
+        </p>
         <nav aria-label="Contenido" className="rounded-3xl bg-mist p-6 text-sm">
           <ul className="grid gap-2 sm:grid-cols-2">
             {SECTIONS.map(([id, title]) => (
@@ -185,9 +190,7 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
         </Items>
         <p>Cuándo te escribimos sin que nos hayas escrito recién:</p>
         <Items>
-          <li>
-            el primer mensaje, para presentarnos y ofrecerte la página;
-          </li>
+          <li>el primer mensaje, para presentarnos y ofrecerte la página;</li>
           <li>
             si no respondés, podemos mandarte un solo mensaje de seguimiento
             unos días después;
@@ -216,10 +219,10 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
         <p>
           El primer mensaje es un texto fijo que la presenta, igual que los de
           seguimiento y los que retoman la charla. Las respuestas en la
-          conversación las puede escribir Zoe, que también interpreta si pedís la baja
-          o querés hablar con una persona, arma la muestra de tu página y genera
-          el enlace de pago. Algunos avisos, como el de la entrega, son textos
-          fijos. A veces contesta una persona.
+          conversación las puede escribir Zoe, que también interpreta si pedís
+          la baja o querés hablar con una persona, arma la muestra de tu página
+          y genera el enlace de pago. Algunos avisos, como el de la entrega, son
+          textos fijos. A veces contesta una persona.
         </p>
         <p>
           Zoe deja de contestar y la conversación queda para una persona cuando:
@@ -267,8 +270,8 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           <Item term="Mercado Pago">
             Procesa el pago. De nuestra parte recibe el monto, un concepto
             genérico, un número de pedido y tu correo electrónico, si nos lo
-            diste; si no, una dirección armada con el número de pedido, que no es
-            tuya. Lo que cargás al pagar lo recibe directamente Mercado Pago.
+            diste; si no, una dirección armada con el número de pedido, que no
+            es tuya. Lo que cargás al pagar lo recibe directamente Mercado Pago.
           </Item>
           <Item term="Vercel">
             Aloja este sitio y el sistema, así que por sus servidores pasan los
@@ -285,9 +288,9 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           </Item>
           <Item term="Resend">
             Nos avisa por correo cuando algo necesita a una persona: una
-            conversación, un pedido de borrado o un pago. Recibe un
-            enlace al panel con un identificador interno y, si es un pago, el monto y los números de
-            operación; no tus mensajes, tu número ni tu nombre.
+            conversación, un pedido de borrado o un pago. Recibe un enlace al
+            panel con un identificador interno y, si es un pago, el monto y los
+            números de operación; no tus mensajes, tu número ni tu nombre.
           </Item>
         </Items>
         <p>
@@ -343,8 +346,8 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           poder respetarlo, conservamos tu número en una lista de bajas.
         </p>
         <p>
-          Si lo decís con otras palabras, Zoe intenta entenderlo, pero
-          para que no falle conviene mandar solo {OPT_OUT_EXAMPLES[0]}.
+          Si lo decís con otras palabras, Zoe intenta entenderlo, pero para que
+          no falle conviene mandar solo {OPT_OUT_EXAMPLES[0]}.
         </p>
       </Section>
 
@@ -367,8 +370,8 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
         <p>
           Borramos tu teléfono, tu correo electrónico, la conversación, los
           datos y las fotos de tu negocio, el análisis de tu sitio, las muestras
-          y el archivo de tu página. Los enlaces dejan de funcionar, así que descargá antes lo que
-          quieras conservar.
+          y el archivo de tu página. Los enlaces dejan de funcionar, así que
+          descargá antes lo que quieras conservar.
         </p>
         <p>Esto es lo que conservamos:</p>
         <Items>

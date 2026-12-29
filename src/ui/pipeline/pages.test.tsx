@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import BoardRoute from "@/app/(panel)/dashboard/board/page";
 import OverviewRoute from "@/app/(panel)/dashboard/page";
+import { BusinessList } from "@/src/ui/pipeline/BusinessList";
 import type { AppRouter } from "@/src/server/trpc/router";
 import { Board } from "@/src/ui/pipeline/Board";
 import { COLUMNS } from "@/src/ui/pipeline/view";
@@ -31,7 +32,8 @@ describe("the dashboard pages", () => {
   it("has the summary on the overview, without the board", () => {
     const html = render(<OverviewRoute />);
     expect(html).toMatch(/<h1[^>]*>Overview<\/h1>/);
-    expect(html).toContain("Find businesses");
+    expect(html).toContain(">Me</button>");
+    expect(html).not.toContain("Find businesses");
     expect(html).toContain("Loading the summary");
     expect(html).not.toContain("Negotiation");
   });
@@ -43,6 +45,25 @@ describe("the dashboard pages", () => {
     expect(html).toContain('aria-label="Search by business name"');
     for (const { title } of COLUMNS) expect(html).toContain(title);
     expect(html).not.toContain("Loading the summary");
+  });
+});
+
+describe("the businesses page", () => {
+  const html = () => render(<BusinessList />);
+
+  it("has the search queue and the filters above the list", () => {
+    const page = html();
+    expect(page).toContain('aria-label="Search queue and filters"');
+    expect(page).toContain('aria-label="Search by business name"');
+    expect(page.indexOf("Search queue and filters")).toBeLessThan(
+      page.indexOf("Loading businesses"),
+    );
+  });
+
+  it("filters in one place only, unlike the board", () => {
+    const menu = /<button[^>]*>(?:(?!<\/button>)[\s\S])*Filters<\/button>/;
+    expect(html()).not.toMatch(menu);
+    expect(render(<BoardRoute />)).toMatch(menu);
   });
 });
 

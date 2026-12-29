@@ -77,7 +77,7 @@ Open <http://localhost:3000/dashboard> and sign in. Leave **every other** enviro
 
 ### Walkthrough
 
-1. **Settings > Search & prices**: click "Paused" to enable sending. In demo mode nothing leaves the machine.
+1. **Settings > Outreach & prices**: click "Paused" to enable sending. In demo mode nothing leaves the machine.
 2. **Dashboard > Board**: open a business in the "Contacted" column.
 3. Press **Simulate client reply** (for example "Hola, me interesa"). The agent answers with a preview.
 4. Press **Open preview** to see the site the client would get.
@@ -90,7 +90,7 @@ Refunds and chargebacks cannot be simulated in the panel; the tests cover them.
 
 **Settings > Templates** lists a made-up set of [templates](#whatsapp-templates), where creating and editing stays in memory, and a chat the client left over 24 hours ago offers **Resume chat**.
 
-To see the start of the pipeline, add a target in Settings (for example `florería` in `Almagro`), press **Find businesses** on the dashboard (it never sends), then **Send today's messages** in Settings.
+To see the start of the pipeline, open **Businesses**, add a search target with **New target** (for example `florería` in `Almagro`), press **Find businesses** (it never sends), then **Send today's messages** in Settings.
 
 ## Environment variables
 

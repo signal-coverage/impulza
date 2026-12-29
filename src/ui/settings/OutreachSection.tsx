@@ -47,7 +47,7 @@ export function OutreachSection({ settings }: { settings: Settings }) {
 
   return (
     <Panel
-      title="Outreach and prices"
+      title="Sending and prices"
       description="While paused, no message leaves the system."
     >
       <Switch

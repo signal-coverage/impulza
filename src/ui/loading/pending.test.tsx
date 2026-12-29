@@ -14,9 +14,10 @@ import { DemoTools } from "@/src/ui/business/DemoTools";
 import { ReplyForm } from "@/src/ui/business/ReplyForm";
 import { ResumeChat } from "@/src/ui/business/ResumeChat";
 import { SiteDesign } from "@/src/ui/business/SiteDesign";
+import { NO_FILTERS } from "@/src/domain/pipeline";
+import { BusinessToolbar } from "@/src/ui/pipeline/BusinessToolbar";
 import { OutreachSection } from "@/src/ui/settings/OutreachSection";
 import { RunNow } from "@/src/ui/settings/RunNow";
-import { TargetsSection } from "@/src/ui/settings/TargetsSection";
 import { TRPCProvider, type Outputs } from "@/src/ui/trpc";
 
 // Every mutation is in flight while `flight.on`, with these variables.
@@ -102,8 +103,17 @@ const targets = [
   },
 ];
 
+const toolbar = (
+  <BusinessToolbar
+    options={{ categories: [], zones: [] }}
+    loading={false}
+    filters={NO_FILTERS}
+    onFilters={() => {}}
+  />
+);
+
 const seeded = () =>
-  render(<TargetsSection />, (queryClient, trpc) => {
+  render(toolbar, (queryClient, trpc) => {
     queryClient.setQueryData(trpc.targets.list.queryKey(), targets);
   });
 
@@ -118,7 +128,7 @@ const settings: Outputs["settings"]["get"]["settings"] = {
 
 describe("search queue", () => {
   it("draws rows while the targets are on the way", () => {
-    const html = render(<TargetsSection />);
+    const html = render(toolbar);
     expect(html).toContain('aria-busy="true"');
     expect(html).not.toContain("No targets yet.");
   });

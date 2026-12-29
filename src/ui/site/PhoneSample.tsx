@@ -33,7 +33,10 @@ function Screen({ trade }: { trade: (typeof TRADES)[number] }) {
   const accent = accentFor(trade.category);
   return (
     <div data-trade={trade.id} className="text-left">
-      <div className="px-5 pt-10 pb-6 text-white" style={{ background: accent }}>
+      <div
+        className="px-5 pt-10 pb-6 text-white"
+        style={{ background: accent }}
+      >
         <p className="text-3xl leading-none font-semibold tracking-tight">
           Tu negocio
         </p>
@@ -78,7 +81,7 @@ function Screen({ trade }: { trade: (typeof TRADES)[number] }) {
 export function PhoneSample() {
   return (
     <figure className="trade-sample grid justify-items-center gap-5">
-      <div className="w-full max-w-[17.5rem] overflow-hidden rounded-[2.25rem] border-[10px] border-ink bg-white shadow-[0_30px_60px_-30px_rgb(0_0_0/0.45)]">
+      <div className="w-full max-w-[17.5rem] overflow-hidden rounded-[2.25rem] border-[10px] border-ink bg-white text-ink shadow-[0_30px_60px_-30px_rgb(0_0_0/0.45)]">
         {TRADES.map((trade) => (
           <Screen key={trade.id} trade={trade} />
         ))}
@@ -94,13 +97,13 @@ export function PhoneSample() {
               defaultChecked={index === 0}
               className="peer sr-only"
             />
-            <span className="block rounded-full border border-line bg-white px-3 py-1.5 text-sm peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink">
+            <span className="block rounded-full border border-line bg-white px-3 py-1.5 text-sm text-ink peer-checked:border-impulse peer-checked:bg-impulse peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white">
               {trade.label}
             </span>
           </label>
         ))}
       </fieldset>
-      <figcaption className="max-w-xs text-center text-xs text-soft">
+      <figcaption className="max-w-xs text-center text-xs text-white/85">
         Ejemplo ilustrativo. El color acompaña a tu rubro y los textos son los
         de tu negocio.
       </figcaption>

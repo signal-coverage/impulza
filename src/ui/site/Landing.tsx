@@ -1,11 +1,15 @@
 import type { PublicContact } from "@/src/server/publicContact";
-import { Features } from "@/src/ui/site/landing/Features";
+import { Gallery } from "@/src/ui/site/landing/Gallery";
 import { Hero } from "@/src/ui/site/landing/Hero";
 import { HowItWorks } from "@/src/ui/site/landing/HowItWorks";
+import { Included } from "@/src/ui/site/landing/Included";
 import { Messaged } from "@/src/ui/site/landing/Messaged";
+import { NotIncluded } from "@/src/ui/site/landing/NotIncluded";
 import { Problems } from "@/src/ui/site/landing/Problems";
 import { Showcase } from "@/src/ui/site/landing/Showcase";
+import { Ticker } from "@/src/ui/site/landing/Ticker";
 import { Values } from "@/src/ui/site/landing/Values";
+import { ScrollMotion } from "@/src/ui/site/motion/ScrollMotion";
 import { SECTION, TEXT_LINK } from "@/src/ui/site/styles";
 
 export function Landing({ contact }: { contact: PublicContact }) {
@@ -13,20 +17,26 @@ export function Landing({ contact }: { contact: PublicContact }) {
     <>
       <Hero contact={contact} />
       <Problems />
-      <Features />
-      <HowItWorks />
-      <Values />
+      <Included />
       <Showcase />
+      <Ticker />
+      <NotIncluded />
+      <HowItWorks />
+      <Gallery />
+      <Values />
       <Messaged />
-      <p lang="en" className={`${SECTION} pt-12 text-xs text-soft`}>
-        <a
-          href="https://www.freepik.com"
-          rel="noopener noreferrer"
-          className={TEXT_LINK}
-        >
-          Imágenes de Freepik
-        </a>
-      </p>
+      <div className="bg-ink pt-6 text-white/65">
+        <p lang="en" className={`${SECTION} text-xs`}>
+          <a
+            href="https://www.freepik.com"
+            rel="noopener noreferrer"
+            className={TEXT_LINK}
+          >
+            Imágenes de Freepik
+          </a>
+        </p>
+      </div>
+      <ScrollMotion />
     </>
   );
 }
