@@ -1,9 +1,11 @@
 "use client";
 
-import { Button, Switch } from "@heroui/react";
+import { Spinner, Switch } from "@heroui/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { formatShortDate } from "@/src/ui/format";
+import { PendingButton } from "@/src/ui/loading/PendingButton";
+import { ListSkeleton } from "@/src/ui/loading/Skeletons";
 import { Notices } from "@/src/ui/Notices";
 import { Panel } from "@/src/ui/Panel";
 import { Field } from "@/src/ui/settings/Field";
@@ -55,48 +57,71 @@ export function TargetsSection() {
           placeholder="Palermo"
           required
         />
-        <Button
+        <PendingButton
           type="submit"
           variant="primary"
           className="rounded-lg"
-          isDisabled={add.isPending}
+          pending={add.isPending}
         >
           Add target
-        </Button>
+        </PendingButton>
       </form>
 
+      {!targets.data && !targets.error && (
+        <ListSkeleton label="Loading the search queue" rows={3} />
+      )}
+
       <ul className="divide-y divide-line">
-        {targets.data?.map((target) => (
-          <li key={target.id} className="flex items-center gap-3 py-2 text-sm">
-            <span className="flex-1">
-              {target.category} · {target.zone}
-              <span className="block text-xs text-soft">
-                {target.lastRunAt
-                  ? `Last searched ${formatShortDate(target.lastRunAt)}`
-                  : "Never searched"}
+        {targets.data?.map((target) => {
+          const toggling =
+            toggle.isPending && toggle.variables.id === target.id;
+          const removing =
+            remove.isPending && remove.variables.id === target.id;
+          return (
+            <li
+              key={target.id}
+              className="flex items-center gap-3 py-2 text-sm"
+            >
+              <span className="flex-1">
+                {target.category} · {target.zone}
+                <span className="block text-xs text-soft">
+                  {target.lastRunAt
+                    ? `Last searched ${formatShortDate(target.lastRunAt)}`
+                    : "Never searched"}
+                </span>
               </span>
-            </span>
-            <Switch
-              aria-label={`Search ${target.category} in ${target.zone}`}
-              isSelected={target.active}
-              onChange={(active) => toggle.mutate({ id: target.id, active })}
-            >
-              <Switch.Content>
-                <Switch.Control>
-                  <Switch.Thumb />
-                </Switch.Control>
-              </Switch.Content>
-            </Switch>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={`Remove ${target.category} in ${target.zone}`}
-              onPress={() => remove.mutate({ id: target.id })}
-            >
-              Remove
-            </Button>
-          </li>
-        ))}
+              {toggling && (
+                <span role="status" className="flex items-center text-soft">
+                  <Spinner size="sm" color="current" />
+                  <span className="sr-only">
+                    Saving {target.category} in {target.zone}
+                  </span>
+                </span>
+              )}
+              <Switch
+                aria-label={`Search ${target.category} in ${target.zone}`}
+                isSelected={target.active}
+                isDisabled={toggling || removing}
+                onChange={(active) => toggle.mutate({ id: target.id, active })}
+              >
+                <Switch.Content>
+                  <Switch.Control>
+                    <Switch.Thumb />
+                  </Switch.Control>
+                </Switch.Content>
+              </Switch>
+              <PendingButton
+                variant="ghost"
+                size="sm"
+                aria-label={`Remove ${target.category} in ${target.zone}`}
+                pending={removing}
+                onPress={() => remove.mutate({ id: target.id })}
+              >
+                Remove
+              </PendingButton>
+            </li>
+          );
+        })}
         {targets.data?.length === 0 && (
           <li className="py-2 text-sm text-soft">No targets yet.</li>
         )}

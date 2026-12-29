@@ -3,6 +3,8 @@
 import { AlertDialog, Button } from "@heroui/react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { DeleteConsequences } from "@/src/ui/business/DeleteConsequences";
+import { PendingButton } from "@/src/ui/loading/PendingButton";
 import { Notices } from "@/src/ui/Notices";
 import { useTRPC, type Outputs } from "@/src/ui/trpc";
 
@@ -35,43 +37,28 @@ export function DeleteBusiness({
               <AlertDialog.Heading>Delete {name}?</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body className="grid gap-3 text-sm">
-              <p>
-                This deletes their phone number, the conversation, their business
-                data and photos, the previews and the site ZIP. Their preview and
-                download links stop working. It cannot be undone.
-              </p>
-              <p>
-                Their number stays on the opt-out list and the search will not
-                bring this business back. Payment records are kept.
-              </p>
-              {order?.status === "PAID" && (
-                <p className="font-medium text-danger">
-                  They have paid and the site has not been delivered. If you
-                  delete them, they will not get it.
-                </p>
-              )}
-              {order?.status === "PENDING" && (
-                <p className="font-medium text-danger">
-                  A payment link you already sent can still be paid until it
-                  expires.
-                </p>
-              )}
+              <DeleteConsequences
+                count={1}
+                undelivered={order?.status === "PAID" ? 1 : 0}
+                payable={order?.status === "PENDING" ? 1 : 0}
+              />
               <Notices error={remove.error?.message} />
             </AlertDialog.Body>
             <AlertDialog.Footer>
               <Button slot="close" variant="tertiary" className="rounded-lg">
                 Cancel
               </Button>
-              <Button
+              <PendingButton
                 variant="danger"
                 className="rounded-lg"
-                isDisabled={remove.isPending || remove.isSuccess}
+                // Success navigates away: the spinner stays until it does.
+                pending={remove.isPending || remove.isSuccess}
                 onPress={() =>
                   remove.mutate({ id: business.id, confirm: true })
                 }
               >
                 Delete for good
-              </Button>
+              </PendingButton>
             </AlertDialog.Footer>
           </AlertDialog.Dialog>
         </AlertDialog.Container>

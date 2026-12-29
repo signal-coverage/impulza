@@ -1,8 +1,8 @@
 "use client";
 
-import { Button } from "@heroui/react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { PendingButton } from "@/src/ui/loading/PendingButton";
 import { Notices } from "@/src/ui/Notices";
 import { useTRPC } from "@/src/ui/trpc";
 
@@ -32,14 +32,15 @@ export function ReplyForm({ id }: { id: string }) {
           className="rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink"
         />
       </label>
-      <Button
+      <PendingButton
         type="submit"
         variant="primary"
         className="justify-self-end rounded-lg"
-        isDisabled={reply.isPending || !body.trim()}
+        pending={reply.isPending}
+        isDisabled={!reply.isPending && !body.trim()}
       >
         Send
-      </Button>
+      </PendingButton>
       <Notices error={reply.error?.message} />
     </form>
   );

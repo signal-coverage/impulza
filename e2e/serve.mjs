@@ -24,7 +24,11 @@ for (const path of [
 ]) {
   // Git keeps no empty folder, so a fresh checkout may have no public/.
   if (path === "public" && !existsSync(join(root, path))) continue;
-  cpSync(join(root, path), join(copy, path), { recursive: true });
+  cpSync(join(root, path), join(copy, path), {
+    recursive: true,
+    // The original photos are large and the app does not use them.
+    filter: (from) => from !== join(root, "src", "images"),
+  });
 }
 
 // The panel needs a Clerk session and the test has no keys: in the copy only,

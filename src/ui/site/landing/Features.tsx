@@ -1,4 +1,6 @@
+import Image from "next/image";
 import { MAX_PHOTOS } from "@/src/application/clientPhotos";
+import cafe from "@/src/ui/site/photos/cafe-phone-call.jpg";
 import { HEADING, SECTION } from "@/src/ui/site/styles";
 
 const INCLUDED = [
@@ -33,7 +35,17 @@ const COLLECTED = [
 /** What Zoe gathers from the chat, ticked off. */
 function Gathered() {
   return (
-    <div className="grid content-between gap-8 rounded-3xl bg-mist p-6">
+    <div className="grid content-between gap-6 rounded-3xl bg-mist p-6">
+      <div className="overflow-clip rounded-2xl">
+        <Image
+          src={cafe}
+          alt="A person smiling during a phone call at a café table with a laptop"
+          lang="en"
+          placeholder="blur"
+          sizes="(min-width: 64rem) 20rem, (min-width: 48rem) 45vw, 85vw"
+          className="photo-settle aspect-[4/3] w-full object-cover object-[35%_center]"
+        />
+      </div>
       <ul aria-label="Lo que le contás a Zoe" className="grid gap-2">
         {COLLECTED.map((item) => (
           <li
@@ -61,13 +73,15 @@ function Phone() {
       </p>
       <div
         aria-hidden
-        className="mx-auto grid w-full max-w-56 gap-3 rounded-t-[2rem] border-8 border-b-0 border-white/15 bg-white p-4 pb-8"
+        className="mx-auto grid w-full max-w-56 grow content-start gap-3 rounded-t-[2rem] border-8 border-b-0 border-white/15 bg-white p-4 pb-8"
       >
         <span className="h-24 rounded-2xl bg-impulse" />
         <span className="h-3 w-3/4 rounded-full bg-ink" />
         <span className="h-2 rounded-full bg-ink/20" />
         <span className="h-2 w-5/6 rounded-full bg-ink/20" />
         <span className="mt-2 h-10 rounded-full bg-ink" />
+        <span className="mt-3 h-14 rounded-2xl bg-mist" />
+        <span className="h-14 rounded-2xl bg-mist" />
       </div>
     </div>
   );

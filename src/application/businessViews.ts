@@ -12,7 +12,12 @@ import {
 } from "@/src/domain/pipeline";
 import { resumeState } from "@/src/domain/recontact";
 import { owesDelivery } from "@/src/domain/reversal";
-import type { Business, Message, ReversalKind } from "@/src/domain/types";
+import type {
+  Business,
+  Message,
+  OrderStatus,
+  ReversalKind,
+} from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
 import type { PlaceSummary } from "@/src/ports/places";
 import type { Store } from "@/src/ports/store";
@@ -47,6 +52,8 @@ interface Entry {
   messageCount: number;
   owesDelivery: boolean;
   reversal: ReversalKind | null;
+  /** Of the latest order. */
+  orderStatus: OrderStatus | null;
 }
 
 async function toCard(
@@ -107,6 +114,10 @@ async function listEntries(deps: {
       order.reversal ? [[order.businessId, order.reversal.kind] as const] : [],
     ),
   );
+  // Listed oldest first, so the latest one stays.
+  const statuses = new Map(
+    orders.map((order) => [order.businessId, order.status]),
+  );
   const counts = new Map<string, number>();
   for (const { businessId } of messages) {
     counts.set(businessId, (counts.get(businessId) ?? 0) + 1);
@@ -119,8 +130,18 @@ async function listEntries(deps: {
     messageCount: counts.get(business.id) ?? 0,
     owesDelivery: owed.has(business.id),
     reversal: reversed.get(business.id) ?? null,
+    orderStatus: statuses.get(business.id) ?? null,
   }));
 }
+
+const onList = (entry: Entry, show: Show) =>
+  matchesShow(entry.business, show, entry.owesDelivery);
+
+/** Whether an entry is on a list, as filtered on screen. */
+const selected = (entry: Entry, show: Show, filters: Filters) =>
+  onList(entry, show) &&
+  matchesFilters(entry.business, filters) &&
+  matchesQuery({ ...entry.business, name: entry.name }, filters.query);
 
 async function toCards(
   deps: { store: Store; directory: PlaceDirectory },
@@ -148,23 +169,16 @@ export async function listPages(
   { filters, sort, withAddress, pages }: ListRequest,
 ) {
   const entries = await listEntries(deps);
-  const shown = (entry: Entry, show: Show) =>
-    matchesShow(entry.business, show, entry.owesDelivery);
 
-  const selected = pages.map(({ show, limit, reversed }) => {
-    const matches = entries.filter(
-      (entry) =>
-        shown(entry, show) &&
-        matchesFilters(entry.business, filters) &&
-        matchesQuery({ ...entry.business, name: entry.name }, filters.query),
-    );
+  const lists = pages.map(({ show, limit, reversed }) => {
+    const matches = entries.filter((entry) => selected(entry, show, filters));
     const page = sortEntries(matches, sort, reversed).slice(0, limit);
     return { show, reversed, total: matches.length, page };
   });
 
   const cards = await toCards(
     deps,
-    selected.flatMap(({ page }) => page),
+    lists.flatMap(({ page }) => page),
     withAddress,
   );
   const named = (entry: Entry) => ({
@@ -173,7 +187,7 @@ export async function listPages(
   });
 
   return {
-    pages: selected.map(({ show, reversed, total, page }) => ({
+    pages: lists.map(({ show, reversed, total, page }) => ({
       show,
       total,
       // Sorted again by name, with the names just loaded.
@@ -185,20 +199,43 @@ export async function listPages(
     /** Businesses of these lists that name search and order cannot see. */
     unnamed: entries.filter(
       (entry) =>
-        pages.some(({ show }) => shown(entry, show)) &&
+        pages.some(({ show }) => onList(entry, show)) &&
         matchesFilters(entry.business, filters) &&
         knownName(deps.directory, entry.business) === null,
     ).length,
     counts: Object.fromEntries(
       SHOWS.map((show) => [
         show,
-        entries.filter((entry) => shown(entry, show)).length,
+        entries.filter((entry) => onList(entry, show)).length,
       ]),
     ) as Record<Show, number>,
     categories: [...new Set(entries.map((e) => e.business.category))].sort(),
     zones: [...new Set(entries.map((e) => e.business.zone))].sort(),
   };
 }
+
+/**
+ * Every business of a list, past the pages on screen, for acting on many at
+ * once. No billed lookup: a business is labelled with what is already known.
+ */
+export async function matchingBusinesses(
+  deps: { store: Store; directory: PlaceDirectory },
+  { show, filters }: { show: Show; filters: Filters },
+) {
+  const entries = await listEntries(deps);
+  return entries
+    .filter((entry) => selected(entry, show, filters))
+    .map(({ business, name, orderStatus }) => ({
+      id: business.id,
+      label: name ?? business.phone ?? `${business.category}, ${business.zone}`,
+      state: business.state,
+      orderStatus,
+    }));
+}
+
+export type BusinessMatch = Awaited<
+  ReturnType<typeof matchingBusinesses>
+>[number];
 
 /** Whether the owner may resume this chat now. */
 async function resumable(

@@ -1,14 +1,17 @@
 "use client";
 
-import { Button, Dropdown } from "@heroui/react";
+import { Dropdown } from "@heroui/react";
 import { useRouter } from "next/navigation";
 import { canTransition } from "@/src/domain/state";
 import type { BusinessState } from "@/src/domain/types";
 import { KebabIcon } from "@/src/ui/icons";
+import { PendingButton } from "@/src/ui/loading/PendingButton";
 
 export interface CardActions {
   takeOver: (id: string, handoff: boolean) => void;
   markLost: (id: string) => void;
+  /** The business whose action is on its way. */
+  actingOn?: string | null;
 }
 
 export function CardMenu({
@@ -28,15 +31,15 @@ export function CardMenu({
 
   return (
     <Dropdown>
-      <Button
+      <PendingButton
         isIconOnly
         size="sm"
         variant="ghost"
         aria-label={`Actions for ${name}`}
         className="-mt-1 -mr-2 text-inherit"
-      >
-        <KebabIcon />
-      </Button>
+        pending={actions.actingOn === id}
+        icon={<KebabIcon />}
+      />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu
           aria-label={`Actions for ${name}`}

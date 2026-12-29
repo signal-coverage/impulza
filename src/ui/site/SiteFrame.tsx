@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { PANEL_HOME } from "@/src/server/access";
 import type { PublicContact } from "@/src/server/publicContact";
 import { BrandMark } from "@/src/ui/BrandMark";
 import { TEXT_LINK } from "@/src/ui/site/styles";
@@ -103,14 +102,6 @@ function Footer({ contact }: { contact: PublicContact }) {
           <Link href="/privacy#data-deletion" className={TEXT_LINK}>
             Cómo borrar tus datos
           </Link>
-          {/* A plain link: nothing of the panel is fetched ahead of time. */}
-          <a
-            href={PANEL_HOME}
-            rel="nofollow"
-            className="mt-4 text-xs text-soft hover:underline"
-          >
-            Acceso al panel
-          </a>
         </nav>
       </div>
     </footer>

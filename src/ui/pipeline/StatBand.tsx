@@ -1,9 +1,11 @@
 "use client";
 
+import { Skeleton } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { formatArs } from "@/src/ui/format";
 import { ArrowRightIcon } from "@/src/ui/icons";
+import { Notices } from "@/src/ui/Notices";
 import { Gauge } from "@/src/ui/pipeline/Gauge";
 import { NewContactsChart } from "@/src/ui/pipeline/NewContactsChart";
 import { SalesFunnel } from "@/src/ui/pipeline/SalesFunnel";
@@ -36,13 +38,40 @@ function Figure({
   );
 }
 
+/** The figures on their way, at their size so nothing jumps. */
+function StatSkeleton() {
+  return (
+    <div aria-busy="true" className="grid gap-6">
+      <p role="status" className="sr-only">
+        Loading the summary
+      </p>
+      <div className="flex min-h-40 flex-wrap items-end justify-between gap-x-10 gap-y-6">
+        <Skeleton className="h-32 w-56 rounded-xl" />
+        <Skeleton className="h-28 w-56 rounded-t-full" />
+        <Skeleton className="h-20 w-28 rounded-xl" />
+        <Skeleton className="h-20 w-28 rounded-xl" />
+      </div>
+      <div className="grid gap-3 md:grid-cols-4 md:gap-4">
+        {[0, 1, 2, 3].map((step) => (
+          <Skeleton key={step} className="h-16 rounded-xl" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function StatBand() {
   const trpc = useTRPC();
   const stats = useQuery(trpc.stats.get.queryOptions());
   const data = useAfterHydration(stats.data);
 
-  // Reserve the height so the board does not jump when numbers arrive.
-  if (!data) return <div className="h-40" aria-busy />;
+  if (!data) {
+    return stats.isError ? (
+      <Notices error={stats.error.message} />
+    ) : (
+      <StatSkeleton />
+    );
+  }
 
   return (
     <>

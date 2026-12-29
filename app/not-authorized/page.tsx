@@ -1,4 +1,3 @@
-import { SignOutButton } from "@clerk/nextjs";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -7,6 +6,8 @@ import { readAccess } from "@/src/server/auth";
 import { readEnv } from "@/src/server/env";
 import { AppClerkProvider } from "@/src/ui/auth/AppClerkProvider";
 import { NotAuthorized } from "@/src/ui/auth/NotAuthorized";
+import { SignOutNow } from "@/src/ui/auth/SignOutNow";
+import { Busy } from "@/src/ui/loading/Skeletons";
 
 async function Forbidden() {
   await connection();
@@ -16,14 +17,7 @@ async function Forbidden() {
   return (
     <AppClerkProvider>
       <NotAuthorized userId={access.userId}>
-        <SignOutButton redirectUrl="/sign-in">
-          <button
-            type="button"
-            className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white"
-          >
-            Sign out
-          </button>
-        </SignOutButton>
+        <SignOutNow />
       </NotAuthorized>
     </AppClerkProvider>
   );
@@ -31,7 +25,7 @@ async function Forbidden() {
 
 export default function NotAuthorizedPage() {
   return (
-    <Suspense>
+    <Suspense fallback={<Busy label="Loading" className="min-h-dvh" />}>
       <Forbidden />
     </Suspense>
   );

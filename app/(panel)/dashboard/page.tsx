@@ -1,5 +1,5 @@
-import { Dashboard } from "@/src/ui/pipeline/Dashboard";
+import { Overview } from "@/src/ui/pipeline/Overview";
 
-export default function DashboardPage() {
-  return <Dashboard />;
+export default function OverviewPage() {
+  return <Overview />;
 }

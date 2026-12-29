@@ -1,6 +1,5 @@
 "use client";
 
-import { Button } from "@heroui/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,6 +18,8 @@ import {
   reversalLabel,
   stateLabel,
 } from "@/src/ui/format";
+import { PendingButton } from "@/src/ui/loading/PendingButton";
+import { DetailSkeleton } from "@/src/ui/loading/Skeletons";
 import { Notices } from "@/src/ui/Notices";
 import { Panel } from "@/src/ui/Panel";
 import { useTRPC, type Outputs } from "@/src/ui/trpc";
@@ -123,7 +124,7 @@ export function BusinessDetail({ id }: { id: string }) {
       </Link>
       <Notices error={error} />
       {!detail ? (
-        !error && <p className="text-sm text-soft">Loading...</p>
+        !error && <DetailSkeleton label="Loading the business" />
       ) : (
         <>
           <header className="flex flex-wrap items-center gap-3">
@@ -144,27 +145,25 @@ export function BusinessDetail({ id }: { id: string }) {
               </span>
             )}
             <div className="ml-auto flex gap-2">
-              <Button
+              <PendingButton
                 variant="primary"
                 className="rounded-lg"
-                isDisabled={setHandoff.isPending}
+                pending={setHandoff.isPending}
                 onPress={() =>
                   setHandoff.mutate({ id, handoff: !detail.business.handoff })
                 }
               >
                 {detail.business.handoff ? "Release chat" : "Take over"}
-              </Button>
-              <Button
+              </PendingButton>
+              <PendingButton
                 variant="outline"
                 className="rounded-lg"
-                isDisabled={
-                  markLost.isPending ||
-                  !canTransition(detail.business.state, "LOST")
-                }
+                pending={markLost.isPending}
+                isDisabled={!canTransition(detail.business.state, "LOST")}
                 onPress={() => markLost.mutate({ id })}
               >
                 Mark lost
-              </Button>
+              </PendingButton>
               <DeleteBusiness
                 detail={detail}
                 onDeleted={() => {
@@ -181,7 +180,7 @@ export function BusinessDetail({ id }: { id: string }) {
                 <Facts detail={detail} />
                 <SiteDesign
                   design={detail.design}
-                  disabled={setDesign.isPending}
+                  saving={setDesign.isPending}
                   onChoose={(design) => setDesign.mutate({ id, design })}
                 />
                 <OrderLinks detail={detail} />

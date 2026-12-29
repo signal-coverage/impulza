@@ -1,8 +1,8 @@
 "use client";
 
-import { Button } from "@heroui/react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { PendingButton } from "@/src/ui/loading/PendingButton";
 import { Notices } from "@/src/ui/Notices";
 import { Panel } from "@/src/ui/Panel";
 import { useTRPC, type Outputs } from "@/src/ui/trpc";
@@ -51,25 +51,26 @@ export function DemoTools({ detail }: { detail: Detail }) {
               ? "The chat is taken over: release it so the agent answers."
               : "Once the preview is sent, try “Me gusta, quiero pagar”."}
           </p>
-          <Button
+          <PendingButton
             type="submit"
             variant="outline"
             className="justify-self-end rounded-lg"
-            isDisabled={reply.isPending || !body.trim()}
+            pending={reply.isPending}
+            isDisabled={!reply.isPending && !body.trim()}
           >
             Simulate client reply
-          </Button>
+          </PendingButton>
         </form>
       )}
       {payable && (
-        <Button
+        <PendingButton
           variant="outline"
           className="justify-self-start rounded-lg"
-          isDisabled={payment.isPending}
+          pending={payment.isPending}
           onPress={() => payment.mutate({ id: business.id })}
         >
           Simulate payment
-        </Button>
+        </PendingButton>
       )}
       <Notices error={(reply.error ?? payment.error)?.message} />
     </Panel>

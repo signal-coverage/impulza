@@ -5,7 +5,10 @@ import {
   createFakePlaces,
   fixedClock,
 } from "@/src/adapters/memory/fakes";
-import { createMemoryStore, type MemoryData } from "@/src/adapters/memory/store";
+import {
+  createMemoryStore,
+  type MemoryData,
+} from "@/src/adapters/memory/store";
 import type { Business, BusinessState, SiteData } from "@/src/domain/types";
 import type { SiteAuditor } from "@/src/ports/auditor";
 import type { PlaceSummary } from "@/src/ports/places";
@@ -92,6 +95,7 @@ describe("access", () => {
     const { api, store } = setup({}, undefined, false);
     const calls = [
       () => api.pipeline.list(),
+      () => api.pipeline.matching(),
       () => api.business.get({ id: "a" }),
       () => api.business.setHandoff({ id: "a", handoff: true }),
       () => api.business.markLost({ id: "a" }),
@@ -110,6 +114,21 @@ describe("access", () => {
       () => api.business.simulatePayment({ id: "a" }),
       () => api.business.resume({ id: "a" }),
       () => api.templates.get(),
+      () =>
+        api.templates.create({
+          name: "a",
+          language: "es_AR",
+          category: "MARKETING",
+          body: "Hola {{1}}.",
+          example: "La Espiga",
+        }),
+      () =>
+        api.templates.edit({
+          id: "a",
+          category: "MARKETING",
+          body: "Hola {{1}}.",
+          example: "La Espiga",
+        }),
       () => api.templates.choose({ purpose: "FIRST", template: null }),
     ];
     for (const call of calls) {
@@ -209,6 +228,81 @@ describe("run.findNow", () => {
     await expect(setup().api.run.findNow()).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
+  });
+});
+
+describe("pipeline.matching", () => {
+  const many = Array.from({ length: 25 }, (_, i) =>
+    business(`n${i}`, "CONTACTED"),
+  );
+  const order = (
+    id: string,
+    businessId: string,
+    status: "PENDING" | "PAID",
+  ) => ({
+    id,
+    businessId,
+    amountArs: 1000,
+    status,
+    preferenceId: null,
+    paymentId: null,
+    paymentUrl: null,
+    downloadToken: `d-${id}`,
+    createdAt: now,
+  });
+
+  it("gives every match, past the first page and with no billed lookup", async () => {
+    const { api, details } = setup({ businesses: many });
+    const matches = await api.pipeline.matching();
+    expect(matches).toHaveLength(25);
+    expect(matches[0]).toEqual({
+      id: "n0",
+      label: "+5491100000001",
+      state: "CONTACTED",
+      orderStatus: null,
+    });
+    expect(details).toHaveLength(0);
+  });
+
+  it("keeps to the tab and the filters on screen", async () => {
+    const { api } = setup({
+      businesses: [
+        business("a", "CONTACTED"),
+        business("b", "REPLIED"),
+        business("c", "CONTACTED", { zone: "Almagro" }),
+        business("d", "CONTACTED", {
+          siteData: { name: "La Espiga" } as SiteData,
+        }),
+      ],
+    });
+    const ids = async (input: Parameters<typeof api.pipeline.matching>[0]) =>
+      (await api.pipeline.matching(input)).map((match) => match.id);
+    const filters = { query: "", offer: "", category: "", zone: "" } as const;
+
+    expect(await ids({ show: "CONTACTED" })).toEqual(["a", "c", "d"]);
+    expect(
+      await ids({
+        show: "CONTACTED",
+        filters: { ...filters, zone: "Almagro" },
+      }),
+    ).toEqual(["c"]);
+    expect(await ids({ filters: { ...filters, query: "espiga" } })).toEqual([
+      "d",
+    ]);
+  });
+
+  it("says what each one has at stake with its latest order", async () => {
+    const { api } = setup({
+      businesses: [
+        business("a", "PREVIEW_SENT"),
+        business("b", "PAID", { siteData: { name: "La Espiga" } as SiteData }),
+      ],
+      orders: [order("o1", "a", "PENDING"), order("o2", "b", "PAID")],
+    });
+    expect(await api.pipeline.matching()).toMatchObject([
+      { id: "a", orderStatus: "PENDING" },
+      { id: "b", label: "La Espiga", orderStatus: "PAID" },
+    ]);
   });
 });
 
@@ -325,10 +419,9 @@ describe("settings", () => {
   it("returns settings and configured services", async () => {
     const result = await api.settings.get();
     expect(result.settings).toMatchObject({ paused: true, dailyCap: 10 });
-    expect(result.services).toContainEqual({
-      name: "Anthropic",
-      configured: false,
-    });
+    expect(result.services).toContainEqual(
+      expect.objectContaining({ name: "Anthropic", configured: false }),
+    );
   });
 
   it("saves valid settings and normalizes the test recipient", async () => {
@@ -588,8 +681,14 @@ describe("business.resume", () => {
   });
 
   it.each([
-    ["the number opted out", { optOuts: [{ phone: "+5491100000001", createdAt: ago(1) }] }],
-    ["the client wrote today", { messages: [sent, { ...said, createdAt: ago(1) }] }],
+    [
+      "the number opted out",
+      { optOuts: [{ phone: "+5491100000001", createdAt: ago(1) }] },
+    ],
+    [
+      "the client wrote today",
+      { messages: [sent, { ...said, createdAt: ago(1) }] },
+    ],
   ])("is not offered when %s", async (_, overrides) => {
     const { api } = setup(data(overrides));
     expect(await view(api)).toBeNull();
@@ -731,5 +830,60 @@ describe("site design", () => {
     await expect(
       api.business.setDesign({ id: "x", design: "BOLD" }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("templates", () => {
+  const draft = {
+    name: "nueva",
+    language: "es_AR",
+    category: "MARKETING" as const,
+    body: "Hola {{1}}, soy Zoe.",
+    example: "La Espiga",
+  };
+
+  it("creates one and lists it for review", async () => {
+    const { api } = setup();
+    expect(await api.templates.create(draft)).toEqual({ status: "PENDING" });
+    const { available } = await api.templates.get();
+    expect(available?.find((t) => t.name === "nueva")).toMatchObject({
+      status: "PENDING",
+      content: { header: "", footer: "" },
+    });
+  });
+
+  it("edits an approved one", async () => {
+    const { api } = setup();
+    const before = (await api.templates.get()).available![0];
+    await api.templates.edit({
+      ...draft,
+      id: before.id,
+      footer: "Zoe, de Impulza",
+    });
+    const after = (await api.templates.get()).available![0];
+    expect(after.text).toBe("Hola {{1}}, soy Zoe.\n\nZoe, de Impulza");
+  });
+
+  it.each([
+    ["a name with capitals", { name: "Nueva" }, /lowercase/],
+    ["a body without the name", { body: "Hola." }, /\{\{1\}\}/],
+    ["a category that is not offered", { category: "AUTHENTICATION" }, /./],
+  ])("rejects %s with a sentence for the panel", async (_, patch, message) => {
+    const { api } = setup();
+    await expect(
+      api.templates.create({ ...draft, ...patch } as never),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringMatching(message),
+    });
+  });
+
+  it("shows why Meta refused one", async () => {
+    const { api } = setup();
+    await api.templates.create(draft);
+    await expect(api.templates.create(draft)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("Meta refused the template."),
+    });
   });
 });
