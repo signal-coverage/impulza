@@ -9,8 +9,25 @@ import type { Env } from "@/src/server/env";
 const answer = (status: number) => new Response(null, { status });
 
 /**
- * Only the signed order id is taken from the notification. A failure throws,
- * so Mercado Pago delivers again; confirming is idempotent.
+ * A chargeback notification is signed with its own id and carries the order in
+ * the body. The body is not signed, so it only says which order to read back.
+ */
+async function chargedBackOrderId(
+  request: Request,
+  signedId: string,
+): Promise<string> {
+  const body: { data?: { id?: unknown } } | null = await request.json();
+  const id = body?.data?.id;
+  if (typeof id !== "string" || !id.startsWith("ORD")) {
+    throw new Error(`Chargeback ${signedId} names no order`);
+  }
+  return id;
+}
+
+/**
+ * Only an order id is taken from the notification, and everything about it is
+ * read from Mercado Pago. A failure throws, so Mercado Pago delivers again;
+ * confirming is idempotent.
  */
 export async function receivePaymentWebhook(
   deps: {
@@ -33,6 +50,10 @@ export async function receivePaymentWebhook(
     secret,
   });
   if (!signed) return answer(401);
-  if (query.get("type") === "order") await confirmPayment(deps, dataId!);
+  const type = query.get("type");
+  if (type === "order") await confirmPayment(deps, dataId!);
+  if (type === "topic_chargebacks_wh") {
+    await confirmPayment(deps, await chargedBackOrderId(request, dataId!));
+  }
   return answer(200);
 }
