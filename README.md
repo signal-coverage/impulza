@@ -318,7 +318,7 @@ To test, Mercado Pago may refuse any email that does not end in `@testuser.com` 
 
 ### Refunds and chargebacks
 
-Refunds are made in Mercado Pago. Each notification makes the app read the order again, and:
+Refunds are made in Mercado Pago. Each notification makes the app read the order again. A chargeback notification (`topic_chargebacks_wh`) is signed with the case number, so the order id is taken from its body, as Mercado Pago's Orders API documentation shows it. If it names no order, the webhook fails and Mercado Pago sends it again. Then:
 
 | The order says | Recorded as | Site not sent yet |
 | --- | --- | --- |

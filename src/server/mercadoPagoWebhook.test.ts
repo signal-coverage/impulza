@@ -125,6 +125,103 @@ describe("receivePaymentWebhook", () => {
     );
   });
 
+  describe("chargeback notifications", () => {
+    const ORDER_ID = "ORD01ABC";
+    const CASE_ID = "234000062890459000";
+
+    /** Signed with the case id; the order only comes in the body. */
+    function chargeback(data: unknown, signedId = CASE_ID) {
+      const manifest = `id:${signedId};request-id:req-1;ts:1700000000;`;
+      const hash = createHmac("sha256", "mp-secret")
+        .update(manifest)
+        .digest("hex");
+      return new Request(
+        `https://crm.example.com/api/webhooks/mercadopago?data.id=${CASE_ID}&type=topic_chargebacks_wh`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            action: "order.charged_back",
+            type: "order",
+            data,
+          }),
+          headers: {
+            "x-signature": `ts=1700000000,v1=${hash}`,
+            "x-request-id": "req-1",
+          },
+        },
+      );
+    }
+
+    /** A sale paid under an order id like Mercado Pago's, then disputed. */
+    async function disputed() {
+      const { deps, payments } = setup();
+      const fake = payments.approve(order);
+      const read = payments.getCheckout.bind(payments);
+      const lookup = vi
+        .spyOn(payments, "getCheckout")
+        .mockImplementation((id) => read(id === ORDER_ID ? fake : id));
+      await receivePaymentWebhook(deps, notify(ORDER_ID));
+      payments.change(fake, {
+        status: "CLOSED",
+        reversal: { kind: "CHARGED_BACK", amountArs: 1000 },
+      });
+      return { deps, lookup };
+    }
+
+    it("records the reversal on the sale of the order in the body", async () => {
+      const { deps } = await disputed();
+      const response = await receivePaymentWebhook(
+        deps,
+        chargeback({ id: ORDER_ID }),
+      );
+      expect(response.status).toBe(200);
+      expect((await deps.store.getOrder("o1"))?.reversal).toMatchObject({
+        kind: "CHARGED_BACK",
+        amountArs: 1000,
+      });
+    });
+
+    it("records it once when delivered twice", async () => {
+      const { deps } = await disputed();
+      const record = vi.spyOn(deps.store, "recordReversal");
+      await receivePaymentWebhook(deps, chargeback({ id: ORDER_ID }));
+      await receivePaymentWebhook(deps, chargeback({ id: ORDER_ID }));
+      expect(record).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails loudly when the order cannot be read", async () => {
+      const { deps, lookup } = await disputed();
+      lookup.mockRejectedValue(new Error("down"));
+      await expect(
+        receivePaymentWebhook(deps, chargeback({ id: ORDER_ID })),
+      ).rejects.toThrow("down");
+    });
+
+    it.each([
+      // The shape documented for the older Payments API.
+      ["names a payment only", { id: 233000061680860000, payment_id: 8196 }],
+      ["carries no data", undefined],
+    ])("fails loudly when the body %s", async (_, data) => {
+      const { deps, lookup } = await disputed();
+      lookup.mockClear();
+      await expect(
+        receivePaymentWebhook(deps, chargeback(data)),
+      ).rejects.toThrow(CASE_ID);
+      expect(lookup).not.toHaveBeenCalled();
+    });
+
+    it("answers 401 to a signature for another case", async () => {
+      const { deps, lookup } = await disputed();
+      lookup.mockClear();
+      const response = await receivePaymentWebhook(
+        deps,
+        chargeback({ id: ORDER_ID }, "999"),
+      );
+      expect(response.status).toBe(401);
+      expect(lookup).not.toHaveBeenCalled();
+    });
+  });
+
   it("is unavailable without the webhook secret", async () => {
     const { deps } = setup();
     const response = await receivePaymentWebhook(
