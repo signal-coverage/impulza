@@ -54,6 +54,7 @@ export const UserIcon = icon(
   </>,
 );
 export const PlusIcon = icon(<path d="M12 5v14M5 12h14" />);
+export const CloseIcon = icon(<path d="M6 6l12 12M18 6 6 18" />);
 export const ArrowRightIcon = icon(<path d="M4 12h16M14 6l6 6-6 6" />);
 export const SwapIcon = icon(
   <path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4" />,

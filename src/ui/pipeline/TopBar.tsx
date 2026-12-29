@@ -3,8 +3,9 @@
 import { Button, Dropdown, Popover, Spinner } from "@heroui/react";
 import { FilterIcon, SearchIcon, SortIcon } from "@/src/ui/icons";
 import { NO_FILTERS, type Filters, type Sort } from "@/src/domain/pipeline";
+import { FilterSelect } from "@/src/ui/pipeline/FilterSelect";
 import { PageActions } from "@/src/ui/pipeline/PageActions";
-import { SORTS } from "@/src/ui/pipeline/view";
+import { asOptions, OFFERS, SORTS } from "@/src/ui/pipeline/view";
 
 /** What the filters can choose from. */
 export interface FilterOptions {
@@ -13,39 +14,6 @@ export interface FilterOptions {
 }
 
 const trigger = "gap-2 bg-transparent px-3 text-sm font-medium";
-
-function FilterSelect({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: Array<[string, string]>;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="grid gap-1 text-xs text-soft">
-      {label}
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="rounded-lg border border-line bg-white px-2 py-1.5 text-sm text-ink"
-      >
-        <option value="">All</option>
-        {options.map(([option, text]) => (
-          <option key={option} value={option}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-const asOptions = (values: string[]) =>
-  values.map((value): [string, string] => [value, value]);
 
 function FilterMenu({
   options,
@@ -71,10 +39,7 @@ function FilterMenu({
           <FilterSelect
             label="Offer"
             value={filters.offer}
-            options={[
-              ["LANDING", "Landing page"],
-              ["REDESIGN", "Redesign"],
-            ]}
+            options={OFFERS}
             onChange={(offer) =>
               onChange({ ...filters, offer: offer as Filters["offer"] })
             }
@@ -117,7 +82,8 @@ export function TopBar({
   finding,
   updating,
 }: {
-  options: FilterOptions;
+  /** Of the filters menu. Absent where the page has its filters elsewhere. */
+  options?: FilterOptions;
   filters: Filters;
   onFilters: (filters: Filters) => void;
   sort: Sort;
@@ -174,7 +140,9 @@ export function TopBar({
           </Dropdown.Menu>
         </Dropdown.Popover>
       </Dropdown>
-      <FilterMenu options={options} filters={filters} onChange={onFilters} />
+      {options && (
+        <FilterMenu options={options} filters={filters} onChange={onFilters} />
+      )}
       <PageActions onFind={onFind} finding={finding} />
     </header>
   );

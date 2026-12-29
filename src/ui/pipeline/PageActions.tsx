@@ -71,7 +71,7 @@ function SignedInOwnerMenu() {
 }
 
 // Inlined at build time; useClerk only works under ClerkProvider.
-const OwnerMenu = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
+export const OwnerMenu = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
   ? SignedInOwnerMenu
   : OwnerDropdown;
 

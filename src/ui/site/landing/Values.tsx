@@ -1,4 +1,5 @@
-import { HEADING, SECTION } from "@/src/ui/site/styles";
+import { Display, order } from "@/src/ui/site/landing/Display";
+import { SECTION } from "@/src/ui/site/styles";
 
 // Each one is something the product really does: change them together.
 const VALUES = [
@@ -30,22 +31,18 @@ const VALUES = [
 
 export function Values() {
   return (
-    <section id="values" className={`${SECTION} pt-24 md:pt-36`}>
-      <div className="rounded-[2rem] bg-mist p-3 md:rounded-[2.5rem] md:p-6">
-        <div className="rounded-3xl bg-white p-6 md:p-12">
-          <h2 className={`${HEADING} max-w-2xl`}>En qué creemos</h2>
-          <ul className="mt-10 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-            {VALUES.map(([title, text]) => (
-              <li key={title} className="border-t-2 border-impulse pt-5">
-                <h3 className="font-display text-2xl leading-tight font-semibold tracking-tight text-balance">
-                  {title}
-                </h3>
-                <p className="mt-3 text-soft">{text}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+    <section id="values" className={`anchor ${SECTION} py-24 md:py-32`}>
+      <Display lines={["En qué creemos"]} className="text-center" />
+      <ul className="mt-14 grid gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+        {VALUES.map(([title, text], index) => (
+          <li key={title} data-reveal="up" style={order(index % 3)}>
+            <div className="value h-full px-6">
+              <h3 className="display text-4xl">{title}</h3>
+              <p className="mt-4 text-soft">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

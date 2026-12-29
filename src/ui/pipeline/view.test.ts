@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { COLUMNS, missingNames } from "@/src/ui/pipeline/view";
+import { NO_FILTERS } from "@/src/domain/pipeline";
+import {
+  COLUMNS,
+  filterChoices,
+  missingNames,
+  pickTarget,
+} from "@/src/ui/pipeline/view";
 
 describe("columns", () => {
   it("maps each column to the businesses it lists", () => {
@@ -29,5 +35,33 @@ describe("missingNames", () => {
     ["names are not used", 3, { query: " ", sort: "newest" as const }],
   ])("says nothing when %s", (_, unnamed, used) => {
     expect(missingNames(unnamed, used)).toBeNull();
+  });
+});
+
+describe("filterChoices", () => {
+  it("offers what businesses and targets have, once and in order", () => {
+    expect(
+      filterChoices(["panadería", "kiosco"], ["panadería", "florería"], ""),
+    ).toEqual(["florería", "kiosco", "panadería"]);
+  });
+
+  it("keeps the current choice, even if nothing has it anymore", () => {
+    expect(filterChoices(["kiosco"], [], "gimnasio")).toEqual([
+      "gimnasio",
+      "kiosco",
+    ]);
+  });
+});
+
+describe("pickTarget", () => {
+  const target = { category: "panadería", zone: "Palermo" };
+  const filters = { ...NO_FILTERS, query: "sol", offer: "LANDING" as const };
+
+  it("filters by its category and zone, keeping the rest", () => {
+    expect(pickTarget(filters, target)).toEqual({ ...filters, ...target });
+  });
+
+  it("lets go of the one already picked", () => {
+    expect(pickTarget({ ...filters, ...target }, target)).toEqual(filters);
   });
 });

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "@/src/ports/store";
 import type { AppRouter } from "@/src/server/trpc/router";
 import { StatBand } from "@/src/ui/pipeline/StatBand";
-import { SearchSettings } from "@/src/ui/settings/SearchSettings";
+import { OutreachSettings } from "@/src/ui/settings/OutreachSettings";
 import { ServicesView } from "@/src/ui/settings/ServicesView";
 import { Sidebar } from "@/src/ui/Sidebar";
 import { TRPCProvider } from "@/src/ui/trpc";
@@ -72,9 +72,10 @@ describe("first render with data already cached", () => {
   });
 
   it("keeps the settings pages loading", () => {
-    const search = renderWithFullCache(<SearchSettings />);
-    expect(search).toContain('aria-busy="true"');
-    expect(search).not.toContain("Outreach and prices");
+    const outreach = renderWithFullCache(<OutreachSettings />);
+    expect(outreach).toMatch(/<h1[^>]*>Outreach &amp; prices<\/h1>/);
+    expect(outreach).toContain('aria-busy="true"');
+    expect(outreach).not.toContain("Sending and prices");
 
     const services = renderWithFullCache(<ServicesView />);
     expect(services).toContain('aria-busy="true"');

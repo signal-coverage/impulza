@@ -3,9 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import PublicLayout, {
   metadata as layoutMetadata,
 } from "@/app/(public)/layout";
-import LandingPage, {
-  metadata as landingMetadata,
-} from "@/app/(public)/page";
+import LandingPage, { metadata as landingMetadata } from "@/app/(public)/page";
 import PrivacyPage, {
   metadata as privacyMetadata,
 } from "@/app/(public)/privacy/page";
@@ -233,29 +231,91 @@ describe("the landing page", () => {
     expect(values).toContain("Un no es un no");
   });
 
-  // Native disclosure: it opens and closes with no script.
-  it("walks through the five steps in an accordion", () => {
-    const steps = landing().match(/<details[^>]*name="how"[^>]*>/g) ?? [];
-    expect(steps).toHaveLength(5);
-    expect(steps.filter((step) => step.includes("open"))).toEqual([steps[0]]);
+  it("walks through the five steps in order, all of them readable", () => {
+    const [, list] = landing().split(/<ol[^>]*aria-label="Pasos"[^>]*>/);
+    const steps = list.split("</ol>")[0];
+    const titles = [...steps.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map(
+      (match) => match[1],
+    );
+    expect(titles).toEqual([
+      "Te escribimos por WhatsApp",
+      "Le contás de tu negocio",
+      "Mirás la propuesta",
+      "Si te gusta, pagás",
+      "Descargás tu sitio",
+    ]);
   });
 
-  it("links its navigation to sections that exist", () => {
-    const html = landing();
-    for (const id of ["how-it-works", "included", "values"]) {
-      expect(html).toContain(`href="/#${id}"`);
-      expect(html).toContain(`id="${id}"`);
-    }
-  });
+  // The menu reads in the order the page scrolls, in the header and the footer.
+  it.each(["Principal", "Pie de página"])(
+    "lists the sections of the %s menu in the order of the page",
+    (menu) => {
+      const html = landing();
+      const nav = html.split(`aria-label="${menu}"`)[1].split("</nav>")[0];
+      const ids = [...nav.matchAll(/href="\/#([^"]+)"/g)].map(
+        (match) => match[1],
+      );
+      expect(ids.length).toBeGreaterThanOrEqual(3);
+      const positions = ids.map((id) => html.indexOf(`id="${id}"`));
+      expect(positions).not.toContain(-1);
+      expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    },
+  );
+
+  const imagesOf = (html: string) => html.match(/<img[^>]*>/g) ?? [];
+  const described = (photo: string) => !/ alt=""/.test(photo);
 
   it("shows photos, each with its size and a description in English", () => {
-    const photos = landing().match(/<img[^>]*>/g) ?? [];
-    expect(photos).toHaveLength(4);
+    const photos = imagesOf(landing()).filter(described);
+    expect(photos.length).toBeGreaterThanOrEqual(8);
     for (const photo of photos) {
       expect(photo).toMatch(/ alt="[A-Z][^"]{20,}"/);
       expect(photo).toContain(' lang="en"');
       expect(photo).toContain(" sizes=");
-      expect(photo).toContain('loading="lazy"');
+    }
+  });
+
+  // Only the opening photo is on screen when the page arrives.
+  it("loads the opening photo first and the rest as they are reached", () => {
+    const [opening = "", ...rest] = imagesOf(landing());
+    expect(opening.toLowerCase()).toContain('fetchpriority="high"');
+    expect(opening).not.toContain('loading="lazy"');
+    for (const photo of rest) expect(photo).toContain('loading="lazy"');
+  });
+
+  // A strip that goes round needs a second copy, which is not read out again.
+  it("repeats moving strips for the eye only", () => {
+    const html = landing();
+    const copies = html.match(/<ul[^>]*data-copy[^>]*>[\s\S]*?<\/ul>/g) ?? [];
+    expect(copies.length).toBeGreaterThanOrEqual(2);
+    for (const copy of copies) {
+      expect(copy.split(">")[0]).toContain("aria-hidden");
+    }
+    const outside = copies.reduce((rest, copy) => rest.replace(copy, ""), html);
+    expect(imagesOf(outside).every(described)).toBe(true);
+  });
+
+  // Motion hides things only once a script is there to show them.
+  it("sends everything visible, for readers without scripts", () => {
+    expect(landing()).not.toContain("data-reveal-state");
+  });
+
+  it("says what is included, what is not, and how to stop the messages", () => {
+    // A headline is one span per line: read the spacing as a visitor would.
+    const text = textOf(landing()).replace(/\s+/g, " ");
+    for (const words of [
+      "Los archivos son tuyos",
+      "Qué no incluye",
+      "El alojamiento",
+      "El dominio",
+      "Una tienda online",
+      "¿Te llegó un mensaje nuestro?",
+      "BAJA",
+      "Qué hacemos con tus datos",
+      "Pedir que los borremos",
+      "Ejemplo de conversación",
+    ]) {
+      expect(text).toContain(words);
     }
   });
 

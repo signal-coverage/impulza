@@ -13,6 +13,19 @@ async function openBusiness(page: Page, show: string, name: string) {
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 }
 
+async function addTarget(page: Page, category: string, zone: string) {
+  const form = page.getByRole("form", { name: "Add a search target" });
+  if (!(await form.isVisible())) {
+    await page.getByRole("button", { name: "New target" }).click();
+  }
+  await form.getByLabel("Category").fill(category);
+  await form.getByLabel("Zone").fill(zone);
+  await form.getByRole("button", { name: "Add target" }).click();
+  await expect(
+    page.getByText(`${category} · ${zone}`, { exact: true }),
+  ).toBeVisible();
+}
+
 async function replyAsClient(page: Page, body: string) {
   await page.getByLabel("Write as the client").fill(body);
   await page.getByRole("button", { name: "Simulate client reply" }).click();
@@ -23,15 +36,16 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
   page.on("pageerror", (error) => errors.push(error.message));
 
   await test.step("add a search target", async () => {
-    await page.goto("/settings");
-    await page.getByLabel("Category").fill("florería");
-    await page.getByLabel("Zone").fill("Almagro");
-    await page.getByRole("button", { name: "Add target" }).click();
-    await expect(page.getByText("florería · Almagro")).toBeVisible();
+    await page.goto("/businesses");
+    await addTarget(page, "florería", "Almagro");
+    // Never searched, so it is its turn.
+    await expect(
+      page.getByText("Next search: florería · Almagro"),
+    ).toBeVisible();
   });
 
   await test.step("find candidates", async () => {
-    await page.goto("/dashboard");
+    await page.goto("/dashboard/board");
     await page.getByRole("button", { name: "Find businesses" }).click();
     // Leaving the page before the answer would cancel the request.
     await expect(
@@ -43,6 +57,12 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
 
   await test.step("unpause and send today's messages", async () => {
     await page.goto("/settings");
+    await expect(
+      page.getByRole("heading", { name: "Outreach & prices", level: 1 }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Search queue" }),
+    ).toHaveCount(0);
     await page.getByText("Paused", { exact: true }).click();
     await expect(page.getByText("Sending enabled")).toBeVisible();
     await page.getByRole("button", { name: "Send today's messages" }).click();
@@ -60,10 +80,76 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
     await expect(column.getByRole("button", { name: /^12 / })).toBeVisible();
 
     await page.goto("/businesses");
-    const rows = page.getByRole("main").getByRole("listitem");
+    const rows = page
+      .getByRole("list", { name: "Businesses" })
+      .getByRole("listitem");
     await expect(rows).toHaveCount(10);
     await page.getByRole("button", { name: "Show more" }).click();
     await expect(rows).toHaveCount(20);
+  });
+
+  await test.step("filter the list from the toolbar", async () => {
+    await page.goto("/businesses");
+    const rows = page
+      .getByRole("list", { name: "Businesses" })
+      .getByRole("listitem");
+    const toolbar = page.getByRole("region", {
+      name: "Search queue and filters",
+    });
+    const category = toolbar.getByRole("combobox", { name: /^Category/ });
+    const zone = toolbar.getByRole("combobox", { name: /^Zone/ });
+    const clear = toolbar.getByRole("button", { name: "Clear filters" });
+    const target = toolbar.getByRole("button", {
+      name: /^florería · Almagro/,
+    });
+    await expect(clear).toBeDisabled();
+
+    await target.click();
+    await expect(target).toHaveAttribute("aria-pressed", "true");
+    await expect(category).toHaveValue("florería");
+    await expect(zone).toHaveValue("Almagro");
+    await expect(rows).toHaveCount(6);
+    await page.getByText("Select all 6 matching").click();
+    await expect(page.getByText("6 selected")).toBeVisible();
+
+    // Kept on another tab, where the selection starts empty.
+    await page
+      .getByRole("navigation", { name: "State" })
+      .getByRole("link", { name: /^Contacted/ })
+      .click();
+    await expect(page).toHaveURL(/show=CONTACTED/);
+    await expect(category).toHaveValue("florería");
+    await expect(page.getByText("6 selected")).toBeHidden();
+    await expect(
+      page.getByRole("link", { name: FOUND, exact: true }),
+    ).toBeVisible();
+
+    await zone.selectOption("Palermo");
+    await expect(page.getByText("No businesses match.")).toBeVisible();
+    await expect(page.getByText("Select all 0 matching")).toBeVisible();
+    await expect(target).toHaveAttribute("aria-pressed", "false");
+
+    await clear.click();
+    await expect(category).toHaveValue("");
+    await expect(rows).toHaveCount(10);
+  });
+
+  await test.step("pause, resume and remove a target", async () => {
+    await addTarget(page, "bazar", "Boedo");
+    const active = page.getByRole("switch", { name: "Search bazar in Boedo" });
+    const chip = page
+      .getByRole("list", { name: "Search targets" })
+      .getByRole("listitem")
+      .filter({ hasText: "bazar · Boedo" });
+    // The switch itself is off screen: its control takes the press.
+    await chip.locator('[data-slot="switch-control"]').click();
+    await expect(active).not.toBeChecked();
+    await expect(chip).toContainText("Paused");
+    await chip.locator('[data-slot="switch-control"]').click();
+    await expect(active).toBeChecked();
+    await expect(chip).not.toContainText("Paused");
+    await page.getByRole("button", { name: "Remove bazar in Boedo" }).click();
+    await expect(chip).toHaveCount(0);
   });
 
   await test.step("choose the look of the site", async () => {
@@ -175,6 +261,24 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
   });
 
   expect(errors).toEqual([]);
+});
+
+test("fits the businesses page on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/businesses");
+  await expect(
+    page.getByRole("list", { name: "Search targets" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "New target" }).click();
+  await expect(
+    page.getByRole("form", { name: "Add a search target" }),
+  ).toBeVisible();
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
 });
 
 test("chooses templates, follows up and resumes in demo mode", async ({

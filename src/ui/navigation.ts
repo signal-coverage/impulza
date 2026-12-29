@@ -20,7 +20,7 @@ export const SECTIONS = [
     label: "Settings",
     Icon: SettingsIcon,
     pages: [
-      { href: "/settings", label: "Search & prices" },
+      { href: "/settings", label: "Outreach & prices" },
       { href: "/settings/templates", label: "Templates" },
       { href: "/settings/services", label: "Services" },
     ],

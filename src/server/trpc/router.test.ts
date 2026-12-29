@@ -227,6 +227,7 @@ describe("run.findNow", () => {
   it("asks for a search target when there is none", async () => {
     await expect(setup().api.run.findNow()).rejects.toMatchObject({
       code: "BAD_REQUEST",
+      message: "Add an active search target on the Businesses page first",
     });
   });
 });
