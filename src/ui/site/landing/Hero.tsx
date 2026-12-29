@@ -12,10 +12,10 @@ import {
 export function Hero({ contact }: { contact: PublicContact }) {
   return (
     <section className={`${SECTION} pt-14 md:pt-24`}>
-      <h1 className="max-w-5xl font-display text-[clamp(3.25rem,11.5vw,8.75rem)] leading-[0.92] font-semibold tracking-[-0.045em] text-balance">
+      <h1 className="hero-title max-w-5xl font-display text-[clamp(3.25rem,11.5vw,8.75rem)] leading-[0.92] font-semibold tracking-[-0.045em] text-balance">
         Dale impulso a tu negocio
       </h1>
-      <div className="mt-8 grid items-end gap-8 md:grid-cols-[1.4fr_1fr]">
+      <div className="hero-follow mt-8 grid items-end gap-8 md:grid-cols-[1.4fr_1fr]">
         <p className="max-w-xl text-lg leading-relaxed text-soft md:text-xl">
           En Impulza armamos la página web de tu negocio, o mejoramos la que ya
           tenés. Todo se charla por WhatsApp con Zoe, nuestra asistente virtual,

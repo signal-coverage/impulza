@@ -32,7 +32,7 @@ function Rise() {
       {STEPS.map(([title], index) => (
         <span
           key={title}
-          className="flex-1 rounded-t-full bg-impulse"
+          className="rise-bar flex-1 rounded-t-full bg-impulse"
           style={{
             height: `${(index + 1) * (100 / STEPS.length)}%`,
             opacity: 0.35 + index * 0.1625,

@@ -1,9 +1,10 @@
+import { Spinner } from "@heroui/react";
 import { DESIGN_IDS, DESIGN_LABELS, type DesignId } from "@/src/domain/design";
 
 /** The owner's override of the look of this business's website. */
 export function SiteDesign({
   design,
-  disabled,
+  saving,
   onChoose,
 }: {
   design: {
@@ -11,16 +12,19 @@ export function SiteDesign({
     automatic: DesignId;
     sent: DesignId | null;
   };
-  disabled: boolean;
+  saving: boolean;
   onChoose: (design: DesignId | null) => void;
 }) {
   return (
     <div className="mt-4 grid gap-1">
       <label className="grid gap-1 text-xs text-soft">
-        Website design
+        <span className="flex items-center gap-2">
+          Website design
+          {saving && <Spinner size="sm" color="current" />}
+        </span>
         <select
           value={design.chosen ?? ""}
-          disabled={disabled}
+          disabled={saving}
           onChange={(event) =>
             onChoose(DESIGN_IDS.find((id) => id === event.target.value) ?? null)
           }

@@ -57,11 +57,17 @@ describe.each([
   ["landing", landing],
   ["privacy policy", privacy],
 ])("the %s page", (_, page) => {
-  it("leads to the privacy policy and the panel", () => {
+  it("leads to the privacy policy", () => {
     const html = page();
     expect(html).toContain('href="/privacy"');
     expect(html).toContain('href="/privacy#data-deletion"');
-    expect(html).toContain('href="/dashboard"');
+  });
+
+  // Nobody is invited in from the public site.
+  it("offers no way into the app", () => {
+    const html = page();
+    expect(html).not.toMatch(/href="\/(dashboard|sign-in|sign-up)/);
+    expect(html).not.toContain("Acceso al panel");
   });
 
   it("reads completely without contact details", () => {
@@ -240,6 +246,25 @@ describe("the landing page", () => {
       expect(html).toContain(`href="/#${id}"`);
       expect(html).toContain(`id="${id}"`);
     }
+  });
+
+  it("shows photos, each with its size and a description in English", () => {
+    const photos = landing().match(/<img[^>]*>/g) ?? [];
+    expect(photos).toHaveLength(4);
+    for (const photo of photos) {
+      expect(photo).toMatch(/ alt="[A-Z][^"]{20,}"/);
+      expect(photo).toContain(' lang="en"');
+      expect(photo).toContain(" sizes=");
+      expect(photo).toContain('loading="lazy"');
+    }
+  });
+
+  it("credits the photos to Freepik, on the page that shows them", () => {
+    const html = landing();
+    expect(html).toMatch(
+      /<a[^>]*href="https:\/\/www\.freepik\.com"[^>]*>Imágenes de Freepik<\/a>/,
+    );
+    expect(privacy()).not.toContain("freepik");
   });
 
   // There are no clients yet: nothing may suggest otherwise.

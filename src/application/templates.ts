@@ -4,6 +4,15 @@
  * Impulza's own.
  */
 import { DEFAULT_TEMPLATES } from "@/src/domain/messages";
+import {
+  contentProblems,
+  draftProblems,
+  editProblem,
+  trimmedContent,
+  type TemplateCategory,
+  type TemplateContent,
+  type TemplateDraft,
+} from "@/src/domain/template";
 import type {
   Settings,
   TemplatePurpose,
@@ -77,6 +86,26 @@ export interface Templates {
   overview(settings: Settings): Promise<TemplateOverview>;
   /** Fresh from Meta. Throws when it does not give it. */
   list(): Promise<MessageTemplate[]>;
+  /** Sends a new one to Meta for review. Returns the status it starts with. */
+  create(draft: TemplateDraft): Promise<{ status: string }>;
+  /** Replaces the content of one on the account, where Meta allows it. */
+  edit(id: string, changes: TemplateEdit): Promise<void>;
+}
+
+export interface TemplateEdit extends TemplateContent {
+  category: TemplateCategory;
+}
+
+/** A template this app or Meta's rules do not allow. For the panel. */
+export class TemplateRuleError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TemplateRuleError";
+  }
+}
+
+function refuse(problems: string[]): void {
+  if (problems.length > 0) throw new TemplateRuleError(problems.join(" "));
 }
 
 export interface TemplateOverview {
@@ -140,8 +169,45 @@ export function createTemplates({
     }
   }
 
+  const connected = () => {
+    if (!catalog) throw new NotConfiguredError("Template list");
+    return catalog;
+  };
+
   return {
     list,
+
+    async create(draft) {
+      const clean = { ...draft, ...trimmedContent(draft) };
+      refuse(draftProblems(clean));
+      try {
+        return await connected().create(clean);
+      } finally {
+        // Even a failed one may have reached Meta.
+        cache = null;
+      }
+    },
+
+    async edit(id, changes) {
+      const template = (await list()).find((other) => other.id === id);
+      if (!template) {
+        throw new TemplateRuleError("That template is not on the account.");
+      }
+      const blocked = editProblem(template, changes.category);
+      if (blocked) throw new TemplateRuleError(blocked);
+      const content = trimmedContent(changes);
+      refuse(contentProblems(content));
+      try {
+        await connected().edit(id, {
+          category:
+            changes.category === template.category ? null : changes.category,
+          content,
+          buttons: template.buttons,
+        });
+      } finally {
+        cache = null;
+      }
+    },
 
     async forSending(settings, purpose) {
       const { name, language, text } = pickTemplate(settings, env, purpose);

@@ -52,7 +52,7 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
   });
 
   await test.step("long lists show ten at a time", async () => {
-    await page.goto("/dashboard");
+    await page.goto("/dashboard/board");
     const column = page.getByRole("region", { name: "Contacted" });
     await expect(column.getByRole("article")).toHaveCount(10);
     await column.getByRole("button", { name: "Show more" }).click();
@@ -168,7 +168,7 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
     await expect(
       page.getByRole("heading", { name: "Businesses" }),
     ).toBeVisible();
-    await expect(page.getByText("Loading...")).toBeHidden();
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     await expect(
       page.getByRole("link", { name: FOUND, exact: true }),
     ).toHaveCount(0);
@@ -184,7 +184,7 @@ test("chooses templates, follows up and resumes in demo mode", async ({
   page.on("pageerror", (error) => errors.push(error.message));
 
   await test.step("choose an approved template", async () => {
-    await page.goto("/settings");
+    await page.goto("/settings/templates");
     const first = page.getByRole("combobox", { name: /^First message/ });
     await first.selectOption({ label: "impulza_presentacion_corta (es_AR)" });
     await expect(first).toBeEnabled();
@@ -195,7 +195,18 @@ test("chooses templates, follows up and resumes in demo mode", async ({
     await expect(first).toHaveValue("impulza_presentacion_corta|es_AR");
   });
 
+  await test.step("write a new template", async () => {
+    await page.getByRole("button", { name: "New template" }).click();
+    await page.getByLabel(/^Name/).fill("impulza_prueba");
+    await page.getByLabel(/^Body/).fill("Hola, {{1}}. ¿Charlamos?");
+    await page.getByLabel(/^Example/).fill("Panadería Sol");
+    await page.getByRole("button", { name: "Send for review" }).click();
+    await expect(page.getByText("impulza_prueba (es_AR)")).toBeVisible();
+  });
+
   await test.step("follow up with a business that never replied", async () => {
+    await page.goto("/settings");
+    await expect(page.getByLabel(/^Daily cap/)).toBeVisible();
     const paused = page.getByText("Paused", { exact: true });
     if (await paused.isVisible()) await paused.click();
     await expect(page.getByText("Sending enabled")).toBeVisible();

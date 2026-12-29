@@ -50,3 +50,6 @@ dist/
 
 # local agent tooling
 /.atl/
+
+# original photos; the app serves the copies in src/ui/site/photos
+/src/images/

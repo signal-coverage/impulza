@@ -9,7 +9,7 @@ const render = (design: Design) =>
   renderToStaticMarkup(
     createElement(SiteDesign, {
       design,
-      disabled: false,
+      saving: false,
       onChoose: () => {},
     }),
   );

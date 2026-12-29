@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "@/src/ports/store";
 import type { AppRouter } from "@/src/server/trpc/router";
 import { StatBand } from "@/src/ui/pipeline/StatBand";
-import { SettingsView } from "@/src/ui/settings/SettingsView";
+import { SearchSettings } from "@/src/ui/settings/SearchSettings";
+import { ServicesView } from "@/src/ui/settings/ServicesView";
 import { Sidebar } from "@/src/ui/Sidebar";
 import { TRPCProvider } from "@/src/ui/trpc";
 
@@ -36,7 +37,15 @@ function renderWithFullCache(page: ReactNode): string {
   });
   queryClient.setQueryData(api.settings.get.queryKey(), {
     settings: DEFAULT_SETTINGS,
-    services: [{ name: "Database", configured: false }],
+    services: [
+      {
+        name: "Database",
+        purpose: "Keeps businesses.",
+        configured: false,
+        variables: [{ name: "DATABASE_URL", set: false }],
+        optional: [],
+      },
+    ],
     demo: true,
   });
 
@@ -62,9 +71,13 @@ describe("first render with data already cached", () => {
     expect(html).not.toContain("Demo mode");
   });
 
-  it("keeps the settings page loading", () => {
-    const html = renderWithFullCache(<SettingsView />);
-    expect(html).toContain("Loading...");
-    expect(html).not.toContain("Services");
+  it("keeps the settings pages loading", () => {
+    const search = renderWithFullCache(<SearchSettings />);
+    expect(search).toContain('aria-busy="true"');
+    expect(search).not.toContain("Outreach and prices");
+
+    const services = renderWithFullCache(<ServicesView />);
+    expect(services).toContain('aria-busy="true"');
+    expect(services).not.toContain("DATABASE_URL");
   });
 });

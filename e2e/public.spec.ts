@@ -30,7 +30,7 @@ test("keeps crawlers out of the panel and the client links", async ({
   expect(robots).not.toContain("Disallow: /p/");
 });
 
-test("walks from the landing page to the policy and the panel", async ({
+test("walks from the landing page to the policy, with no way into the panel", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -45,6 +45,12 @@ test("walks from the landing page to the policy and the panel", async ({
     await expect(figure.getByText("Facturas")).toBeHidden();
   });
 
+  await test.step("no link leads into the app", async () => {
+    await expect(
+      page.locator('a[href^="/dashboard"], a[href^="/sign-"]'),
+    ).toHaveCount(0);
+  });
+
   await test.step("reach the data deletion instructions", async () => {
     await page
       .getByRole("contentinfo")
@@ -56,11 +62,10 @@ test("walks from the landing page to the policy and the panel", async ({
     ).toBeInViewport();
   });
 
-  await test.step("open the panel", async () => {
-    await page.getByRole("link", { name: "Acceso al panel" }).click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+  await test.step("the panel still opens by its address", async () => {
+    await page.goto("/dashboard");
     await expect(
-      page.getByRole("link", { name: "Dashboard" }),
+      page.getByRole("link", { name: "Overview" }),
     ).toHaveAttribute("aria-current", "page");
   });
 

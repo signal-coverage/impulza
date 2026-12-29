@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@heroui/react";
 import { useMutation } from "@tanstack/react-query";
+import { PendingButton } from "@/src/ui/loading/PendingButton";
 import { Notices } from "@/src/ui/Notices";
 import { useTRPC, type Outputs } from "@/src/ui/trpc";
 
@@ -27,14 +27,15 @@ export function ResumeChat({
         {handoff &&
           " The chat is yours: Zoe will not answer them unless you release it."}
       </p>
-      <Button
+      <PendingButton
         variant="outline"
         className="justify-self-start rounded-lg"
-        isDisabled={state === "USED" || resume.isPending}
+        pending={resume.isPending}
+        isDisabled={state === "USED"}
         onPress={() => resume.mutate({ id })}
       >
         Resume chat
-      </Button>
+      </PendingButton>
       {state === "USED" && (
         <p className="text-xs font-medium">
           Already sent. Waiting for the client to write.

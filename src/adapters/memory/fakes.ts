@@ -1,9 +1,14 @@
 import { DEFAULT_TEMPLATES } from "@/src/domain/messages";
+import type { TemplateContent } from "@/src/domain/template";
 import type { SiteAuditor } from "@/src/ports/auditor";
 import type { Clock } from "@/src/ports/clock";
 import type { Messenger, SendResult } from "@/src/ports/messenger";
 import type { PlacesClient, PlaceSummary } from "@/src/ports/places";
-import type { MessageTemplate, TemplateCatalog } from "@/src/ports/templates";
+import {
+  TemplateWriteError,
+  type MessageTemplate,
+  type TemplateCatalog,
+} from "@/src/ports/templates";
 
 export function fixedClock(now: Date): Clock {
   return { now: () => new Date(now) };
@@ -54,13 +59,20 @@ export function createFakeMessenger(
   };
 }
 
+const textOf = ({ header, body, footer }: TemplateContent) =>
+  [header, body, footer].filter(Boolean).join("\n\n");
+
 const approved = (name: string, text: string): MessageTemplate => ({
+  id: `fake-template-${name}`,
   name,
   language: "es_AR",
   status: "APPROVED",
   category: "MARKETING",
   text,
   problem: null,
+  content: { header: "", body: text, footer: "", example: "La Espiga" },
+  buttons: [],
+  editBlocker: null,
 });
 
 /** The three templates in use, one more to choose and one still in review. */
@@ -75,12 +87,50 @@ export const FAKE_TEMPLATES: MessageTemplate[] = [
   },
 ];
 
+/** An account that lives in memory: what is saved shows in the list. */
 export function createFakeTemplates(
   templates: MessageTemplate[] = FAKE_TEMPLATES,
 ): TemplateCatalog {
+  const stored = structuredClone(templates);
   return {
     async list() {
-      return structuredClone(templates);
+      return structuredClone(stored);
+    },
+
+    async create({ name, language, category, ...content }) {
+      if (stored.some((t) => t.name === name && t.language === language)) {
+        throw new TemplateWriteError(
+          "Meta refused the template. There is already one with this name and language.",
+        );
+      }
+      stored.push({
+        id: `fake-template-${name}-${language}`,
+        name,
+        language,
+        category,
+        status: "PENDING",
+        text: textOf(content),
+        problem: null,
+        content,
+        buttons: [],
+        editBlocker: null,
+      });
+      return { status: "PENDING" };
+    },
+
+    async edit(id, { category, content, buttons }) {
+      const template = stored.find((t) => t.id === id);
+      if (!template) {
+        throw new TemplateWriteError("Meta refused the template. Unknown id.");
+      }
+      Object.assign(template, {
+        category: category ?? template.category,
+        status: template.status === "REJECTED" ? "PENDING" : "APPROVED",
+        text: textOf(content),
+        problem: null,
+        content,
+        buttons,
+      });
     },
   };
 }

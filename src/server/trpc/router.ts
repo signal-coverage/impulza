@@ -1,6 +1,10 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { getBusinessDetail, listPages } from "@/src/application/businessViews";
+import {
+  getBusinessDetail,
+  listPages,
+  matchingBusinesses,
+} from "@/src/application/businessViews";
 import { storeClientPhotos } from "@/src/application/clientPhotos";
 import { runDaily } from "@/src/application/dailyRun";
 import { deleteBusiness } from "@/src/application/deleteBusiness";
@@ -10,6 +14,7 @@ import { resumeChat, type ResumeOutcome } from "@/src/application/resumeChat";
 import {
   chooseTemplate,
   TemplateChoiceError,
+  TemplateRuleError,
 } from "@/src/application/templates";
 import { sendToBusiness, type SendOutcome } from "@/src/application/outbox";
 import { DESIGN_IDS } from "@/src/domain/design";
@@ -21,8 +26,9 @@ import {
   SORT_IDS,
 } from "@/src/domain/pipeline";
 import { assertTransition } from "@/src/domain/state";
+import { TEMPLATE_CATEGORIES } from "@/src/domain/template";
 import type { Store } from "@/src/ports/store";
-import { TemplateListError } from "@/src/ports/templates";
+import { TemplateListError, TemplateWriteError } from "@/src/ports/templates";
 import type { Container } from "@/src/server/container";
 import { configuredServices } from "@/src/server/env";
 import { simulatePayment, simulateReply } from "@/src/server/simulation";
@@ -65,16 +71,53 @@ const templateChoice = z.object({
     .nullable(),
 });
 
+// What each part may hold is checked by the domain, with readable messages.
+const templateContent = z.object({
+  category: z.enum(TEMPLATE_CATEGORIES),
+  header: z.string().max(4096).default(""),
+  body: z.string().max(4096),
+  footer: z.string().max(4096).default(""),
+  example: z.string().max(4096),
+});
+const newTemplate = templateContent.extend({
+  name: z.string().max(4096),
+  language: z.string().max(20),
+});
+const templateChanges = templateContent.extend({ id: z.string().min(1) });
+
+/** A template failure the owner can act on, instead of a server error. */
+async function saving<T>(action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    if (
+      error instanceof TemplateChoiceError ||
+      error instanceof TemplateRuleError ||
+      error instanceof TemplateListError ||
+      error instanceof TemplateWriteError
+    ) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+    }
+    throw error;
+  }
+}
+
+const listFilters = z
+  .object({
+    query: z.string(),
+    offer: z.enum(["", "LANDING", "REDESIGN"]),
+    category: z.string(),
+    zone: z.string(),
+  })
+  .default(NO_FILTERS);
+
+const matchingRequest = z
+  .object({ show: z.enum(SHOWS).default("all"), filters: listFilters })
+  .prefault({});
+
 const listRequest = z
   .object({
-    filters: z
-      .object({
-        query: z.string(),
-        offer: z.enum(["", "LANDING", "REDESIGN"]),
-        category: z.string(),
-        zone: z.string(),
-      })
-      .default(NO_FILTERS),
+    filters: listFilters,
     sort: z.enum(SORT_IDS).default("newest"),
     withAddress: z.boolean().default(false),
     pages: z
@@ -147,6 +190,10 @@ export const appRouter = router({
     list: ownerProcedure
       .input(listRequest)
       .query(({ ctx, input }) => listPages(ctx.container, input)),
+    /** All of one list, for selecting past the page on screen. */
+    matching: ownerProcedure
+      .input(matchingRequest)
+      .query(({ ctx, input }) => matchingBusinesses(ctx.container, input)),
   }),
 
   business: router({
@@ -260,22 +307,21 @@ export const appRouter = router({
     }),
     choose: ownerProcedure
       .input(templateChoice)
-      .mutation(async ({ ctx, input }) => {
-        try {
-          await chooseTemplate(ctx.container, input.purpose, input.template);
-        } catch (error) {
-          if (
-            error instanceof TemplateChoiceError ||
-            error instanceof TemplateListError
-          ) {
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: error.message,
-            });
-          }
-          throw error;
-        }
-      }),
+      .mutation(({ ctx, input }) =>
+        saving(() =>
+          chooseTemplate(ctx.container, input.purpose, input.template),
+        ),
+      ),
+    create: ownerProcedure
+      .input(newTemplate)
+      .mutation(({ ctx, input }) =>
+        saving(() => ctx.container.templates.create(input)),
+      ),
+    edit: ownerProcedure
+      .input(templateChanges)
+      .mutation(({ ctx, input: { id, ...changes } }) =>
+        saving(() => ctx.container.templates.edit(id, changes)),
+      ),
   }),
 
   targets: router({

@@ -192,15 +192,37 @@ describe("env", () => {
     const services = configuredServices(
       readEnv({ GOOGLE_PLACES_API_KEY: "secret-value" }),
     );
-    expect(services).toContainEqual({
-      name: "Google Places",
-      configured: true,
-    });
-    expect(services).toContainEqual({
-      name: "WhatsApp Cloud API",
-      configured: false,
-    });
+    expect(services).toContainEqual(
+      expect.objectContaining({ name: "Google Places", configured: true }),
+    );
+    expect(services).toContainEqual(
+      expect.objectContaining({
+        name: "WhatsApp Cloud API",
+        configured: false,
+      }),
+    );
     expect(JSON.stringify(services)).not.toContain("secret-value");
+  });
+
+  it("names the variables each service needs and which are set", () => {
+    const services = configuredServices(
+      readEnv({ WHATSAPP_TOKEN: "secret-token" }),
+    );
+    const whatsapp = services.find((s) => s.name === "WhatsApp Cloud API")!;
+    expect(whatsapp.variables).toEqual([
+      { name: "WHATSAPP_TOKEN", set: true },
+      { name: "WHATSAPP_PHONE_NUMBER_ID", set: false },
+      { name: "WHATSAPP_VERIFY_TOKEN", set: false },
+      { name: "WHATSAPP_APP_SECRET", set: false },
+    ]);
+    expect(whatsapp.optional.map((v) => v.name)).toContain(
+      "WHATSAPP_BUSINESS_ACCOUNT_ID",
+    );
+    for (const service of services) {
+      expect(service.purpose).not.toBe("");
+      expect(service.variables.length).toBeGreaterThan(0);
+    }
+    expect(JSON.stringify(services)).not.toContain("secret-token");
   });
 });
 
@@ -501,5 +523,33 @@ describe("the template list", () => {
   it("is invented in demo mode", async () => {
     const { templates } = createContainer(development);
     expect((await templates.list()).length).toBeGreaterThan(3);
+  });
+});
+
+describe("templates in demo mode", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("never reaches the WhatsApp account, even with its token", async () => {
+    const fetchFn = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchFn);
+    const { templates, demo } = createContainer(
+      readEnv({
+        NODE_ENV: "development",
+        WHATSAPP_TOKEN: "token",
+        WHATSAPP_BUSINESS_ACCOUNT_ID: "555",
+      }),
+    );
+    expect(demo).toBe(true);
+    await templates.list();
+    await templates.create({
+      name: "nueva",
+      language: "es_AR",
+      category: "MARKETING",
+      header: "",
+      body: "Hola {{1}}, soy Zoe.",
+      footer: "",
+      example: "La Espiga",
+    });
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 });

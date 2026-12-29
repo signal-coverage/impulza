@@ -1,16 +1,9 @@
 "use client";
 
-import { useClerk } from "@clerk/nextjs";
-import { Button, Dropdown, Popover } from "@heroui/react";
-import { useRouter } from "next/navigation";
-import {
-  FilterIcon,
-  PlusIcon,
-  SearchIcon,
-  SortIcon,
-  UserIcon,
-} from "@/src/ui/icons";
+import { Button, Dropdown, Popover, Spinner } from "@heroui/react";
+import { FilterIcon, SearchIcon, SortIcon } from "@/src/ui/icons";
 import { NO_FILTERS, type Filters, type Sort } from "@/src/domain/pipeline";
+import { PageActions } from "@/src/ui/pipeline/PageActions";
 import { SORTS } from "@/src/ui/pipeline/view";
 
 /** What the filters can choose from. */
@@ -114,52 +107,6 @@ function FilterMenu({
   );
 }
 
-function OwnerDropdown({ onSignOut }: { onSignOut?: () => void }) {
-  const router = useRouter();
-  return (
-    <Dropdown>
-      <Button variant="ghost" className={trigger}>
-        <UserIcon />
-        Me
-      </Button>
-      <Dropdown.Popover placement="bottom end">
-        <Dropdown.Menu aria-label="Owner">
-          <Dropdown.Item
-            id="settings"
-            textValue="Settings"
-            onAction={() => router.push("/settings")}
-          >
-            Settings
-          </Dropdown.Item>
-          {onSignOut ? (
-            <Dropdown.Item
-              id="sign-out"
-              textValue="Sign out"
-              onAction={onSignOut}
-            >
-              Sign out
-            </Dropdown.Item>
-          ) : null}
-        </Dropdown.Menu>
-      </Dropdown.Popover>
-    </Dropdown>
-  );
-}
-
-function SignedInOwnerMenu() {
-  const { signOut } = useClerk();
-  return (
-    <OwnerDropdown
-      onSignOut={() => void signOut({ redirectUrl: "/sign-in" })}
-    />
-  );
-}
-
-// Inlined at build time; useClerk only works under ClerkProvider.
-const OwnerMenu = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
-  ? SignedInOwnerMenu
-  : OwnerDropdown;
-
 export function TopBar({
   options,
   filters,
@@ -168,6 +115,7 @@ export function TopBar({
   onSort,
   onFind,
   finding,
+  updating,
 }: {
   options: FilterOptions;
   filters: Filters;
@@ -176,6 +124,8 @@ export function TopBar({
   onSort: (sort: Sort) => void;
   onFind: () => void;
   finding: boolean;
+  /** The list on screen is about to change. */
+  updating: boolean;
 }) {
   return (
     <header className="flex flex-wrap items-center gap-x-1 gap-y-3">
@@ -191,6 +141,12 @@ export function TopBar({
           }
           className="w-full max-w-72 bg-transparent py-1.5 text-sm text-ink placeholder:text-soft"
         />
+        {updating && (
+          <span role="status" className="flex items-center">
+            <Spinner size="sm" color="current" />
+            <span className="sr-only">Updating the list</span>
+          </span>
+        )}
       </label>
 
       <Dropdown>
@@ -219,17 +175,7 @@ export function TopBar({
         </Dropdown.Popover>
       </Dropdown>
       <FilterMenu options={options} filters={filters} onChange={onFilters} />
-      <OwnerMenu />
-
-      <Button
-        variant="primary"
-        className="ml-2 gap-2 rounded-lg"
-        isDisabled={finding}
-        onPress={onFind}
-      >
-        <PlusIcon />
-        {finding ? "Searching..." : "Find businesses"}
-      </Button>
+      <PageActions onFind={onFind} finding={finding} />
     </header>
   );
 }

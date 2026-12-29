@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@heroui/react";
 import { Notices } from "@/src/ui/Notices";
 import type { Outputs } from "@/src/ui/trpc";
 
@@ -39,11 +40,13 @@ function Choice({
   current,
   available,
   disabled,
+  saving,
   onChoose,
 }: {
   current: Current;
   available: Overview["available"];
   disabled: boolean;
+  saving: boolean;
   onChoose: (purpose: Purpose, template: Ref | null) => void;
 }) {
   const { purpose, source, text } = current;
@@ -58,7 +61,10 @@ function Choice({
   return (
     <div className="grid gap-1">
       <label className="grid gap-1 text-xs text-soft">
-        {PURPOSES[purpose]}
+        <span className="flex items-center gap-2">
+          {PURPOSES[purpose]}
+          {saving && <Spinner size="sm" color="current" className="size-3" />}
+        </span>
         <select
           value={chosen ? keyOf(chosen) : ""}
           disabled={disabled}
@@ -96,14 +102,17 @@ function Choice({
   );
 }
 
-/** Which template each message uses, and what the account has. */
+/** Which template each message uses. */
 export function TemplateChoices({
   overview,
   disabled,
+  saving = null,
   onChoose,
 }: {
   overview: Overview;
   disabled: boolean;
+  /** The purpose whose choice is being saved. */
+  saving?: Purpose | null;
   onChoose: (purpose: Purpose, template: Ref | null) => void;
 }) {
   const { current, available, error } = overview;
@@ -121,41 +130,10 @@ export function TemplateChoices({
           current={item}
           available={available}
           disabled={disabled}
+          saving={saving === item.purpose}
           onChoose={onChoose}
         />
       ))}
-      {available && (
-        <div className="grid gap-1 border-t border-line pt-4">
-          <h3 className="text-sm font-medium">On the account</h3>
-          <ul className="divide-y divide-line text-sm">
-            {available.map((template) => (
-              <li key={keyOf(template)} className="grid py-2">
-                <span className="flex justify-between gap-3">
-                  <span className="min-w-0 wrap-anywhere">
-                    {labelOf(template)}
-                  </span>
-                  <span
-                    className={
-                      template.status === "APPROVED"
-                        ? "font-medium"
-                        : "text-soft"
-                    }
-                  >
-                    {template.status}
-                  </span>
-                </span>
-                <span className="text-xs text-soft">
-                  {template.category}
-                  {template.problem ? ` · ${template.problem}` : ""}
-                </span>
-              </li>
-            ))}
-            {available.length === 0 && (
-              <li className="py-2 text-soft">No templates yet.</li>
-            )}
-          </ul>
-        </div>
-      )}
     </>
   );
 }

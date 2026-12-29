@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_TEMPLATES } from "@/src/domain/messages";
+import {
+  draftProblems,
+  editProblem,
+  type TemplateDraft,
+} from "@/src/domain/template";
+
+const draft = (overrides: Partial<TemplateDraft> = {}): TemplateDraft => ({
+  name: "impulza_hola",
+  language: "es_AR",
+  category: "MARKETING",
+  header: "",
+  body: "¡Hola, {{1}}! Soy Zoe.",
+  footer: "",
+  example: "Panadería La Espiga",
+  ...overrides,
+});
+
+describe("draftProblems", () => {
+  it("accepts a body with the business name in it", () => {
+    expect(draftProblems(draft())).toEqual([]);
+    expect(
+      draftProblems(draft({ header: "Impulza", footer: "Zoe, de Impulza" })),
+    ).toEqual([]);
+  });
+
+  it.each(Object.values(DEFAULT_TEMPLATES))(
+    "accepts Impulza's own $name",
+    ({ name, language, text }) => {
+      expect(draftProblems(draft({ name, language, body: text }))).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["an empty name", { name: "" }, /name/i],
+    ["capitals in the name", { name: "Hola" }, /lowercase/],
+    ["spaces in the name", { name: "hola mundo" }, /lowercase/],
+    ["an accent in the name", { name: "presentación" }, /lowercase/],
+    ["a name too long", { name: "a".repeat(513) }, /512/],
+    ["a language that is no code", { language: "spanish" }, /language/i],
+    ["no body", { body: "  " }, /body/i],
+    ["a body too long", { body: `Hola {{1}} ${"a".repeat(1024)}.` }, /1024/],
+    ["no variable", { body: "Hola." }, /\{\{1\}\} exactly once/],
+    ["the variable twice", { body: "A {{1}} b {{1}} c" }, /exactly once/],
+    ["a second variable", { body: "A {{1}} b {{2}} c" }, /only variable/],
+    ["a named variable", { body: "A {{name}} b" }, /only variable/],
+    ["a variable first", { body: "{{1}}, hola." }, /start or end/],
+    ["a variable last", { body: "Hola, {{1}}" }, /start or end/],
+    ["a long header", { header: "a".repeat(61) }, /header.*60/i],
+    ["a variable in the header", { header: "{{1}}" }, /header/i],
+    ["a header on two lines", { header: "a\nb" }, /header/i],
+    ["a long footer", { footer: "a".repeat(61) }, /footer.*60/i],
+    ["a variable in the footer", { footer: "Para {{1}}" }, /footer/i],
+    ["no example", { example: " " }, /example/i],
+    ["an example on two lines", { example: "a\nb" }, /example/i],
+  ])("refuses %s", (_, overrides, message) => {
+    expect(draftProblems(draft(overrides)).join(" ")).toMatch(message);
+  });
+});
+
+describe("editProblem", () => {
+  const template = {
+    status: "APPROVED",
+    category: "MARKETING",
+    editBlocker: null as string | null,
+  };
+
+  it.each(["APPROVED", "REJECTED", "PAUSED"])("allows a %s one", (status) => {
+    expect(editProblem({ ...template, status })).toBeNull();
+  });
+
+  it.each(["PENDING", "IN_APPEAL", "DISABLED", "PENDING_DELETION", ""])(
+    "refuses a %s one",
+    (status) => {
+      expect(editProblem({ ...template, status })).toMatch(
+        /approved, rejected or paused/i,
+      );
+    },
+  );
+
+  it("refuses what the form cannot show", () => {
+    expect(editProblem({ ...template, editBlocker: "It has a video." })).toBe(
+      "It has a video.",
+    );
+  });
+
+  it("keeps the category of an approved one", () => {
+    expect(editProblem(template, "UTILITY")).toMatch(/category/i);
+    expect(editProblem(template, "MARKETING")).toBeNull();
+    expect(
+      editProblem({ ...template, status: "REJECTED" }, "UTILITY"),
+    ).toBeNull();
+  });
+});

@@ -1,5 +1,5 @@
-import { SettingsView } from "@/src/ui/settings/SettingsView";
+import { SearchSettings } from "@/src/ui/settings/SearchSettings";
 
-export default function SettingsPage() {
-  return <SettingsView />;
+export default function SearchSettingsPage() {
+  return <SearchSettings />;
 }

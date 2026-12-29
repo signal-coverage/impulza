@@ -46,34 +46,83 @@ export function clerkConfigured(env: Env): boolean {
   return Boolean(env.clerkPublishableKey && env.clerkSecretKey);
 }
 
-const SERVICES: Array<{ name: string; needs: EnvKey[] }> = [
-  { name: "PostgreSQL database", needs: ["databaseUrl"] },
-  { name: "Google Places", needs: ["googlePlacesApiKey"] },
-  { name: "Google PageSpeed", needs: ["googlePagespeedApiKey"] },
+interface Service {
+  name: string;
+  /** What stops working without it. */
+  purpose: string;
+  /** All of them make it configured. */
+  needs: EnvKey[];
+  /** Change what it does, without being needed. */
+  optional?: EnvKey[];
+}
+
+const SERVICES: Service[] = [
+  {
+    name: "PostgreSQL database",
+    purpose: "Keeps businesses, chats and orders.",
+    needs: ["databaseUrl"],
+  },
+  {
+    name: "Google Places",
+    purpose: "Finds businesses for the search queue.",
+    needs: ["googlePlacesApiKey"],
+  },
+  {
+    name: "Google PageSpeed",
+    purpose: "Audits existing websites. Without it, the Places key is used.",
+    needs: ["googlePagespeedApiKey"],
+  },
   {
     name: "Clerk",
+    purpose: "Signs you in to this panel.",
     needs: ["clerkPublishableKey", "clerkSecretKey", "ownerClerkUserId"],
   },
-  { name: "Anthropic", needs: ["anthropicApiKey"] },
+  {
+    name: "Anthropic",
+    purpose: "Writes Zoe's replies.",
+    needs: ["anthropicApiKey"],
+  },
   {
     name: "WhatsApp Cloud API",
+    purpose: "Sends and receives the messages.",
     needs: [
       "whatsappToken",
       "whatsappPhoneNumberId",
       "whatsappVerifyToken",
       "whatsappAppSecret",
     ],
+    optional: [
+      "whatsappBusinessAccountId",
+      "whatsappTemplateName",
+      "whatsappTemplateLanguage",
+    ],
   },
   {
     name: "Mercado Pago",
+    purpose: "Takes the payments.",
     needs: ["mercadoPagoAccessToken", "mercadoPagoWebhookSecret"],
+    optional: ["mercadoPagoPayerEmail"],
   },
-  { name: "Vercel Blob", needs: ["blobReadWriteToken"] },
-  { name: "Inngest", needs: ["inngestEventKey", "inngestSigningKey"] },
-  { name: "App URL", needs: ["appUrl"] },
+  {
+    name: "Vercel Blob",
+    purpose: "Stores client photos and the site ZIPs.",
+    needs: ["blobReadWriteToken"],
+  },
+  {
+    name: "Inngest",
+    purpose: "Runs the daily messages and the background jobs.",
+    needs: ["inngestEventKey", "inngestSigningKey"],
+  },
+  {
+    name: "App URL",
+    purpose: "The public address used in the links sent to clients.",
+    needs: ["appUrl"],
+  },
   {
     name: "Email alerts (Resend)",
+    purpose: "Emails you when a chat needs you.",
     needs: ["resendApiKey", "ownerNotificationEmail"],
+    optional: ["notificationFromEmail"],
   },
 ];
 
@@ -81,12 +130,19 @@ export function inngestConfigured(env: Env): boolean {
   return Boolean(env.inngestEventKey && env.inngestSigningKey);
 }
 
-/** Which services have credentials, never the values. */
-export function configuredServices(
-  env: Env,
-): Array<{ name: string; configured: boolean }> {
-  return SERVICES.map(({ name, needs }) => ({
+/** Which services have credentials and which variables, never the values. */
+export function configuredServices(env: Env) {
+  const variable = (key: EnvKey) => ({
+    name: VARIABLES[key],
+    set: Boolean(env[key]),
+  });
+  return SERVICES.map(({ name, purpose, needs, optional = [] }) => ({
     name,
+    purpose,
     configured: needs.every((key) => Boolean(env[key])),
+    variables: needs.map(variable),
+    optional: optional.map(variable),
   }));
 }
+
+export type ServiceStatus = ReturnType<typeof configuredServices>[number];

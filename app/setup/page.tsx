@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { PANEL_HOME } from "@/src/server/access";
 import { clerkConfigured, readEnv } from "@/src/server/env";
 import { SetupNotice } from "@/src/ui/auth/SetupNotice";
+import { Busy } from "@/src/ui/loading/Skeletons";
 
 async function Setup() {
   await connection();
@@ -13,7 +14,7 @@ async function Setup() {
 
 export default function SetupPage() {
   return (
-    <Suspense>
+    <Suspense fallback={<Busy label="Loading" className="min-h-dvh" />}>
       <Setup />
     </Suspense>
   );

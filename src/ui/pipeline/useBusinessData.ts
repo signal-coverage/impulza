@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ListRequest } from "@/src/application/businessViews";
 import { NO_FILTERS, type Filters, type Sort } from "@/src/domain/pipeline";
+import { useFindBusinesses } from "@/src/ui/pipeline/useFindBusinesses";
 import { missingNames } from "@/src/ui/pipeline/view";
 import { useTRPC } from "@/src/ui/trpc";
 
@@ -23,20 +24,14 @@ export function useBusinessData({
       { placeholderData: keepPreviousData },
     ),
   );
-  const find = useMutation(trpc.run.findNow.mutationOptions());
+  const search = useFindBusinesses();
   const setHandoff = useMutation(trpc.business.setHandoff.mutationOptions());
   const markLost = useMutation(trpc.business.markLost.mutationOptions());
 
-  const found = find.data;
-  const notice = found
-    ? `Found ${found.found} new ${found.category} businesses in ${found.zone}.` +
-      (found.auditFailures
-        ? ` ${found.auditFailures} website audits failed.`
-        : "")
-    : null;
-
   return {
     list,
+    /** What is on screen answers an earlier question. */
+    updating: list.isPlaceholderData,
     filters,
     setFilters,
     sort,
@@ -45,16 +40,20 @@ export function useBusinessData({
       categories: list.data?.categories ?? [],
       zones: list.data?.zones ?? [],
     },
-    find: () => find.mutate({}),
-    finding: find.isPending,
-    notice,
+    find: search.find,
+    finding: search.finding,
+    notice: search.notice,
     nameNotice: missingNames(list.data?.unnamed ?? 0, {
       query: filters.query,
       sort,
     }),
     error:
-      (list.error ?? find.error ?? setHandoff.error ?? markLost.error)
+      (list.error ?? search.error ?? setHandoff.error ?? markLost.error)
         ?.message ?? null,
+    /** The business whose card action is on its way. */
+    actingOn:
+      (setHandoff.isPending ? setHandoff.variables.id : null) ??
+      (markLost.isPending ? markLost.variables.id : null),
     takeOver: (id: string, handoff: boolean) =>
       setHandoff.mutate({ id, handoff }),
     markLost: (id: string) => markLost.mutate({ id }),

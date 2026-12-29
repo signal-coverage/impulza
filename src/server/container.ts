@@ -164,18 +164,22 @@ export function createContainer(
 
   const directory = createPlaceDirectory(places, clock);
 
-  // Reading the list reaches nobody, so it needs no database.
-  const catalog =
-    env.whatsappToken && env.whatsappBusinessAccountId
+  // The account's templates reach no client, so they need no database. In demo
+  // mode they are invented, so nothing there can write to a real account.
+  const account =
+    !demo && env.whatsappToken && env.whatsappBusinessAccountId
       ? createWhatsAppTemplates({
           token: env.whatsappToken,
           businessAccountId: env.whatsappBusinessAccountId,
         })
-      : fakeMessenger
-        ? createFakeTemplates()
-        : unconfigured<TemplateCatalog>(
-            "Template list (WHATSAPP_BUSINESS_ACCOUNT_ID)",
-          );
+      : null;
+  const catalog =
+    account ??
+    (fakeMessenger
+      ? createFakeTemplates()
+      : unconfigured<TemplateCatalog>(
+          "Template list (WHATSAPP_BUSINESS_ACCOUNT_ID)",
+        ));
   const templates = createTemplates({ catalog, clock, env });
 
   const ai =

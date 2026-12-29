@@ -1,12 +1,13 @@
 "use client";
 
-import { Button, Switch } from "@heroui/react";
+import { Spinner, Switch } from "@heroui/react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   FOLLOW_UP_AFTER_DAYS,
   FOLLOW_UP_UNTIL_DAYS,
 } from "@/src/domain/recontact";
+import { PendingButton } from "@/src/ui/loading/PendingButton";
 import { Notices } from "@/src/ui/Notices";
 import { Panel } from "@/src/ui/Panel";
 import { Field } from "@/src/ui/settings/Field";
@@ -18,9 +19,21 @@ type Settings = Outputs["settings"]["get"]["settings"];
 const numberOrNull = (value: string) =>
   value.trim() === "" ? null : Number(value);
 
+function Saving({ label }: { label: string }) {
+  return (
+    <span role="status" className="flex items-center text-soft">
+      <Spinner size="sm" color="current" />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
 export function OutreachSection({ settings }: { settings: Settings }) {
   const trpc = useTRPC();
   const update = useMutation(trpc.settings.update.mutationOptions());
+  // Which part of the section is being saved, to show it there.
+  const saving = update.isPending ? update.variables : undefined;
+  const savingForm = saving !== undefined && "dailyCap" in saving;
   const [dailyCap, setDailyCap] = useState(String(settings.dailyCap));
   const [testRecipient, setTestRecipient] = useState(
     settings.testRecipient ?? "",
@@ -47,6 +60,9 @@ export function OutreachSection({ settings }: { settings: Settings }) {
             <Switch.Thumb />
           </Switch.Control>
           {settings.paused ? "Paused" : "Sending enabled"}
+          {saving && "paused" in saving && (
+            <Saving label="Saving sending state" />
+          )}
         </Switch.Content>
       </Switch>
 
@@ -61,6 +77,9 @@ export function OutreachSection({ settings }: { settings: Settings }) {
               <Switch.Thumb />
             </Switch.Control>
             Follow up with businesses that never replied
+            {saving && "followUpEnabled" in saving && (
+              <Saving label="Saving follow-up" />
+            )}
           </Switch.Content>
         </Switch>
         <p className="text-xs text-soft">
@@ -116,14 +135,15 @@ export function OutreachSection({ settings }: { settings: Settings }) {
             onChange={setRedesign}
           />
         </div>
-        <Button
+        <PendingButton
           type="submit"
           variant="primary"
           className="justify-self-start rounded-lg"
-          isDisabled={update.isPending}
+          pending={savingForm}
+          isDisabled={update.isPending && !savingForm}
         >
           Save
-        </Button>
+        </PendingButton>
       </form>
       <Notices
         error={update.error?.message}

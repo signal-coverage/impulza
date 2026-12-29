@@ -12,7 +12,9 @@ A CRM that finds local businesses, contacts them on WhatsApp, sells them a websi
 | `/privacy` | Privacy policy |
 | `/privacy#data-deletion` | Data deletion instructions. Use this URL in the Meta app settings |
 
-Anyone can read them: they never go through Clerk, need no database and no Clerk keys, and set no cookies. The panel starts at `/dashboard`, linked discreetly from the footer.
+Anyone can read them: they never go through Clerk, need no database and no Clerk keys, and set no cookies. The panel starts at `/dashboard`; the public pages do not link to it.
+
+The landing page's photos are compressed copies in `src/ui/site/photos`, from stock photos credited on the page to Freepik. The originals go in `src/images`, which Git ignores.
 
 Meta's business verification expects the site to show who is behind it. Set these before you submit it:
 
@@ -75,8 +77,8 @@ Open <http://localhost:3000/dashboard> and sign in. Leave **every other** enviro
 
 ### Walkthrough
 
-1. **Settings**: click "Paused" to enable sending. In demo mode nothing leaves the machine.
-2. **Dashboard**: open a business in the "Contacted" column.
+1. **Settings > Search & prices**: click "Paused" to enable sending. In demo mode nothing leaves the machine.
+2. **Dashboard > Board**: open a business in the "Contacted" column.
 3. Press **Simulate client reply** (for example "Hola, me interesa"). The agent answers with a preview.
 4. Press **Open preview** to see the site the client would get.
 5. Simulate the reply **"Me gusta, quiero pagar"**. The agent asks for an email.
@@ -86,7 +88,7 @@ Open <http://localhost:3000/dashboard> and sign in. Leave **every other** enviro
 
 Refunds and chargebacks cannot be simulated in the panel; the tests cover them.
 
-**Settings** also lists a made-up set of [templates](#whatsapp-templates), and a chat the client left over 24 hours ago offers **Resume chat**.
+**Settings > Templates** lists a made-up set of [templates](#whatsapp-templates), where creating and editing stays in memory, and a chat the client left over 24 hours ago offers **Resume chat**.
 
 To see the start of the pipeline, add a target in Settings (for example `florería` in `Almagro`), press **Find businesses** on the dashboard (it never sends), then **Send today's messages** in Settings.
 
@@ -108,7 +110,7 @@ Local values go in `.env.local`. Never commit them.
 | `WHATSAPP_PHONE_NUMBER_ID` | Sending messages | |
 | `WHATSAPP_VERIFY_TOKEN` | Webhook verification | Any string you choose |
 | `WHATSAPP_APP_SECRET` | Webhook signatures | |
-| `WHATSAPP_BUSINESS_ACCOUNT_ID` | Listing your [templates](#whatsapp-templates) in Settings | Optional. The id of the WhatsApp Business Account, not of the phone number. The token also needs `whatsapp_business_management` |
+| `WHATSAPP_BUSINESS_ACCOUNT_ID` | Listing, creating and editing your [templates](#whatsapp-templates) in Settings | Optional. The id of the WhatsApp Business Account, not of the phone number. The token also needs `whatsapp_business_management` |
 | `WHATSAPP_TEMPLATE_NAME` | First message | Optional, default `impulza_presentacion_zoe`. A template chosen in Settings wins over it |
 | `WHATSAPP_TEMPLATE_LANGUAGE` | First message | Optional, default `es_AR` |
 | `MERCADOPAGO_ACCESS_TOKEN` | Payment links | Without it, development can simulate payments, except when WhatsApp is real |
@@ -220,7 +222,7 @@ After changing `src/prisma/contract.prisma`, run `pnpm contract:emit`, then `pnp
 
 ## WhatsApp templates
 
-Create them in WhatsApp Manager, each with language `es_AR`, category **marketing** and one body variable, `{{1}}`, the business name. A template can be sent only once Meta has **approved** it.
+Create them in **Settings > Templates** or in WhatsApp Manager, each with language `es_AR`, category **marketing** and one body variable, `{{1}}`, the business name. A template can be sent only once Meta has **approved** it.
 
 | Used for | Default template |
 | --- | --- |
@@ -230,9 +232,11 @@ Create them in WhatsApp Manager, each with language `es_AR`, category **marketin
 
 Approve the first one before you unpause sending, the other two before you use them.
 
-**Settings > Message templates** lists the account's templates with their status and lets you choose which approved one each message uses. Only templates whose body has exactly one positional variable, and that need no other value (header media or variable, variable link), can be chosen. It needs `WHATSAPP_BUSINESS_ACCOUNT_ID` and a token with `whatsapp_business_management`. Without them the panel says so and sending keeps working.
+**Settings > Templates** lists the account's templates with their status and body, creates new ones and edits existing ones, and lets you choose which approved one each message uses. Only templates whose body has exactly one positional variable, and that need no other value (header media or variable, variable link), can be chosen. It needs `WHATSAPP_BUSINESS_ACCOUNT_ID` and a token with `whatsapp_business_management`. Without them the panel says so and sending keeps working.
 
-For each message, the choice made in Settings wins. Without one, the first message uses `WHATSAPP_TEMPLATE_NAME` when set, and otherwise each message uses its default. The history stores the text Meta has when the list can be read (asked at most every ten minutes), and otherwise the text saved with the choice or the one below. A template set only through `WHATSAPP_TEMPLATE_NAME` whose list cannot be read is noted in the history as unreadable. Templates are created and edited in WhatsApp Manager, not in the panel.
+For each message, the choice made in Settings wins. Without one, the first message uses `WHATSAPP_TEMPLATE_NAME` when set, and otherwise each message uses its default. The history stores the text Meta has when the list can be read (asked at most every ten minutes), and otherwise the text saved with the choice or the one below. A template set only through `WHATSAPP_TEMPLATE_NAME` whose list cannot be read is noted in the history as unreadable.
+
+Meta's rules apply to what the panel offers: only approved, rejected and paused templates can be edited; the name and language never change; the category of an approved one is fixed; and an approved one takes at most 10 edits in 30 days, one per 24 hours. An edit replaces all of its components and sends it to review again. A template with buttons keeps them as they are; the panel does not edit buttons, media headers or the time to live. In demo mode the list is a fake one even when a token is set.
 
 The bodies, with their line breaks. `impulza_presentacion_zoe`:
 
@@ -350,7 +354,7 @@ Check each of these yourself; no test covers them.
 - [ ] `pnpm db:init` against your PostgreSQL provider (the tests use PGlite, an embedded PostgreSQL)
 - [ ] A Places search returns businesses with usable phone numbers
 - [ ] The templates are approved, and a send with a test recipient arrives
-- [ ] **Settings > Message templates** lists your account's templates
+- [ ] **Settings > Templates** lists your account's templates
 - [ ] `pnpm prisma db migrate` ran against production before the deploy
 - [ ] An incoming WhatsApp message passes signature verification
 - [ ] A payment link opens the Mercado Pago checkout with the price in ARS
