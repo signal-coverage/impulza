@@ -46,6 +46,7 @@ function renderWithFullCache(page: ReactNode): string {
         optional: [],
       },
     ],
+    keys: { blocked: null },
     demo: true,
   });
 

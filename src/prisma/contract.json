@@ -43,6 +43,10 @@
     "User": {
       "model": "User",
       "namespace": "public"
+    },
+    "UserSecret": {
+      "model": "UserSecret",
+      "namespace": "public"
     }
   },
   "domain": {
@@ -1044,6 +1048,57 @@
               "namespaceId": "public",
               "table": "User"
             }
+          },
+          "UserSecret": {
+            "fields": {
+              "keyVersion": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "name": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "value": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "keyVersion": {
+                  "column": "keyVersion"
+                },
+                "name": {
+                  "column": "name"
+                },
+                "userId": {
+                  "column": "userId"
+                },
+                "value": {
+                  "column": "value"
+                }
+              },
+              "namespaceId": "public",
+              "table": "UserSecret"
+            }
           }
         }
       }
@@ -1783,6 +1838,39 @@
                   ]
                 }
               ]
+            },
+            "UserSecret": {
+              "columns": {
+                "keyVersion": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "value": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "userId",
+                  "name"
+                ]
+              },
+              "uniques": []
             }
           }
         },
@@ -1790,7 +1878,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "31cddcdfab9e8354d409efe8d0b4a367564c78a1499799adb54cbc7381dcb1c5"
+    "storageHash": "41626950193cecf23f740782157865bc2d5030652e70ebfe23220fb3312d0153"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

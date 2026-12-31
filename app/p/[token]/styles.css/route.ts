@@ -6,5 +6,5 @@ export async function GET(
   { params }: RouteContext<"/p/[token]/styles.css">,
 ) {
   const { token } = await params;
-  return previewResponse(getContainer(), token, "styles.css");
+  return previewResponse(await getContainer(), token, "styles.css");
 }

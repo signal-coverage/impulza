@@ -186,7 +186,7 @@ describe("the overview for the panel", () => {
     [
       "there is no account id",
       new NotConfiguredError("Template list"),
-      "Set WHATSAPP_BUSINESS_ACCOUNT_ID to list the templates of your account.",
+      "Add WHATSAPP_BUSINESS_ACCOUNT_ID in Settings > Services to list the templates of your account.",
     ],
   ])("still says what is sent when %s", async (_, failure, message) => {
     const templates = createTemplates({

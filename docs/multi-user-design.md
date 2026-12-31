@@ -1,6 +1,6 @@
 # Impulza: multi-user design
 
-Status: approved. Written on 2026-12-29 from the code on `main`. Phase 1 is built and **not yet applied to production**: section 5.1 says how to roll it out.
+Status: approved. Written on 2026-12-29 from the code on `main`. Phase 1 is in production. Phase 2 is built and not yet rolled out: section 5.2 says how.
 
 **Recommendation:** one deployment and one database, with a user id on every row. Each invited user enters their service keys in the app, stored encrypted. A guest never sends from the owner's number or with the owner's keys.
 
@@ -54,14 +54,16 @@ The change goes in two migrations, because migrations run before the deploy and 
 ### 2.3 Secrets
 
 - AES-256-GCM, a random value per encryption, bound to user id and key name so a value cannot be moved to another user.
-- Master key: `SECRETS_MASTER_KEY`, 32 random bytes, only in the deployment. A different one for development. **Keep a copy outside Vercel:** if it is lost, everyone types their keys again.
-- Write-only: the browser learns "set" or "not set", never a value, not even the last characters. Values are never logged.
-- The exception is what the app generates for the user to paste elsewhere (webhook URL and verify token), which is shown.
+- Master key: `SECRETS_MASTER_KEY`, 32 random bytes written in base64, only in the deployment. A different one for development. **Keep a copy outside Vercel:** if it is lost, everyone types their keys again. There is no tool to re-encrypt: changing it means the same.
+- Write-only: the browser learns whether a key is saved, never its value, not even the last characters. Values are never logged, and no error message repeats one.
+- A saved key wins over the owner's variable. A saved key that the master key cannot read is **not** replaced by the variable, which may be the very key it replaced: it counts as missing, and the panel says so, until the right master key is back or the key is typed again or removed.
+- With no `SECRETS_MASTER_KEY` at all, saved keys are ignored and the owner's variables apply, as before.
+- The exception to write-only will be what the app generates for the user to paste elsewhere (webhook URL and verify token), from phase 3. In phase 2 the verify token is typed by the user and write-only like the rest.
 - Whoever holds both the database and the master key can read every guest's keys. That is the owner; guests should know it.
 
 ### 2.4 Per-user services
 
-Today one container is built from the environment and cached for the whole process. It becomes one per user:
+One container is built per user:
 
 ```text
 platform variables (database, app URL, Blob, Inngest)
@@ -71,8 +73,10 @@ platform variables (database, app URL, Blob, Inngest)
 
 - **Never fall back** from a missing guest key to a deployment variable. A test must prove it. The only exception is option ¹ in section 3, and only for a number the admin assigned to that guest.
 - The database connection is shared; only the filtering differs.
-- Containers are cached per user and rebuilt when their keys change. This matters: the guard against two daily runs overlapping, and the Places and template caches, live inside the container.
+- Each request reads the user's saved keys (one query) and builds their services again only when they changed, so a change made through one instance of the app applies to all of them without a redeploy. The store is kept across rebuilds, because the guard against two daily runs overlapping is tied to it; the Places and template caches start over.
 - The owner's current variables keep working **for the owner only** until they are typed into the app, then they are removed from Vercel.
+- Webhooks, Inngest jobs and the `/p` and `/d` pages have no signed-in user: they act for the owner and read the owner's saved keys.
+- Until its migration has run, the new code works from the variables and the panel says why nothing can be saved.
 - Settings > Services shows forms for the user's own services. Platform rows are visible to the admin only.
 - Without a WhatsApp number a user can only look around and fill in Settings: searching, sending and the daily run are disabled, on the server too. Sending also stays paused until WhatsApp and Anthropic are configured.
 
@@ -139,7 +143,7 @@ Unchanged: a development mode (no database, no Places key, outside production) w
 | `ANTHROPIC_API_KEY` | App | Each user pays their own AI use |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID` | App¹ | Identify the number that sends |
 | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | App¹ | Belong to the Meta app that delivers the webhook |
-| `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE` | App | Settings > Templates already chooses them; remove the variables |
+| `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE` | Deployment, for the owner only | Settings > Templates already chooses them and wins. They are not typed in the app. Removing their support would change the first message of an owner who set them, so it waits |
 | `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET` | App | The money goes to the user's own account |
 | `MERCADOPAGO_PAYER_EMAIL` | App, optional | Tests only; it overrides the client's email |
 | `RESEND_API_KEY`, `OWNER_NOTIFICATION_EMAIL`, `NOTIFICATION_FROM_EMAIL` | App | Alerts go to whoever owns the chat |
@@ -245,6 +249,66 @@ The CLI warns that it is destructive: it drops `Settings.id`. If it fails with `
 Check that the panel works, save a setting and confirm the warning is gone.
 
 Go back: run all of [`multi-user-rollback.sql`](multi-user-rollback.sql) (the new code keeps working on the result), redeploy the previous version, then run `UPDATE "User" SET "clerkUserId" = NULL;` once more. It refuses once a second user has data. As a last resort, restore from `before-multi-user`, losing what was written since.
+
+### 5.2 Rolling out phase 2
+
+One migration, `user_secrets`, which only creates the `UserSecret` table. Run it from a checkout of this branch. As in 5.1, commands without `--db` use `.env.local`: check which database it points at first.
+
+#### 1. Migrate, with the old code still live
+
+```bash
+pnpm prisma migration status                        # 1 pending: otherwise stop
+neon branches create --name before-user-secrets     # restore point; delete it later
+pnpm prisma db migrate --no-advance-ref --dry-run   # CREATE TABLE "UserSecret" only
+pnpm prisma db migrate --no-advance-ref
+pnpm prisma db verify
+```
+
+The old code ignores the table. It may log `CONTRACT.SIGNATURE_MISMATCH` until step 2: expected.
+
+#### 2. Deploy, without the master key
+
+Merge and let Vercel deploy. Nothing changes: every key is still read from the variables. Settings > Services shows them as "Set in deployment", with a note that `SECRETS_MASTER_KEY` is not set.
+
+#### 3. Create the master key
+
+On your own machine:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+1. **First** save it in your password manager. That is the copy you keep.
+2. In Vercel add it as `SECRETS_MASTER_KEY`, **Production** only, marked Sensitive.
+3. Redeploy (a new variable needs it). Close the terminal that printed it.
+
+Never put it in `.env.local` while that file points at the production database: a key saved from your computer with another master key could not be read in production.
+
+Check: the note is gone, *Key storage* is "Configured" and the **Add** buttons work.
+
+#### 4. Type the keys
+
+In Settings > Services, add each key that has a variable today, and keep each value in your password manager too: the app never shows it again. `WHATSAPP_VERIFY_TOKEN` must be the same as in the Meta app.
+
+While the variables are still there, the saved keys are already the ones in use, so this is the moment to test them: Settings > Templates lists your templates, a message to the test recipient arrives and your reply shows in the panel, and a test payment marks the sale as paid.
+
+```sql
+SELECT "name", left("value", 3) FROM "UserSecret" ORDER BY "name";   -- one row per key, each starting v1.
+```
+
+#### 5. Remove the variables
+
+In Vercel, delete these and redeploy: `GOOGLE_PLACES_API_KEY`, `GOOGLE_PAGESPEED_API_KEY`, `ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `MERCADOPAGO_PAYER_EMAIL`, `RESEND_API_KEY`, `OWNER_NOTIFICATION_EMAIL`, `NOTIFICATION_FROM_EMAIL`. Keep every other variable.
+
+Check: each still says "Saved", then repeat the message and reply, and watch that the next Mercado Pago and Inngest deliveries succeed.
+
+#### Going back
+
+- **Before step 5:** redeploy the previous version (Vercel Instant Rollback). It reads the variables and ignores the table.
+- **After step 5:** put the variables back in Vercel first, from your password manager, then redeploy the previous version and check that it has them.
+- **To stop using a saved key** without rolling back: **Remove** it in Settings; its variable, if there, is used again. Without `SECRETS_MASTER_KEY` every saved key is ignored.
+- **The master key was lost or changed:** the panel says which keys cannot be read. They are not used, and webhooks that need them answer 503, which Meta and Mercado Pago retry for a while. Restore the key from your copy, or create a new one and type the keys again.
+- The migration needs no undoing. [`multi-user-rollback.sql`](multi-user-rollback.sql) still works after it.
 
 ## 6. Open questions
 

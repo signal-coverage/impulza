@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ListSkeleton } from "@/src/ui/loading/Skeletons";
 import { Notices } from "@/src/ui/Notices";
+import { KeyNotices } from "@/src/ui/settings/KeyNotices";
 import { ServiceList } from "@/src/ui/settings/ServiceList";
 import { SettingsPage } from "@/src/ui/settings/SettingsPage";
 import { useTRPC } from "@/src/ui/trpc";
@@ -16,15 +17,14 @@ export function ServicesView() {
   return (
     <SettingsPage
       title="Services"
-      description={
-        data?.demo
-          ? "Demo mode: sample data and fake services."
-          : "Credentials are read from environment variables. Their values are never shown here."
-      }
+      description="The keys of the services Impulza uses. A saved key is encrypted and never shown again."
     >
       <Notices error={query.error?.message} />
       {data ? (
-        <ServiceList services={data.services} />
+        <>
+          <KeyNotices services={data.services} blocked={data.keys.blocked} />
+          <ServiceList services={data.services} blocked={data.keys.blocked} />
+        </>
       ) : (
         !query.error && <ListSkeleton label="Loading services" rows={6} />
       )}

@@ -6,5 +6,5 @@ export async function GET(
   { params }: RouteContext<"/d/[token]">,
 ) {
   const { token } = await params;
-  return downloadResponse(getContainer(), token);
+  return downloadResponse(await getContainer(), token);
 }

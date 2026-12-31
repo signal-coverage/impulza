@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'31cddcdfab9e8354d409efe8d0b4a367564c78a1499799adb54cbc7381dcb1c5'>;
+  StorageHashBase<'41626950193cecf23f740782157865bc2d5030652e70ebfe23220fb3312d0153'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
@@ -438,6 +438,13 @@ export namespace Models {
     whatsappPhoneNumberId: FieldOutputTypes['public']['User']['whatsappPhoneNumberId'];
     readonly [RelationKeys]?: never;
   };
+  export type public_UserSecret = {
+    keyVersion: FieldOutputTypes['public']['UserSecret']['keyVersion'];
+    name: FieldOutputTypes['public']['UserSecret']['name'];
+    userId: FieldOutputTypes['public']['UserSecret']['userId'];
+    value: FieldOutputTypes['public']['UserSecret']['value'];
+    readonly [RelationKeys]?: never;
+  };
 }
 
 export declare const models: {
@@ -452,6 +459,7 @@ export declare const models: {
     SearchTarget: Models.public_SearchTarget;
     Settings: Models.public_Settings;
     User: Models.public_User;
+    UserSecret: Models.public_UserSecret;
   };
 };
 
@@ -1165,6 +1173,38 @@ type ContractBase = Omit<
               indexes: readonly [];
               foreignKeys: readonly [];
             };
+            readonly UserSecret: {
+              columns: {
+                readonly keyVersion: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly userId: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly value: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['userId', 'name'] };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
           };
         };
       };
@@ -1192,6 +1232,10 @@ type ContractBase = Omit<
     };
     readonly Settings: { readonly namespace: 'public' & NamespaceId; readonly model: 'Settings' };
     readonly User: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+    readonly UserSecret: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'UserSecret';
+    };
   };
   readonly domain: {
     readonly namespaces: {
@@ -1774,6 +1818,37 @@ type ContractBase = Omit<
                 readonly role: { readonly column: 'role' };
                 readonly webhookKey: { readonly column: 'webhookKey' };
                 readonly whatsappPhoneNumberId: { readonly column: 'whatsappPhoneNumberId' };
+              };
+            };
+          };
+          readonly UserSecret: {
+            readonly fields: {
+              readonly keyVersion: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly value: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'UserSecret';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly keyVersion: { readonly column: 'keyVersion' };
+                readonly name: { readonly column: 'name' };
+                readonly userId: { readonly column: 'userId' };
+                readonly value: { readonly column: 'value' };
               };
             };
           };

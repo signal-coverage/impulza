@@ -8,7 +8,7 @@ export const maxDuration = 300;
 async function handle(request: Request, method: "GET" | "POST" | "PUT") {
   // Answers depend on the environment of the running server, never of a build.
   await connection();
-  return inngestEndpoint(getContainer(), request, method);
+  return inngestEndpoint(await getContainer(), request, method);
 }
 
 export const GET = (request: Request) => handle(request, "GET");

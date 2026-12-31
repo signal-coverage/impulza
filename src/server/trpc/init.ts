@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { InvalidTransitionError } from "@/src/domain/state";
 import { NotConfiguredError } from "@/src/ports/errors";
 import type { Container } from "@/src/server/container";
+import { KeyStorageError } from "@/src/server/userKeys";
 
 export interface Context {
   container: Container;
@@ -27,7 +28,10 @@ export const ownerProcedure = t.procedure.use(async ({ ctx, next }) => {
   const result = await next();
   if (!result.ok) {
     const { cause, message } = result.error;
-    if (cause instanceof NotConfiguredError) {
+    if (
+      cause instanceof NotConfiguredError ||
+      cause instanceof KeyStorageError
+    ) {
       throw new TRPCError({ code: "PRECONDITION_FAILED", message, cause });
     }
     if (cause instanceof InvalidTransitionError) {
