@@ -23,7 +23,6 @@ import { NO_FILTERS, PAGE_SIZE, SHOWS, SORT_IDS } from "@/src/domain/pipeline";
 import { assertTransition } from "@/src/domain/state";
 import { TEMPLATE_CATEGORIES } from "@/src/domain/template";
 import { keyProblem, SERVICE_KEYS } from "@/src/domain/serviceKey";
-import { OWNER_USER_ID } from "@/src/domain/user";
 import type { Store } from "@/src/ports/store";
 import { TemplateListError, TemplateWriteError } from "@/src/ports/templates";
 import type { Container } from "@/src/server/container";
@@ -297,10 +296,10 @@ export const appRouter = router({
 
   settings: router({
     get: ownerProcedure.query(async ({ ctx }) => {
-      const { store, env, keys, userId, demo } = ctx.container;
+      const { store, env, keys, demo } = ctx.container;
       return {
         settings: await store.getSettings(),
-        services: configuredServices(env, keys.saved, userId === OWNER_USER_ID),
+        services: configuredServices(env, keys.saved),
         keys: { blocked: keys.blocked },
         demo,
       };

@@ -3,6 +3,7 @@ import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { SERVICE_KEYS, type ServiceKey } from "@/src/domain/serviceKey";
 import type { VariableStatus } from "@/src/server/env";
 import type { AppRouter } from "@/src/server/trpc/router";
 import { KeyForm } from "@/src/ui/settings/KeyForm";
@@ -59,6 +60,24 @@ const buttons = (html: string) =>
     disabled: /\sdisabled=""/.test(tag),
   }));
 
+const inputs = (html: string) =>
+  [...html.matchAll(/<input[^>]*>/g)].map(([tag]) => tag);
+
+/** The input's box: the input and what is inside its border. */
+function boxOf(html: string): string {
+  const mark = html.indexOf('data-slot="input-group"');
+  if (mark < 0) throw new Error("No input box");
+  const start = html.lastIndexOf("<div", mark);
+  let depth = 0;
+  for (const tag of html.slice(start).matchAll(/<(\/?)div\b[^>]*>/g)) {
+    depth += tag[1] ? -1 : 1;
+    if (depth === 0) {
+      return html.slice(start, start + tag.index + tag[0].length);
+    }
+  }
+  throw new Error("The input box never closes");
+}
+
 describe("a key the app sets", () => {
   it.each([
     ["Missing", anthropic(false, { saved: false })],
@@ -76,10 +95,39 @@ describe("a key the app sets", () => {
     expect(textOf(line(variable))).toContain(`ANTHROPIC_API_KEY ${state}`);
   });
 
-  it("can be added when none is saved", () => {
-    expect(buttons(line(anthropic(true, { saved: false })))).toEqual([
-      { label: "Add ANTHROPIC_API_KEY", disabled: false },
-    ]);
+  describe("and none is saved", () => {
+    it.each([
+      ["it is missing", anthropic(false, { saved: false })],
+      ["the deployment has it", anthropic(true, { saved: false })],
+    ])("has an empty input ready to type in when %s", (_, variable) => {
+      const [input, ...others] = inputs(line(variable));
+      expect(others).toEqual([]);
+      expect(input).toContain('type="password"');
+      expect(input).toContain('value=""');
+      expect(input).toContain('aria-label="ANTHROPIC_API_KEY"');
+      expect(input).not.toContain("placeholder");
+    });
+
+    it("has a button to show what is typed, and one to set it", () => {
+      expect(buttons(line(anthropic(false, { saved: false })))).toEqual([
+        { label: "Show ANTHROPIC_API_KEY", disabled: false },
+        { label: "Set ANTHROPIC_API_KEY", disabled: false },
+      ]);
+    });
+
+    it("has Set beside the input's box, not inside it", () => {
+      const html = line(anthropic(false, { saved: false }));
+      const box = boxOf(html);
+      expect(box).toContain('aria-label="Show ANTHROPIC_API_KEY"');
+      expect(box).not.toContain('aria-label="Set ANTHROPIC_API_KEY"');
+      expect(html).toContain('aria-label="Set ANTHROPIC_API_KEY"');
+    });
+
+    it("takes nothing while nothing can be saved", () => {
+      const html = line(anthropic(false, { saved: false }), "No master key.");
+      expect(inputs(html)[0]).toContain('disabled=""');
+      expect(buttons(html).map((b) => b.disabled)).toEqual([true, true]);
+    });
   });
 
   it("can be replaced or removed once saved", () => {
@@ -94,7 +142,7 @@ describe("a key the app sets", () => {
     expect(buttons(html).map((b) => b.disabled)).toEqual([true, false]);
   });
 
-  it("shows no input before it is asked for", () => {
+  it("shows no input for a saved one before it is asked for", () => {
     expect(line(anthropic(true, { saved: true }))).not.toMatch(/<input/);
   });
 });
@@ -108,35 +156,38 @@ describe("a variable of the deployment", () => {
 });
 
 describe("KeyForm", () => {
-  const form = (name: "ANTHROPIC_API_KEY", pending = false) =>
-    render(
-      <KeyForm
-        name={name}
-        pending={pending}
-        onSave={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
-  const input = (html: string) => /<input[^>]*>/.exec(html)![0];
+  const form = (
+    name: ServiceKey,
+    props: { pending?: boolean; onCancel?: () => void } = {},
+  ) =>
+    render(<KeyForm name={name} pending={false} onSave={vi.fn()} {...props} />);
+  const input = (html: string) => inputs(html)[0];
 
-  it("hides a secret and never fills it in", () => {
-    const tag = input(form("ANTHROPIC_API_KEY"));
+  it.each(SERVICE_KEYS)("hides %s and never fills it in", (name) => {
+    const tag = input(form(name));
     expect(tag).toContain('type="password"');
     expect(tag).toContain('autoComplete="new-password"');
-    expect(tag).toContain('aria-label="ANTHROPIC_API_KEY"');
+    expect(tag).toContain(`aria-label="${name}"`);
     expect(tag).toContain('value=""');
+    expect(tag).toContain('required=""');
+    expect(tag).not.toContain("placeholder");
   });
 
   it.each([
-    ["WHATSAPP_PHONE_NUMBER_ID", 'type="text"'],
-    ["OWNER_NOTIFICATION_EMAIL", 'type="email"'],
-    ["WHATSAPP_VERIFY_TOKEN", 'type="password"'],
-  ] as const)("types %s with %s", (name, type) => {
-    expect(input(form(name as "ANTHROPIC_API_KEY"))).toContain(type);
+    ["WHATSAPP_PHONE_NUMBER_ID", 'inputMode="numeric"'],
+    ["OWNER_NOTIFICATION_EMAIL", 'inputMode="email"'],
+  ] as const)("asks for the keyboard %s needs", (name, mode) => {
+    expect(input(form(name))).toContain(mode);
+  });
+
+  it("can be cancelled only when there is something to go back to", () => {
+    const cancel = { onCancel: vi.fn() };
+    expect(textOf(form("ANTHROPIC_API_KEY"))).toBe("Set");
+    expect(textOf(form("ANTHROPIC_API_KEY", cancel))).toBe("Set Cancel");
   });
 
   it("shows that it is saving, and takes no second press", () => {
-    const html = form("ANTHROPIC_API_KEY", true);
+    const html = form("ANTHROPIC_API_KEY", { pending: true });
     expect(html).toContain('data-pending="true"');
     expect(html).toContain("spinner");
   });

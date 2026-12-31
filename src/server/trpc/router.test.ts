@@ -998,7 +998,7 @@ describe("service keys", () => {
     });
   });
 
-  it("shows the deployment's services to the admin only", async () => {
+  it("lists the same services to the owner and to a guest", async () => {
     const containers = createContainers(env, {
       secrets: createMemorySecrets(),
     });
@@ -1008,9 +1008,7 @@ describe("service keys", () => {
       return (await api.settings.get()).services.map((s) => s.name);
     };
 
-    expect(await names("owner")).toEqual(
-      expect.arrayContaining(["PostgreSQL database", "Key storage", "Inngest"]),
-    );
+    expect(await names("owner")).toEqual(await names("guest"));
     expect(await names("guest")).toEqual([
       "Google Places",
       "Google PageSpeed",

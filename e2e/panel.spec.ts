@@ -286,9 +286,14 @@ test("says why keys cannot be saved in demo mode", async ({ page }) => {
   await expect(
     page.getByText(/Demo mode uses sample data and fake services/),
   ).toBeVisible();
+  // A password input has no role to find it by.
   await expect(
-    page.getByRole("button", { name: "Add ANTHROPIC_API_KEY" }),
+    page.getByLabel("ANTHROPIC_API_KEY", { exact: true }),
   ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Set ANTHROPIC_API_KEY" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Clerk" })).toHaveCount(0);
 
   await page.setViewportSize({ width: 360, height: 740 });
   const overflow = await page.evaluate(

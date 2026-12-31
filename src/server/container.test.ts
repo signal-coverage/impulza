@@ -215,6 +215,21 @@ describe("env", () => {
     expect(JSON.stringify(services)).not.toContain("secret-value");
   });
 
+  it("lists only what a user can set", () => {
+    const services = configuredServices(readEnv({}));
+    expect(services.map((service) => service.name)).toEqual([
+      "Google Places",
+      "Google PageSpeed",
+      "Anthropic",
+      "WhatsApp Cloud API",
+      "Mercado Pago",
+      "Email alerts (Resend)",
+    ]);
+    for (const service of services) {
+      expect(service.variables.every((variable) => variable.app)).toBe(true);
+    }
+  });
+
   it("names the variables each service needs and which are set", () => {
     const services = configuredServices(
       readEnv({ WHATSAPP_TOKEN: "secret-token" }),

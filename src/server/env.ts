@@ -73,12 +73,11 @@ interface Service {
   optional?: EnvKey[];
 }
 
+/**
+ * What Settings > Services lists: what each user sets for themselves. What the
+ * deployment sets for everyone is left out.
+ */
 const SERVICES: Service[] = [
-  {
-    name: "PostgreSQL database",
-    purpose: "Keeps businesses, chats and orders.",
-    needs: ["databaseUrl"],
-  },
   {
     name: "Google Places",
     purpose: "Finds businesses for the search queue.",
@@ -88,11 +87,6 @@ const SERVICES: Service[] = [
     name: "Google PageSpeed",
     purpose: "Audits existing websites. Without it, the Places key is used.",
     needs: ["googlePagespeedApiKey"],
-  },
-  {
-    name: "Clerk",
-    purpose: "Signs you in to this panel.",
-    needs: ["clerkPublishableKey", "clerkSecretKey", "ownerClerkUserId"],
   },
   {
     name: "Anthropic",
@@ -121,26 +115,6 @@ const SERVICES: Service[] = [
     optional: ["mercadoPagoPayerEmail"],
   },
   {
-    name: "Vercel Blob",
-    purpose: "Stores client photos and the site ZIPs.",
-    needs: ["blobReadWriteToken"],
-  },
-  {
-    name: "Inngest",
-    purpose: "Runs the daily messages and the background jobs.",
-    needs: ["inngestEventKey", "inngestSigningKey"],
-  },
-  {
-    name: "Key storage",
-    purpose: "Encrypts the keys saved in this panel.",
-    needs: ["secretsMasterKey"],
-  },
-  {
-    name: "App URL",
-    purpose: "The public address used in the links sent to clients.",
-    needs: ["appUrl"],
-  },
-  {
     name: "Email alerts (Resend)",
     purpose: "Emails you when a chat needs you.",
     needs: ["resendApiKey", "ownerNotificationEmail"],
@@ -163,14 +137,10 @@ export interface VariableStatus {
   app?: { saved: boolean; problem?: KeyProblem };
 }
 
-/**
- * Which services have credentials and which variables, never the values. The
- * services of the deployment alone are for the admin.
- */
+/** Which services have credentials and which variables, never the values. */
 export function configuredServices(
   env: Env,
   saved: ReadonlyMap<ServiceKey, KeyProblem | null> = new Map(),
-  admin = true,
 ) {
   const variable = (key: EnvKey): VariableStatus => {
     const name = VARIABLES[key];
@@ -182,17 +152,13 @@ export function configuredServices(
       app: { saved: saved.has(name), ...(problem && { problem }) },
     };
   };
-  const own = ({ needs }: Service) =>
-    needs.some((key) => isServiceKey(VARIABLES[key]));
-  return SERVICES.filter((service) => admin || own(service)).map(
-    ({ name, purpose, needs, optional = [] }) => ({
-      name,
-      purpose,
-      configured: needs.every((key) => Boolean(env[key])),
-      variables: needs.map(variable),
-      optional: optional.map(variable),
-    }),
-  );
+  return SERVICES.map(({ name, purpose, needs, optional = [] }) => ({
+    name,
+    purpose,
+    configured: needs.every((key) => Boolean(env[key])),
+    variables: needs.map(variable),
+    optional: optional.map(variable),
+  }));
 }
 
 export type ServiceStatus = ReturnType<typeof configuredServices>[number];

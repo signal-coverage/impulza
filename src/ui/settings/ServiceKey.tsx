@@ -23,7 +23,7 @@ function stateOf(set: boolean, app: App, missing: string): string {
   return set ? "Set in deployment" : missing;
 }
 
-/** A key the user types here: add, replace or remove it. Never read it. */
+/** A key the user types here: set, replace or remove it. Never read it. */
 export function ServiceKeyLine({
   variable,
   app,
@@ -57,43 +57,43 @@ export function ServiceKeyLine({
         >
           {stateOf(variable.set, app, missing)}
         </span>
-        {!editing && (
+        {app.saved && !editing && (
           <span className="flex gap-1">
             <Button
               size="sm"
               variant="outline"
               className="rounded-lg bg-white"
               isDisabled={blocked !== null}
-              aria-label={`${app.saved ? "Replace" : "Add"} ${name}`}
+              aria-label={`Replace ${name}`}
               onPress={() => {
                 remove.reset();
                 setEditing(true);
               }}
             >
-              {app.saved ? "Replace" : "Add"}
+              Replace
             </Button>
-            {app.saved && (
-              <Button
-                size="sm"
-                variant="tertiary"
-                className="rounded-lg"
-                aria-label={`Remove ${name}`}
-                onPress={() => {
-                  remove.reset();
-                  setRemoving(true);
-                }}
-              >
-                Remove
-              </Button>
-            )}
+            <Button
+              size="sm"
+              variant="tertiary"
+              className="rounded-lg"
+              aria-label={`Remove ${name}`}
+              onPress={() => {
+                remove.reset();
+                setRemoving(true);
+              }}
+            >
+              Remove
+            </Button>
           </span>
         )}
       </div>
-      {editing && (
+      {/* Open from the start while nothing is saved. */}
+      {(editing || !app.saved) && (
         <KeyForm
           name={name}
           pending={save.isPending}
-          onCancel={close}
+          disabled={blocked !== null}
+          onCancel={editing ? close : undefined}
           onSave={(value) => save.mutate({ name, value }, { onSuccess: close })}
         />
       )}
