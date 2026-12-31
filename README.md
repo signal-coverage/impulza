@@ -42,7 +42,7 @@ The policy promises a person does this within 5 business days (10 calendar days 
 - **A payment link already sent stays payable** until it expires (7 days). A payment that arrives after deleting is recorded and logged as `Payment for a deleted business`, nothing is delivered and nobody is written to. Refund it in Mercado Pago.
 - **If it fails halfway,** the business is still listed: press **Delete business** again.
 - **If the number writes again,** it is not answered and not stored. A business you delete on the day it was first contacted also frees one place in that day's limit of new contacts.
-- Meta, Mercado Pago and Anthropic keep their own copies under their own rules, and so does your database provider's backup history.
+- Meta, Mercado Pago and the AI provider keep their own copies under their own rules, and so does your database provider's backup history.
 
 A message that asks for deletion in plain words ("Quiero que borren mis datos", "borrá mi número") gets no AI answer: the chat waits for you and, with [email alerts](#email-alerts) set up, you are emailed. Other phrasings are left to the classifier, which normally hands the chat off but is not certain to, so still read new chats.
 
@@ -96,7 +96,9 @@ To see the start of the pipeline, open **Businesses**, add a search target with 
 
 Local values go in `.env.local`. Never commit them.
 
-The keys of Google, Anthropic, WhatsApp, Mercado Pago and Resend can also be typed in **Settings > Services**, where they are stored encrypted and never shown again. A saved key wins over its variable. That needs a database and `SECRETS_MASTER_KEY`; [rolling out](docs/multi-user-design.md#52-rolling-out-phase-2) says how to set it up and move the keys. The template variables and everything else below stay variables.
+The keys of Google, the AI provider, Mercado Pago and Resend can also be typed in **Settings > Services**, where they are stored encrypted and never shown again. A saved key wins over its variable. That needs a database and `SECRETS_MASTER_KEY`; [rolling out](docs/multi-user-design.md#52-rolling-out-phase-2) says how to set it up and move the keys. WhatsApp is one number for everyone: its variables, and everything else below, stay variables and are not shown in the app.
+
+Where keys can be saved, the panel opens on a [setup page](docs/multi-user-design.md#210-ai-provider-missing-keys-and-the-setup) until the Places, AI, and Mercado Pago keys are saved there. What lacks its key is turned off until it is added.
 
 | Variable | Used for | Notes |
 | --- | --- | --- |
@@ -108,7 +110,9 @@ The keys of Google, Anthropic, WhatsApp, Mercado Pago and Resend can also be typ
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Sign-in | **Required.** Also read at build time |
 | `CLERK_SECRET_KEY` | Sign-in | **Required** |
 | `OWNER_CLERK_USER_ID` | The only user allowed into the panel | **Required**, see [Sign-in](#sign-in) |
-| `ANTHROPIC_API_KEY` | Sales agent | Without it, development uses a scripted agent, except when WhatsApp is real |
+| `ANTHROPIC_API_KEY` | Sales agent, with the default provider | Without it, development uses a scripted agent, except when WhatsApp is real |
+| `OPENAI_API_KEY` | Sales agent, if OpenAI is chosen | Only the provider chosen in **Settings > Services** is used |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Sales agent, if Google Gemini is chosen | A Gemini API key, not the Places one |
 | `WHATSAPP_TOKEN` | Sending messages | |
 | `WHATSAPP_PHONE_NUMBER_ID` | Sending messages | |
 | `WHATSAPP_VERIFY_TOKEN` | Webhook verification | Any string you choose |
@@ -137,7 +141,7 @@ In development, a few combinations behave differently from demo mode:
 | `DATABASE_URL` and a Places key, no WhatsApp | Sending fails instead of pretending to send |
 | WhatsApp without a Places key | Messages are faked: without real places the phone numbers are invented |
 | WhatsApp and a Places key, no `DATABASE_URL` | Sending fails: opt-outs and the send log would be lost on restart |
-| WhatsApp and a Places key | Real people can be reached, so no fakes stand in: without `ANTHROPIC_API_KEY` chats are handed to you, and without Mercado Pago or Blob keys payments and files fail |
+| WhatsApp and a Places key | Real people can be reached, so no fakes stand in: without the AI provider's key chats are handed to you, and without Mercado Pago or Blob keys payments and files fail |
 
 ## Dashboard funnel
 
@@ -237,7 +241,7 @@ Create them in **Settings > Templates** or in WhatsApp Manager, each with langua
 
 Approve the first one before you unpause sending, the other two before you use them.
 
-**Settings > Templates** lists the account's templates with their status and body, creates new ones and edits existing ones, and lets you choose which approved one each message uses. Only templates whose body has exactly one positional variable, and that need no other value (header media or variable, variable link), can be chosen. It needs `WHATSAPP_BUSINESS_ACCOUNT_ID` and a token with `whatsapp_business_management`. Without them the panel says so and sending keeps working.
+**Settings > Templates** lists the account's templates with their status and body, creates new ones and edits existing ones, and lets you choose which approved one each message uses. Creating and editing is for the owner: the number and its templates are shared by every user. Only templates whose body has exactly one positional variable, and that need no other value (header media or variable, variable link), can be chosen. It needs `WHATSAPP_BUSINESS_ACCOUNT_ID` and a token with `whatsapp_business_management`. Without them the panel says so and sending keeps working.
 
 For each message, the choice made in Settings wins. Without one, the first message uses `WHATSAPP_TEMPLATE_NAME` when set, and otherwise each message uses its default. The history stores the text Meta has when the list can be read (asked at most every ten minutes), and otherwise the text saved with the choice or the one below. A template set only through `WHATSAPP_TEMPLATE_NAME` whose list cannot be read is noted in the history as unreadable.
 
@@ -343,7 +347,7 @@ Mercado Pago's documentation lists a notification for chargebacks (`order.charge
 
 - **The agent is Zoe**, Impulza's virtual assistant. She signs as "Zoe, de Impulza", never claims to be human and says she is a virtual assistant when asked.
 - **The agent only works on this business's website.** Anything else gets one fixed line, twice a day at most; a third time the chat waits for you. It only answers businesses that got our first message.
-- **The agent has a ceiling per chat.** Over 80 messages in an hour or 200 in a day from the client, or 30 replies in an hour or 80 in a day, the chat waits for you. Opting out still works. Very long messages and histories are cut before the model reads them (`src/domain/aiLimits.ts`). There is no overall spending limit here: set one in the Anthropic console.
+- **The agent has a ceiling per chat.** Over 80 messages in an hour or 200 in a day from the client, or 30 replies in an hour or 80 in a day, the chat waits for you. Opting out still works. Very long messages and histories are cut before the model reads them (`src/domain/aiLimits.ts`). There is no overall spending limit here: set one in the AI provider's console.
 - **A payment link can stop working.** It lasts 7 days, and Mercado Pago may close it after a rejected payment. When the client says so, the agent asks for a link again and gets a new one for the same order.
 
 - **A test run still uses up real businesses.** With a test recipient set, messages go to your number, but the businesses are marked contacted and will **never** get a real first message later.

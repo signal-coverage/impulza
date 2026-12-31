@@ -49,19 +49,21 @@ beforeAll(async () => {
   vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk");
   vi.stubEnv("CLERK_SECRET_KEY", "sk");
   vi.stubEnv("OWNER_CLERK_USER_ID", "user_owner");
+  // WhatsApp is the deployment's, for everyone.
+  vi.stubEnv("WHATSAPP_TOKEN", "shared-token");
+  vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", "111");
+  vi.stubEnv("WHATSAPP_BUSINESS_ACCOUNT_ID", "222");
+  vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "shared-verify");
+  vi.stubEnv("WHATSAPP_APP_SECRET", "shared-app-secret");
   // Removed from the deployment.
   for (const name of [
-    "WHATSAPP_TOKEN",
-    "WHATSAPP_VERIFY_TOKEN",
-    "WHATSAPP_APP_SECRET",
+    "MERCADOPAGO_ACCESS_TOKEN",
     "MERCADOPAGO_WEBHOOK_SECRET",
   ]) {
     vi.stubEnv(name, "");
   }
   const { keys } = await getContainer();
-  await keys.save("WHATSAPP_TOKEN", "saved-token");
-  await keys.save("WHATSAPP_VERIFY_TOKEN", "saved-verify");
-  await keys.save("WHATSAPP_APP_SECRET", "saved-app-secret");
+  await keys.save("MERCADOPAGO_ACCESS_TOKEN", "saved-token");
   await keys.save("MERCADOPAGO_WEBHOOK_SECRET", "saved-mp-secret");
 }, 120_000);
 
@@ -82,7 +84,7 @@ describe("with the keys only in the database", () => {
           `https://x/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=42`,
         ),
       );
-    const response = await check("saved-verify");
+    const response = await check("shared-verify");
     expect([response.status, await response.text()]).toEqual([200, "42"]);
     expect((await check("other")).status).toBe(403);
   });
@@ -96,7 +98,7 @@ describe("with the keys only in the database", () => {
           headers: { "X-Hub-Signature-256": `sha256=${hmac(secret, "{}")}` },
         }),
       );
-    expect((await send("saved-app-secret")).status).toBe(200);
+    expect((await send("shared-app-secret")).status).toBe(200);
     expect((await send("other")).status).toBe(401);
   });
 
@@ -124,7 +126,7 @@ describe("with the keys only in the database", () => {
     const [[container]] = vi.mocked(inngestEndpoint).mock.calls as unknown as [
       [Container],
     ];
-    expect(container.env.whatsappToken).toBe("saved-token");
+    expect(container.env.mercadoPagoAccessToken).toBe("saved-token");
   });
 
   it("serves a public preview", async () => {
@@ -158,14 +160,17 @@ describe("with the keys only in the database", () => {
     );
     const body = await response.text();
     expect(response.status).toBe(200);
-    expect(body).toContain("WHATSAPP_APP_SECRET");
+    expect(body).toContain("MERCADOPAGO_WEBHOOK_SECRET");
     expect(body).not.toContain("saved-");
+    // The shared number is not listed at all.
+    expect(body).not.toContain("WHATSAPP");
+    expect(body).not.toContain("shared-");
   });
 
   it.each([
-    ["a bad value", "WHATSAPP_TOKEN", "hush hush"],
-    ["a long one", "WHATSAPP_TOKEN", `hush${"x".repeat(1000)}`],
-    ["a number", "WHATSAPP_TOKEN", 918273645],
+    ["a bad value", "MERCADOPAGO_ACCESS_TOKEN", "hush hush"],
+    ["a long one", "MERCADOPAGO_ACCESS_TOKEN", `hush${"x".repeat(1000)}`],
+    ["a number", "MERCADOPAGO_ACCESS_TOKEN", 918273645],
     ["an unknown key", "hushname", "hush"],
   ])("refuses %s without repeating it", async (_, name, value) => {
     const response = await trpcPost(

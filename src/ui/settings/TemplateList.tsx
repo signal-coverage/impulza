@@ -33,10 +33,12 @@ function Row({
   onEdit,
 }: {
   template: AccountTemplate;
-  onEdit: () => void;
+  /** Absent for a user who may not edit them. */
+  onEdit?: () => void;
 }) {
   const { name, language, status, category, text, problem } = template;
-  const blocked = editProblem(template);
+  // Why it cannot be edited is only of use to someone who edits.
+  const blocked = onEdit ? editProblem(template) : null;
 
   return (
     <li className="grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
@@ -59,7 +61,7 @@ function Row({
         )}
         {blocked && <p className="text-xs text-soft">{blocked}</p>}
       </div>
-      {!blocked && (
+      {onEdit && !blocked && (
         <Button
           variant="outline"
           size="sm"
@@ -81,7 +83,8 @@ export function TemplateList({
   editor,
 }: {
   templates: AccountTemplate[];
-  onEdit: (template: AccountTemplate) => void;
+  /** Absent for a user who may not edit them. */
+  onEdit?: (template: AccountTemplate) => void;
   /** Stands where the row being edited was. */
   editor?: { key: string; node: React.ReactNode };
 }) {
@@ -95,7 +98,11 @@ export function TemplateList({
         return editor?.key === key ? (
           <li key={key}>{editor.node}</li>
         ) : (
-          <Row key={key} template={template} onEdit={() => onEdit(template)} />
+          <Row
+            key={key}
+            template={template}
+            onEdit={onEdit && (() => onEdit(template))}
+          />
         );
       })}
     </ul>

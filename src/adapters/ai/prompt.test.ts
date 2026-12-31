@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMessages, buildSystemPrompt } from "@/src/adapters/anthropic/prompt";
+import { buildMessages, buildSystemPrompt } from "@/src/adapters/ai/prompt";
 import { business, inbound, message, NOW } from "@/src/application/testFixtures";
 
 const lead = business("b1", { state: "REPLIED", zone: "Palermo" });

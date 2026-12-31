@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeMessenger, fixedClock } from "@/src/adapters/memory/fakes";
+import {
+  createFakeMessenger,
+  createFakePlaces,
+  fixedClock,
+} from "@/src/adapters/memory/fakes";
+import { createFakePayments } from "@/src/adapters/memory/payments";
+import { createFakeSalesAi } from "@/src/adapters/memory/salesAi";
 import { createMemoryStore } from "@/src/adapters/memory/store";
 import { linkOwner } from "@/src/adapters/prisma/owner";
 import { createPrismaStore } from "@/src/adapters/prisma/store";
@@ -208,7 +214,7 @@ describe("env", () => {
     );
     expect(services).toContainEqual(
       expect.objectContaining({
-        name: "WhatsApp Cloud API",
+        name: "Mercado Pago",
         configured: false,
       }),
     );
@@ -219,9 +225,7 @@ describe("env", () => {
     const services = configuredServices(readEnv({}));
     expect(services.map((service) => service.name)).toEqual([
       "Google Places",
-      "Google PageSpeed",
-      "Anthropic",
-      "WhatsApp Cloud API",
+      "Zoe's replies",
       "Mercado Pago",
       "Email alerts (Resend)",
     ]);
@@ -230,21 +234,88 @@ describe("env", () => {
     }
   });
 
+  it("says what each service lets the user do", () => {
+    expect(
+      configuredServices(readEnv({})).map((service) => service.enables),
+    ).toEqual([
+      "Find businesses",
+      "Answer clients",
+      "Take payments",
+      "Hear when a chat needs you",
+    ]);
+  });
+
+  // The Places key covers it.
+  it("asks for no PageSpeed key", () => {
+    const names = configuredServices(readEnv({}))
+      .flatMap((service) => [...service.variables, ...service.optional])
+      .map((variable) => variable.name);
+    expect(names).toContain("GOOGLE_PLACES_API_KEY");
+    expect(names).not.toContain("GOOGLE_PAGESPEED_API_KEY");
+  });
+
+  it.each(["GOOGLE_PAGESPEED_API_KEY", "GOOGLE_PLACES_API_KEY"])(
+    "still audits with %s",
+    async (name) => {
+      const fetchFn = vi.fn<typeof fetch>(async () =>
+        Response.json({}, { status: 400 }),
+      );
+      vi.stubGlobal("fetch", fetchFn);
+      const { auditor } = createContainer(
+        readEnv({ NODE_ENV: "production", [name]: "audit-key" }),
+        { store: createMemoryStore() },
+      );
+
+      await auditor.audit("https://example.com").catch(() => {});
+
+      expect(String(fetchFn.mock.calls[0][0])).toContain("key=audit-key");
+      vi.unstubAllGlobals();
+    },
+  );
+
+  it.each([
+    ["anthropic", "ANTHROPIC_API_KEY"],
+    ["openai", "OPENAI_API_KEY"],
+    ["google", "GOOGLE_GENERATIVE_AI_API_KEY"],
+  ] as const)("asks only for the key of %s once chosen", (provider, name) => {
+    const ai = (variables: Record<string, string>) =>
+      configuredServices(readEnv(variables), new Map(), provider).find(
+        (service) => service.name === "Zoe's replies",
+      );
+
+    expect(ai({ [name]: "secret" })).toMatchObject({
+      provider,
+      configured: true,
+      optional: [],
+    });
+    expect(ai({})?.variables).toEqual([
+      { name, set: false, app: { saved: false } },
+    ]);
+    expect(ai({})?.configured).toBe(false);
+  });
+
+  // One number for everyone, set in the deployment like sign-in.
+  it("says nothing of WhatsApp", () => {
+    const services = configuredServices(
+      readEnv({
+        WHATSAPP_TOKEN: "secret",
+        WHATSAPP_PHONE_NUMBER_ID: "1",
+        WHATSAPP_TEMPLATE_NAME: "mine",
+      }),
+    );
+    expect(JSON.stringify(services)).not.toMatch(/whatsapp/i);
+  });
+
   it("names the variables each service needs and which are set", () => {
     const services = configuredServices(
-      readEnv({ WHATSAPP_TOKEN: "secret-token" }),
+      readEnv({ MERCADOPAGO_ACCESS_TOKEN: "secret-token" }),
     );
-    const whatsapp = services.find((s) => s.name === "WhatsApp Cloud API")!;
+    const payments = services.find((s) => s.name === "Mercado Pago")!;
     const app = { saved: false };
-    expect(whatsapp.variables).toEqual([
-      { name: "WHATSAPP_TOKEN", set: true, app },
-      { name: "WHATSAPP_PHONE_NUMBER_ID", set: false, app },
-      { name: "WHATSAPP_VERIFY_TOKEN", set: false, app },
-      { name: "WHATSAPP_APP_SECRET", set: false, app },
+    expect(payments.variables).toEqual([
+      { name: "MERCADOPAGO_ACCESS_TOKEN", set: true, app },
+      { name: "MERCADOPAGO_WEBHOOK_SECRET", set: false, app },
     ]);
-    expect(whatsapp.optional.map((v) => v.name)).toContain(
-      "WHATSAPP_BUSINESS_ACCOUNT_ID",
-    );
     for (const service of services) {
       expect(service.purpose).not.toBe("");
       expect(service.variables.length).toBeGreaterThan(0);
@@ -536,12 +607,12 @@ describe("the template list", () => {
   });
 
   // Sending keeps working: only the list is missing.
-  it("says what to set without the account id", async () => {
+  it("says the deployment lacks WhatsApp without the account id", async () => {
     const { templates } = createContainer(
       readEnv({ NODE_ENV: "production", WHATSAPP_TOKEN: "token" }),
     );
     const overview = await templates.overview(DEFAULT_SETTINGS);
-    expect(overview.error).toContain("WHATSAPP_BUSINESS_ACCOUNT_ID");
+    expect(overview.error).toContain("not set up in this deployment");
     expect(
       await templates.forSending(DEFAULT_SETTINGS, "FOLLOW_UP"),
     ).toMatchObject({ name: "impulza_seguimiento" });
@@ -644,5 +715,193 @@ describe("data by user", () => {
     expect(link).toHaveBeenCalledTimes(2);
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
+  });
+});
+
+describe("Zoe's AI provider", () => {
+  const fetchFn = vi.fn<typeof fetch>();
+  beforeEach(() => {
+    fetchFn
+      .mockReset()
+      .mockImplementation(async () => new Response("{}", { status: 400 }));
+    vi.stubGlobal("fetch", fetchFn);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const KEYS = {
+    ANTHROPIC_API_KEY: "sk-anthropic",
+    OPENAI_API_KEY: "sk-openai",
+    GOOGLE_GENERATIVE_AI_API_KEY: "sk-google",
+  };
+
+  /** Every address and header of one classification. */
+  async function asked(container: ReturnType<typeof createContainer>) {
+    fetchFn.mockClear();
+    await container.ai.classify("hola").catch(() => {});
+    return fetchFn.mock.calls.map(([url, init]) => ({
+      host: new URL(String(url)).host,
+      headers: JSON.stringify([...new Headers(init?.headers)]),
+    }));
+  }
+
+  const withKeys = (keys: Record<string, string> = KEYS) =>
+    createContainer(readEnv({ NODE_ENV: "production", ...keys }), {
+      store: createMemoryStore(),
+    });
+
+  it.each([
+    [undefined, "api.anthropic.com", "sk-anthropic"],
+    ["openai", "api.openai.com", "sk-openai"],
+    ["google", "generativelanguage.googleapis.com", "sk-google"],
+  ] as const)("asks %s only, with its key", async (chosen, host, key) => {
+    const container = withKeys();
+    if (chosen) await container.store.updateSettings({ aiProvider: chosen });
+
+    const calls = await asked(container);
+
+    expect(calls.map((call) => call.host)).toEqual([host]);
+    expect(calls[0].headers).toContain(key);
+    for (const other of Object.values(KEYS).filter((k) => k !== key)) {
+      expect(calls[0].headers).not.toContain(other);
+    }
+  });
+
+  it("follows a change of provider without being rebuilt", async () => {
+    const container = withKeys();
+    expect((await asked(container))[0].host).toBe("api.anthropic.com");
+    await container.store.updateSettings({ aiProvider: "openai" });
+    expect((await asked(container))[0].host).toBe("api.openai.com");
+  });
+
+  // Another provider's key is not a stand-in.
+  it("fails, naming the missing key, when the chosen one has none", async () => {
+    const container = withKeys({ ANTHROPIC_API_KEY: "sk-anthropic" });
+    await container.store.updateSettings({ aiProvider: "openai" });
+
+    await expect(container.ai.classify("hola")).rejects.toThrow(
+      "OPENAI_API_KEY",
+    );
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("stays scripted in development without any key", async () => {
+    const container = createContainer(development);
+    await container.store.updateSettings({ aiProvider: "google" });
+    await expect(container.ai.classify("hola")).resolves.toBe("OTHER");
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("what a missing key turns off", () => {
+  const nothing = {
+    search: [],
+    send: [],
+    reply: [],
+    payments: [],
+    templates: [],
+    alerts: [],
+  };
+  const missing = (
+    variables: Record<string, string>,
+    settings = DEFAULT_SETTINGS,
+  ) =>
+    createContainer(readEnv(variables), {
+      store: createMemoryStore(),
+    }).missing(settings);
+  const PRODUCTION = {
+    NODE_ENV: "production",
+    DATABASE_URL: "postgresql://db",
+  };
+  const EVERY_KEY = {
+    GOOGLE_PLACES_API_KEY: "key",
+    WHATSAPP_TOKEN: "token",
+    WHATSAPP_PHONE_NUMBER_ID: "1",
+    WHATSAPP_BUSINESS_ACCOUNT_ID: "2",
+    ANTHROPIC_API_KEY: "key",
+    MERCADOPAGO_ACCESS_TOKEN: "token",
+    RESEND_API_KEY: "key",
+    OWNER_NOTIFICATION_EMAIL: "owner@example.com",
+  };
+
+  it("is nothing in demo mode", () => {
+    expect(createContainer(readEnv({})).missing(DEFAULT_SETTINGS)).toEqual(
+      nothing,
+    );
+  });
+
+  it("is named for every part without any key", () => {
+    expect(missing(PRODUCTION)).toEqual({
+      search: ["GOOGLE_PLACES_API_KEY"],
+      send: ["WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID"],
+      reply: ["ANTHROPIC_API_KEY"],
+      payments: ["MERCADOPAGO_ACCESS_TOKEN"],
+      templates: ["WHATSAPP_TOKEN", "WHATSAPP_BUSINESS_ACCOUNT_ID"],
+      alerts: ["RESEND_API_KEY", "OWNER_NOTIFICATION_EMAIL"],
+    });
+  });
+
+  it("is nothing with every key", () => {
+    expect(missing({ ...PRODUCTION, ...EVERY_KEY })).toEqual(nothing);
+  });
+
+  it("names only the keys that are not there", () => {
+    const some = missing({
+      ...PRODUCTION,
+      WHATSAPP_TOKEN: "token",
+      RESEND_API_KEY: "key",
+    });
+    expect(some.send).toEqual(["WHATSAPP_PHONE_NUMBER_ID"]);
+    expect(some.alerts).toEqual(["OWNER_NOTIFICATION_EMAIL"]);
+  });
+
+  it("asks Zoe for the key of the chosen provider", () => {
+    const openai = { ...DEFAULT_SETTINGS, aiProvider: "openai" as const };
+    const anthropicOnly = { ...PRODUCTION, ANTHROPIC_API_KEY: "key" };
+    const openaiOnly = { ...PRODUCTION, OPENAI_API_KEY: "key" };
+    expect(missing(anthropicOnly, openai).reply).toEqual(["OPENAI_API_KEY"]);
+    expect(missing(openaiOnly, openai).reply).toEqual([]);
+    expect(missing(openaiOnly).reply).toEqual(["ANTHROPIC_API_KEY"]);
+  });
+
+  // A developer's fakes stand in, so nothing is off.
+  it("is nothing where fakes stand in", () => {
+    expect(
+      missing({ NODE_ENV: "development", DATABASE_URL: "postgresql://db" }),
+    ).toEqual({ ...nothing, search: ["GOOGLE_PLACES_API_KEY"] });
+  });
+
+  it("turns sending off where a fake must not stand in", () => {
+    const real = missing({
+      NODE_ENV: "development",
+      DATABASE_URL: "postgresql://db",
+      GOOGLE_PLACES_API_KEY: "key",
+    });
+    expect(real.send).toEqual([
+      "WHATSAPP_TOKEN",
+      "WHATSAPP_PHONE_NUMBER_ID",
+    ]);
+    expect(real.templates).toEqual([
+      "WHATSAPP_TOKEN",
+      "WHATSAPP_BUSINESS_ACCOUNT_ID",
+    ]);
+    expect(
+      missing({ NODE_ENV: "development", ...EVERY_KEY }).send,
+    ).toEqual(["DATABASE_URL"]);
+  });
+
+  it("is nothing for what was put in its place", () => {
+    const container = createContainer(production, {
+      store: createMemoryStore(),
+      places: createFakePlaces(() => []),
+      messenger: createFakeMessenger(),
+      ai: createFakeSalesAi(),
+      payments: createFakePayments(),
+    });
+    expect(container.missing(DEFAULT_SETTINGS)).toMatchObject({
+      search: [],
+      send: [],
+      reply: [],
+      payments: [],
+    });
   });
 });

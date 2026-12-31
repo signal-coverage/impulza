@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { PendingButton } from "@/src/ui/loading/PendingButton";
 import { Notices } from "@/src/ui/Notices";
 import { useTRPC, type Outputs } from "@/src/ui/trpc";
+import { useMissing } from "@/src/ui/useMissing";
 
 /** For a client who had replied and whose 24 hour window closed. */
 export function ResumeChat({
@@ -17,6 +18,8 @@ export function ResumeChat({
 }) {
   const trpc = useTRPC();
   const resume = useMutation(trpc.business.resume.mutationOptions());
+  // The reply box below says what is missing.
+  const off = useMissing()("send").length > 0;
   if (!state) return null;
 
   return (
@@ -31,7 +34,7 @@ export function ResumeChat({
         variant="outline"
         className="justify-self-start rounded-lg"
         pending={resume.isPending}
-        isDisabled={state === "USED"}
+        isDisabled={off || state === "USED"}
         onPress={() => resume.mutate({ id })}
       >
         Resume chat

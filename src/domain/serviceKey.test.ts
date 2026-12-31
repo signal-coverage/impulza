@@ -13,6 +13,12 @@ describe("SERVICE_KEYS", () => {
     "INNGEST_SIGNING_KEY",
     "SECRETS_MASTER_KEY",
     "PUBLIC_LEGAL_NAME",
+    // One number for everyone.
+    "WHATSAPP_TOKEN",
+    "WHATSAPP_PHONE_NUMBER_ID",
+    "WHATSAPP_BUSINESS_ACCOUNT_ID",
+    "WHATSAPP_VERIFY_TOKEN",
+    "WHATSAPP_APP_SECRET",
   ])("does not let the app set %s", (name) => {
     expect(SERVICE_KEYS).not.toContain(name);
   });
@@ -22,9 +28,6 @@ describe("keyProblem", () => {
   it.each([
     ["ANTHROPIC_API_KEY", "sk-ant-api03_abc.DEF-123"],
     ["MERCADOPAGO_ACCESS_TOKEN", "APP_USR-1234-abcd"],
-    ["WHATSAPP_PHONE_NUMBER_ID", "123456789012345"],
-    ["WHATSAPP_BUSINESS_ACCOUNT_ID", "555"],
-    ["WHATSAPP_VERIFY_TOKEN", "a phrase I chose!"],
     ["OWNER_NOTIFICATION_EMAIL", "owner@example.com"],
     ["MERCADOPAGO_PAYER_EMAIL", "test_payer@testuser.com"],
     ["NOTIFICATION_FROM_EMAIL", "alerts@example.com"],
@@ -37,15 +40,11 @@ describe("keyProblem", () => {
     ["ANTHROPIC_API_KEY", ""],
     ["ANTHROPIC_API_KEY", "x".repeat(1001)],
     // A line break would end up in an HTTP header, and in the error about it.
-    ["WHATSAPP_TOKEN", "token\nsecret"],
+    ["MERCADOPAGO_ACCESS_TOKEN", "token\nsecret"],
     ["GOOGLE_PLACES_API_KEY", "two words"],
     ["RESEND_API_KEY", "clavé"],
-    // These go into the URL of a request.
-    ["WHATSAPP_PHONE_NUMBER_ID", "123/../456"],
-    ["WHATSAPP_BUSINESS_ACCOUNT_ID", "abc"],
     ["OWNER_NOTIFICATION_EMAIL", "not-an-address"],
     ["NOTIFICATION_FROM_EMAIL", "Impulza <nobody>"],
-    ["WHATSAPP_VERIFY_TOKEN", "a\tb"],
   ] as const)("refuses %s as %j without repeating it", (name, value) => {
     const problem = keyProblem(name, value);
     expect(problem).toBeTruthy();

@@ -159,4 +159,6 @@ model Settings {
   // Nullable so that code from before these columns can still insert the row.
   followUpEnabled  Boolean?
   templates        Json(storage: jsonb)?
+  // Nullable for the same reason: see domain/aiProvider.ts.
+  aiProvider       String?
 }

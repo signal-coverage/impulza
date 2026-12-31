@@ -79,7 +79,8 @@ function Choice({
                 : null,
             );
           }}
-          className="rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink"
+          // Its longest option must not widen a phone.
+          className="w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink disabled:bg-paper disabled:text-soft"
         >
           <option value="">{fallbackLabel(current)}</option>
           {options.map((option) => (

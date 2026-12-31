@@ -3,8 +3,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { PendingButton } from "@/src/ui/loading/PendingButton";
+import { MissingKeys } from "@/src/ui/MissingKeys";
 import { Notices } from "@/src/ui/Notices";
 import { useTRPC } from "@/src/ui/trpc";
+import { useMissing } from "@/src/ui/useMissing";
 
 export function ReplyForm({ id }: { id: string }) {
   const trpc = useTRPC();
@@ -12,6 +14,9 @@ export function ReplyForm({ id }: { id: string }) {
   const reply = useMutation(
     trpc.business.reply.mutationOptions({ onSuccess: () => setBody("") }),
   );
+
+  const send = useMissing()("send");
+  const off = send.length > 0;
 
   return (
     <form
@@ -29,7 +34,8 @@ export function ReplyForm({ id }: { id: string }) {
           rows={3}
           maxLength={4096}
           required
-          className="rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink"
+          disabled={off}
+          className="rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink disabled:bg-paper"
         />
       </label>
       <PendingButton
@@ -37,10 +43,11 @@ export function ReplyForm({ id }: { id: string }) {
         variant="primary"
         className="justify-self-end rounded-lg"
         pending={reply.isPending}
-        isDisabled={!reply.isPending && !body.trim()}
+        isDisabled={off || (!reply.isPending && !body.trim())}
       >
         Send
       </PendingButton>
+      <MissingKeys capability="send" names={send} />
       <Notices error={reply.error?.message} />
     </form>
   );

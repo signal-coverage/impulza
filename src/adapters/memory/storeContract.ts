@@ -518,6 +518,15 @@ export function describeStoreContract(
           priceRedesignArs: null,
           followUpEnabled: false,
           templates: {},
+          aiProvider: "anthropic",
+        });
+      });
+
+      it("keeps the AI provider through later changes", async () => {
+        await store.updateSettings({ aiProvider: "google" });
+        await store.updateSettings({ dailyCap: 5 });
+        expect(await store.getSettings()).toMatchObject({
+          aiProvider: "google",
         });
       });
 

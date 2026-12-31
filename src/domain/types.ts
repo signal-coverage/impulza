@@ -1,3 +1,4 @@
+import type { AiProvider } from "@/src/domain/aiProvider";
 import type { DesignId } from "@/src/domain/design";
 
 export type BusinessState =
@@ -159,4 +160,6 @@ export interface Settings {
   followUpEnabled: boolean;
   /** The templates chosen in the panel; the others are the default ones. */
   templates: Partial<Record<TemplatePurpose, TemplateChoice>>;
+  /** Who writes Zoe's replies, with the key typed for them. */
+  aiProvider: AiProvider;
 }

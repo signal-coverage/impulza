@@ -1,5 +1,6 @@
 import { auditSite } from "@/src/application/auditSite";
 import { findCandidates } from "@/src/application/findCandidates";
+import type { Missing } from "@/src/domain/capability";
 import { sendToBusiness, type OutboxDeps } from "@/src/application/outbox";
 import type { PlaceDirectory } from "@/src/application/placeDirectory";
 import { templateParams } from "@/src/domain/messages";
@@ -36,7 +37,13 @@ export interface DailyResult {
   followedUp?: number;
   /** WhatsApp kept refusing the follow-up, so they were left for later. */
   followUpsFailed?: true;
-  reason?: "PAUSED" | "CAP_REACHED" | "QUEUE_EXHAUSTED" | "SEND_FAILED";
+  reason?:
+    | "PAUSED"
+    | "CAP_REACHED"
+    | "QUEUE_EXHAUSTED"
+    | "SEND_FAILED"
+    /** A key that sending needs is not set, so nothing was tried. */
+    | "NOT_CONFIGURED";
 }
 
 interface Deps extends OutboxDeps {
@@ -44,6 +51,8 @@ interface Deps extends OutboxDeps {
   auditor: SiteAuditor;
   clock: Clock;
   directory: PlaceDirectory;
+  /** What their missing keys turn off. */
+  missing?(settings: Settings): Missing;
 }
 
 type Outcome = "CONTACTED" | "UNREACHABLE" | "SKIPPED" | "FAILED" | "PAUSED";
@@ -54,12 +63,16 @@ interface Prospect {
 }
 
 /** Waiting businesses first, then new ones, searching only when needed. */
-async function* prospects(deps: Deps): AsyncGenerator<Prospect> {
+async function* prospects(
+  deps: Deps,
+  canSearch: boolean,
+): AsyncGenerator<Prospect> {
   const { store, directory } = deps;
   for (const business of await store.listBusinesses({ state: "NEW" })) {
     yield { business, place: await directory.get(business.placeId) };
   }
-  for (const target of nextTargets(await store.listTargets())) {
+  const targets = canSearch ? nextTargets(await store.listTargets()) : [];
+  for (const target of targets) {
     let found;
     try {
       found = await findCandidates(deps, target);
@@ -276,6 +289,8 @@ async function run(deps: Deps): Promise<DailyResult> {
   const settings = await deps.store.getSettings();
   const tally: DailyResult = { contacted: 0, unreachable: 0 };
   if (settings.paused) return { ...tally, reason: "PAUSED" };
+  const missing = deps.missing?.(settings);
+  if (missing?.send.length) return { ...tally, reason: "NOT_CONFIGURED" };
   // Before the new ones, with a share of the cap, so both get their turn.
   if (
     settings.followUpEnabled &&
@@ -284,7 +299,7 @@ async function run(deps: Deps): Promise<DailyResult> {
     return { ...tally, reason: "PAUSED" };
   }
 
-  const queue = prospects(deps);
+  const queue = prospects(deps, !missing?.search.length);
   let failures = 0;
   for (;;) {
     // Checked before pulling, so a full cap never triggers a search.

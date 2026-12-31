@@ -281,6 +281,43 @@ test("fits the businesses page on a phone", async ({ page }) => {
   expect(overflow).toBe(0);
 });
 
+/** How much wider than the screen the page is. */
+const overflowOf = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+
+test("fits the templates page on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/settings/templates");
+  await expect(page.getByText("Message text").first()).toBeVisible();
+  expect(await overflowOf(page)).toBe(0);
+});
+
+test("fits the setup page on a phone, loading and loaded", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  // The data never arrives: the loading state stays on screen.
+  await page.route("**/api/trpc/**", () => {});
+  await page.goto("/welcome");
+  await expect(page.getByText("Finish setup")).toBeVisible();
+  await expect(page.getByText("Loading services")).toBeAttached();
+  expect(await overflowOf(page)).toBe(0);
+
+  await page.unroute("**/api/trpc/**");
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Find businesses" }),
+  ).toBeVisible();
+  expect(await overflowOf(page)).toBe(0);
+
+  // Demo mode saves no keys, so the setup lets anyone through.
+  await expect(page.getByText(/WHATSAPP_/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Go to the panel" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
 test("says why keys cannot be saved in demo mode", async ({ page }) => {
   await page.goto("/settings/services");
   await expect(

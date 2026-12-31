@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PlusIcon, UserIcon } from "@/src/ui/icons";
 import { PendingButton } from "@/src/ui/loading/PendingButton";
+import { MissingKeys } from "@/src/ui/MissingKeys";
+import { useMissing } from "@/src/ui/useMissing";
 
 function OwnerDropdown({
   onSignOut,
@@ -83,18 +85,21 @@ export function PageActions({
   onFind: () => void;
   finding: boolean;
 }) {
+  const search = useMissing()("search");
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2">
       <OwnerMenu />
       <PendingButton
         variant="primary"
         className="rounded-lg"
         pending={finding}
+        isDisabled={search.length > 0}
         icon={<PlusIcon />}
         onPress={onFind}
       >
         {finding ? "Searching..." : "Find businesses"}
       </PendingButton>
+      <MissingKeys capability="search" names={search} />
     </div>
   );
 }

@@ -8,11 +8,13 @@ import {
   FOLLOW_UP_UNTIL_DAYS,
 } from "@/src/domain/recontact";
 import { PendingButton } from "@/src/ui/loading/PendingButton";
+import { MissingKeys } from "@/src/ui/MissingKeys";
 import { Notices } from "@/src/ui/Notices";
 import { Panel } from "@/src/ui/Panel";
 import { Field } from "@/src/ui/settings/Field";
 import { RunNow } from "@/src/ui/settings/RunNow";
 import { useTRPC, type Outputs } from "@/src/ui/trpc";
+import { useMissing } from "@/src/ui/useMissing";
 
 type Settings = Outputs["settings"]["get"]["settings"];
 
@@ -44,15 +46,26 @@ export function OutreachSection({ settings }: { settings: Settings }) {
   const [redesign, setRedesign] = useState(
     String(settings.priceRedesignArs ?? ""),
   );
+  const missing = useMissing();
+  // Turning outreach on is refused; turning it off never is.
+  const sendOff = missing("send").length > 0;
 
   return (
     <Panel
       title="Sending and prices"
       description="While paused, no message leaves the system."
     >
+      {(["send", "reply", "payments", "alerts"] as const).map((capability) => (
+        <MissingKeys
+          key={capability}
+          capability={capability}
+          names={missing(capability)}
+        />
+      ))}
+
       <Switch
         isSelected={settings.paused}
-        isDisabled={update.isPending}
+        isDisabled={update.isPending || (sendOff && settings.paused)}
         onChange={(paused) => update.mutate({ paused })}
       >
         <Switch.Content className="flex items-center gap-3 text-sm font-medium">
@@ -69,7 +82,9 @@ export function OutreachSection({ settings }: { settings: Settings }) {
       <div className="grid gap-1">
         <Switch
           isSelected={settings.followUpEnabled}
-          isDisabled={update.isPending}
+          isDisabled={
+            update.isPending || (sendOff && !settings.followUpEnabled)
+          }
           onChange={(followUpEnabled) => update.mutate({ followUpEnabled })}
         >
           <Switch.Content className="flex items-center gap-3 text-sm font-medium">

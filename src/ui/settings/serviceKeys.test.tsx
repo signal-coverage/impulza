@@ -3,6 +3,7 @@ import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import type { AiProvider } from "@/src/domain/aiProvider";
 import { SERVICE_KEYS, type ServiceKey } from "@/src/domain/serviceKey";
 import type { VariableStatus } from "@/src/server/env";
 import type { AppRouter } from "@/src/server/trpc/router";
@@ -39,6 +40,7 @@ function line(variable: VariableStatus, blocked: string | null = null) {
       services={[
         {
           name: "Anthropic",
+          enables: "",
           purpose: "Writes replies.",
           configured: variable.set,
           variables: [variable],
@@ -147,6 +149,157 @@ describe("a key the app sets", () => {
   });
 });
 
+describe("the AI provider", () => {
+  const row = (provider?: AiProvider) =>
+    render(
+      <ServiceList
+        blocked={null}
+        services={[
+          {
+            name: "Zoe's replies",
+            enables: "",
+            purpose: "Writes replies.",
+            configured: false,
+            provider,
+            variables: [anthropic(false, { saved: false })],
+            optional: [],
+          },
+        ]}
+      />,
+    );
+  const select = (html: string) =>
+    /<select[\s\S]*?<\/select>/.exec(html)?.[0] ?? "";
+
+  it("is chosen from a dropdown, with the current one selected", () => {
+    const html = row("openai");
+    expect(textOf(html)).toContain("AI provider");
+    expect(textOf(select(html))).toBe("Anthropic OpenAI Google Gemini");
+    expect(select(html)).toContain(
+      '<option value="openai" selected="">OpenAI</option>',
+    );
+  });
+
+  it("comes before the input of its key", () => {
+    const html = row("openai");
+    expect(html.indexOf("<select")).toBeGreaterThan(-1);
+    expect(html.indexOf("<select")).toBeLessThan(html.indexOf("<input"));
+  });
+
+  it("is not offered for other services", () => {
+    expect(select(row())).toBe("");
+  });
+});
+
+describe("the signed-in user's email", () => {
+  const owner = (app: NonNullable<VariableStatus["app"]>, set = false) =>
+    render(
+      <ServiceList
+        blocked={null}
+        email="me@example.com"
+        services={[
+          {
+            name: "Email alerts (Resend)",
+            enables: "",
+            purpose: "Emails you.",
+            configured: false,
+            variables: [
+              { name: "RESEND_API_KEY", set: false, app: { saved: false } },
+              { name: "OWNER_NOTIFICATION_EMAIL", set, app },
+            ],
+            optional: [
+              {
+                name: "NOTIFICATION_FROM_EMAIL",
+                set: false,
+                app: { saved: false },
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+  it("is offered for the alerts, readable, and only there", () => {
+    const [key, address, from] = inputs(owner({ saved: false }));
+    expect(address).toContain('value="me@example.com"');
+    expect(address).toContain('type="text"');
+    expect(key).toContain('value=""');
+    expect(from).toContain('value=""');
+  });
+
+  it("is not saved until Set is pressed", () => {
+    expect(textOf(owner({ saved: false }))).toContain(
+      "OWNER_NOTIFICATION_EMAIL Missing",
+    );
+    expect(owner({ saved: false })).toContain(
+      'aria-label="Set OWNER_NOTIFICATION_EMAIL"',
+    );
+  });
+
+  it("can be hidden like any other value", () => {
+    expect(owner({ saved: false })).toContain(
+      'aria-label="Hide OWNER_NOTIFICATION_EMAIL"',
+    );
+  });
+
+  it("leaves a saved address alone", () => {
+    expect(owner({ saved: true }, true)).not.toContain("me@example.com");
+  });
+});
+
+describe("grouped by what each enables", () => {
+  const list = (setup?: ServiceKey[]) =>
+    render(
+      <ServiceList
+        blocked={null}
+        setup={setup}
+        services={[
+          {
+            name: "Google Places",
+            purpose: "Finds businesses.",
+            enables: "Find businesses",
+            configured: false,
+            variables: [],
+            optional: [],
+          },
+        ]}
+      />,
+    );
+
+  it("heads each with that, and names the service below", () => {
+    const html = list([]);
+    expect(html).toMatch(/<h2[^>]*>Find businesses<\/h2>/);
+    expect(textOf(html)).toContain("Google Places");
+  });
+
+  // Only the deployment can set the others: nothing to do about them there.
+  it("leaves out what the user cannot type", () => {
+    const html = (setup?: ServiceKey[]) =>
+      render(
+        <ServiceList
+          blocked={null}
+          setup={setup}
+          services={[
+            {
+              name: "A service",
+              enables: "Do things",
+              purpose: "Does them.",
+              configured: false,
+              variables: [anthropic(false, { saved: false })],
+              optional: [{ name: "DEPLOYMENT_ONLY", set: false }],
+            },
+          ]}
+        />,
+      );
+
+    expect(textOf(html([]))).not.toContain("DEPLOYMENT_ONLY");
+    expect(textOf(html())).toContain("Optional DEPLOYMENT_ONLY Not set");
+  });
+
+  it("heads each with its name otherwise", () => {
+    expect(list()).toMatch(/<h2[^>]*>Google Places<\/h2>/);
+  });
+});
+
 describe("a variable of the deployment", () => {
   it("has nothing to press", () => {
     const html = line({ name: "DATABASE_URL", set: true });
@@ -173,12 +326,12 @@ describe("KeyForm", () => {
     expect(tag).not.toContain("placeholder");
   });
 
-  it.each([
-    ["WHATSAPP_PHONE_NUMBER_ID", 'inputMode="numeric"'],
-    ["OWNER_NOTIFICATION_EMAIL", 'inputMode="email"'],
-  ] as const)("asks for the keyboard %s needs", (name, mode) => {
-    expect(input(form(name))).toContain(mode);
-  });
+  it.each([["OWNER_NOTIFICATION_EMAIL", 'inputMode="email"']] as const)(
+    "asks for the keyboard %s needs",
+    (name, mode) => {
+      expect(input(form(name))).toContain(mode);
+    },
+  );
 
   it("can be cancelled only when there is something to go back to", () => {
     const cancel = { onCancel: vi.fn() };
@@ -202,6 +355,7 @@ describe("KeyNotices", () => {
           services={[
             {
               name: "Anthropic",
+              enables: "",
               purpose: "",
               configured: false,
               variables: [anthropic(false, { saved: true, problem })],

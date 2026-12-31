@@ -9,7 +9,7 @@ import type { PublicContact } from "@/src/server/publicContact";
 import { MailLink } from "@/src/ui/site/SiteFrame";
 import { TEXT_LINK } from "@/src/ui/site/styles";
 
-const LAST_UPDATED = "28 de diciembre de 2026";
+const LAST_UPDATED = "31 de diciembre de 2026";
 
 /** Whole messages that opt a number out: see src/domain/optOut.ts. */
 export const OPT_OUT_EXAMPLES = ["BAJA", "STOP", "NO GRACIAS", "NO"];
@@ -214,7 +214,8 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
       <Section id="ai">
         <p>
           Zoe es la asistente virtual de Impulza. Funciona con inteligencia
-          artificial (Claude, de Anthropic) y no es una persona.
+          artificial (Claude, de Anthropic; GPT, de OpenAI; o Gemini, de Google,
+          según cómo esté configurada) y no es una persona.
         </p>
         <p>
           El primer mensaje es un texto fijo que la presenta, igual que los de
@@ -258,10 +259,11 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
             escribe en la conversación y, en los mensajes fijos, el nombre de tu
             negocio.
           </Item>
-          <Item term="Anthropic">
-            Procesa el texto de la conversación, el rubro, la zona, los
-            problemas detectados en tu sitio y los datos que nos diste, para
-            interpretar y redactar mensajes. No le enviamos tus fotos.
+          <Item term="Anthropic, OpenAI o Google">
+            El que esté configurado para escribir las respuestas. Procesa el
+            texto de la conversación, el rubro, la zona, los problemas
+            detectados en tu sitio y los datos que nos diste, para interpretar y
+            redactar mensajes. No le enviamos tus fotos.
           </Item>
           <Item term="Google">
             Google Maps es la fuente de la ficha de tu negocio, y PageSpeed

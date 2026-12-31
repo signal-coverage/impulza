@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'41626950193cecf23f740782157865bc2d5030652e70ebfe23220fb3312d0153'>;
+  StorageHashBase<'8fe4339f0fa10f7659183ebf614853095b65ab33a8be44814e5606e6ec86e368'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
@@ -416,6 +416,7 @@ export namespace Models {
     readonly [RelationKeys]?: never;
   };
   export type public_Settings = {
+    aiProvider: FieldOutputTypes['public']['Settings']['aiProvider'];
     dailyCap: FieldOutputTypes['public']['Settings']['dailyCap'];
     followUpEnabled: FieldOutputTypes['public']['Settings']['followUpEnabled'];
     paused: FieldOutputTypes['public']['Settings']['paused'];
@@ -1052,6 +1053,12 @@ type ContractBase = Omit<
             };
             readonly Settings: {
               columns: {
+                readonly aiProvider: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly dailyCap: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -1712,6 +1719,10 @@ type ContractBase = Omit<
           };
           readonly Settings: {
             readonly fields: {
+              readonly aiProvider: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly dailyCap: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -1750,6 +1761,7 @@ type ContractBase = Omit<
               readonly table: 'Settings';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly aiProvider: { readonly column: 'aiProvider' };
                 readonly dailyCap: { readonly column: 'dailyCap' };
                 readonly followUpEnabled: { readonly column: 'followUpEnabled' };
                 readonly paused: { readonly column: 'paused' };

@@ -6,6 +6,8 @@ import type { Contract as OldContract } from "@/migrations/snapshots/4fa1ebf9fd1
 import oldContractJson from "@/migrations/snapshots/4fa1ebf9fd1f0d7f4b573ad54b06abb9035596663e9c65ef93a71221a63acfbe/contract.json" with { type: "json" };
 import type { Contract as ByUserContract } from "@/migrations/snapshots/31cddcdfab9e8354d409efe8d0b4a367564c78a1499799adb54cbc7381dcb1c5/contract";
 import byUserContractJson from "@/migrations/snapshots/31cddcdfab9e8354d409efe8d0b4a367564c78a1499799adb54cbc7381dcb1c5/contract.json" with { type: "json" };
+import type { Contract as KeysContract } from "@/migrations/snapshots/41626950193cecf23f740782157865bc2d5030652e70ebfe23220fb3312d0153/contract";
+import keysContractJson from "@/migrations/snapshots/41626950193cecf23f740782157865bc2d5030652e70ebfe23220fb3312d0153/contract.json" with { type: "json" };
 import { linkOwner } from "@/src/adapters/prisma/owner";
 import { createPrismaSecretStore } from "@/src/adapters/prisma/secrets";
 import { createPrismaStore } from "@/src/adapters/prisma/store";
@@ -31,6 +33,9 @@ const EXPAND = "20261229T0600_multi_user_expand";
 
 /** The second one: the schema production runs before keys are typed in the app. */
 const BY_USER_SCHEMA = "20261229T0601_multi_user_contract";
+
+/** The schema production runs before the AI provider could be chosen. */
+const KEYS_SCHEMA = "20261231T0327_user_secrets";
 
 const ROLLBACK = "docs/multi-user-rollback.sql";
 
@@ -464,6 +469,90 @@ describe("the migration for keys typed in the app", () => {
     expect(await secrets.list()).toHaveLength(1);
     // The database is what the contract says.
     await prisma(postgres.url, "db", "verify");
+  }, 120_000);
+});
+
+describe("the migration for the AI provider and the setup", () => {
+  async function withKeys() {
+    const postgres = await production();
+    await migrate(postgres.url, "--to", EXPAND);
+    await linkOwner(newClient(postgres.url), "user_owner");
+    await migrate(postgres.url, "--to", KEYS_SCHEMA);
+    return postgres;
+  }
+
+  /** The client as the code running before this change builds it. */
+  function beforeProvider(url: string) {
+    const db = postgresClient({
+      contract: contractFromJson<KeysContract>(keysContractJson),
+      url,
+    });
+    open.push({ stop: () => db.close() });
+    return db.orm.public;
+  }
+
+  it("lets the new code run before it, with nowhere to keep the choice", async () => {
+    const postgres = await withKeys();
+    const store = createPrismaStore(newClient(postgres.url), OWNER_USER_ID);
+
+    expect(await store.getSettings()).toMatchObject({
+      dailyCap: 7,
+      aiProvider: "anthropic",
+    });
+    expect(await store.updateSettings({ dailyCap: 6 })).toMatchObject({
+      dailyCap: 6,
+      aiProvider: "anthropic",
+    });
+    await expect(
+      store.updateSettings({ aiProvider: "openai" }),
+    ).rejects.toThrow(/aiProvider/);
+
+    // Someone without a settings row yet reads the defaults.
+    const other = createPrismaStore(newClient(postgres.url), "guest");
+    expect((await other.getSettings()).aiProvider).toBe("anthropic");
+  }, 120_000);
+
+  it("only adds columns, which the code before it never needs", async () => {
+    const postgres = await withKeys();
+    const old = beforeProvider(postgres.url);
+    const settings = () =>
+      old.Settings.where({ userId: OWNER_USER_ID }).first();
+    const before = await settings();
+
+    await migrate(postgres.url);
+
+    expect(await settings()).toEqual(before);
+    // It can still update its row, and insert one.
+    await old.Settings.where({ userId: OWNER_USER_ID }).updateAll({
+      dailyCap: 9,
+    });
+    await old.Settings.create({
+      userId: "guest",
+      paused: true,
+      dailyCap: 3,
+      testRecipient: null,
+      priceLandingArs: null,
+      priceRedesignArs: null,
+      followUpEnabled: false,
+      templates: {},
+    });
+    await prisma(postgres.url, "db", "verify");
+  }, 120_000);
+
+  it("gives the settings there were the default provider", async () => {
+    const postgres = await withKeys();
+    await migrate(postgres.url);
+    const store = createPrismaStore(newClient(postgres.url), OWNER_USER_ID);
+
+    expect(await store.getSettings()).toMatchObject({
+      dailyCap: 7,
+      aiProvider: "anthropic",
+    });
+    await store.updateSettings({ aiProvider: "openai" });
+    expect(await store.getSettings()).toMatchObject({
+      dailyCap: 7,
+      aiProvider: "openai",
+    });
   }, 120_000);
 });
 

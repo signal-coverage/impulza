@@ -126,7 +126,7 @@ export interface TemplateOverview {
 function explain(error: unknown): string {
   if (error instanceof TemplateListError) return error.message;
   if (error instanceof NotConfiguredError) {
-    return "Add WHATSAPP_BUSINESS_ACCOUNT_ID in Settings > Services to list the templates of your account.";
+    return "WhatsApp is not set up in this deployment, so the account's templates cannot be listed.";
   }
   console.warn("Could not list the templates", error);
   return "The templates could not be listed. Try again in a while.";

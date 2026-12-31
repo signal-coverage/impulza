@@ -29,12 +29,18 @@ export function ServiceKeyLine({
   app,
   missing,
   blocked,
+  suggestion,
+  setup,
 }: {
   variable: VariableStatus;
   app: App;
   missing: string;
   /** Why nothing can be saved, or null. */
   blocked: string | null;
+  /** What the input starts with while nothing is saved. */
+  suggestion?: string;
+  /** On the setup page: whether it is required, and what it is for. */
+  setup?: { required: boolean; hint: string };
 }) {
   const name = variable.name as ServiceKey;
   const trpc = useTRPC();
@@ -48,14 +54,27 @@ export function ServiceKeyLine({
     setEditing(false);
   };
 
+  // A required key has to be saved: the deployment's does not count.
+  const needed = Boolean(setup?.required) && !app.saved;
+  const set = variable.set && !needed;
+  // On the setup page only a required key is ever "Missing".
+  const unset = setup ? (setup.required ? "Missing" : "Not set") : missing;
+
   return (
-    <li className="grid gap-2 rounded-lg bg-paper px-3 py-1.5">
+    <li data-key={name} className="grid gap-2 rounded-lg bg-paper px-3 py-1.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <code className="mr-auto text-xs break-all">{name}</code>{" "}
+        {setup && (
+          <span
+            className={`rounded-full border px-2 text-xs ${setup.required ? "border-ink font-medium" : "border-line text-soft"}`}
+          >
+            {setup.required ? "Required" : "Optional"}
+          </span>
+        )}{" "}
         <span
-          className={`text-xs ${variable.set && !app.problem ? "font-medium" : "text-soft"}`}
+          className={`text-xs ${set && !app.problem ? "font-medium" : "text-soft"}`}
         >
-          {stateOf(variable.set, app, missing)}
+          {stateOf(set, app, unset)}
         </span>
         {app.saved && !editing && (
           <span className="flex gap-1">
@@ -87,12 +106,14 @@ export function ServiceKeyLine({
           </span>
         )}
       </div>
+      {setup && <p className="text-xs text-soft">{setup.hint}</p>}
       {/* Open from the start while nothing is saved. */}
       {(editing || !app.saved) && (
         <KeyForm
           name={name}
           pending={save.isPending}
           disabled={blocked !== null}
+          suggestion={app.saved ? undefined : suggestion}
           onCancel={editing ? close : undefined}
           onSave={(value) => save.mutate({ name, value }, { onSuccess: close })}
         />

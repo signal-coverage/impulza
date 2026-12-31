@@ -7,8 +7,9 @@ import {
   handOffToOwner,
   type OwnerAlerts,
 } from "@/src/application/ownerAlerts";
+import type { Missing } from "@/src/domain/capability";
 import { isFullyReversed } from "@/src/domain/reversal";
-import type { Order } from "@/src/domain/types";
+import type { Order, Settings } from "@/src/domain/types";
 import { renderSite } from "@/src/render/renderSite";
 import type { Clock } from "@/src/ports/clock";
 import type { FileStorage } from "@/src/ports/files";
@@ -61,6 +62,8 @@ export async function deliverOrder(
     clock: Clock;
     env: { production: boolean; appUrl?: string };
     alerts?: OwnerAlerts;
+    /** What their missing keys turn off. */
+    missing?(settings: Settings): Missing;
   },
   orderId: string,
 ): Promise<void> {
@@ -88,6 +91,8 @@ export async function deliverOrder(
   // The money may have gone back while the site was built.
   const latest = await store.getOrder(orderId);
   if (!latest || isFullyReversed(latest)) return;
+  // The link is theirs to send by hand: trying again would not set the key.
+  if (deps.missing?.(await store.getSettings()).send.length) return handOff();
 
   const result = await sendToBusiness(
     deps,

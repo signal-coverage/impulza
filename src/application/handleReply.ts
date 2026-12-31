@@ -27,13 +27,14 @@ import {
   recentWithin,
   REPLY_LIMITS,
 } from "@/src/domain/aiLimits";
+import type { Missing } from "@/src/domain/capability";
 import {
   awaitingEmail,
   declinesEmail,
   EMAIL_QUESTION,
 } from "@/src/domain/payerEmail";
 import { priceFor } from "@/src/domain/price";
-import type { Business, Message } from "@/src/domain/types";
+import type { Business, Message, Settings } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
 import type { FileStorage } from "@/src/ports/files";
 import type { Messenger } from "@/src/ports/messenger";
@@ -50,6 +51,8 @@ interface Deps {
   payments: Payments;
   env: { production: boolean; appUrl?: string };
   alerts?: OwnerAlerts;
+  /** What their missing keys turn off. */
+  missing?(settings: Settings): Missing;
 }
 
 const LINK = /(?:https?:\/\/|www\.)[^\s<>()]+/gi;
@@ -152,6 +155,9 @@ export async function handleReply(
   const handOff = () => handOffToOwner(deps, businessId);
 
   if (!(await wasContacted(store, businessId))) return handOff();
+  // Without a key the chat is theirs from the start: nothing failed.
+  const missing = deps.missing?.(settings);
+  if (missing?.reply.length) return handOff();
 
   const { tools, result } = createAgentTools(deps, businessId);
   let text: string;
@@ -178,6 +184,9 @@ export async function handleReply(
       await tools.markOptOut();
       return markPending("HANDLED");
     }
+
+    // Nothing could be sent, so no reply is worth writing. After opting out.
+    if (missing?.send.length) return handOff();
 
     // Checked after classifying: the message over a limit can still opt out.
     const messages = await store.listMessages({ businessId });

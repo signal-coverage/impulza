@@ -30,14 +30,15 @@ export function ListSkeleton({
   return (
     <div
       aria-busy="true"
-      className="divide-y divide-line rounded-xl border border-line bg-white"
+      // Shrinks in a grid: its bars are wider than a phone.
+      className="min-w-0 divide-y divide-line rounded-xl border border-line bg-white"
     >
       <p role="status" className="sr-only">
         {label}
       </p>
       {Array.from({ length: rows }, (_, row) => (
         <div key={row} data-row className="flex items-center gap-4 px-4 py-4">
-          <div className="grid flex-1 gap-2">
+          <div className="grid min-w-0 flex-1 gap-2">
             <Skeleton className="h-3 w-40 max-w-full rounded-full" />
             <Skeleton className="h-2.5 w-64 max-w-full rounded-full" />
           </div>
