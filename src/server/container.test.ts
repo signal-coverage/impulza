@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeMessenger, fixedClock } from "@/src/adapters/memory/fakes";
 import { createMemoryStore } from "@/src/adapters/memory/store";
+import { linkOwner } from "@/src/adapters/prisma/owner";
+import { createPrismaStore } from "@/src/adapters/prisma/store";
 import { handleReply } from "@/src/application/handleReply";
 import {
   business,
@@ -12,6 +14,14 @@ import { NotConfiguredError } from "@/src/ports/errors";
 import { createContainer, getContainer } from "@/src/server/container";
 import { DEFAULT_SETTINGS } from "@/src/ports/store";
 import { configuredServices, readEnv } from "@/src/server/env";
+
+vi.mock("@/src/adapters/prisma/owner", () => ({ linkOwner: vi.fn() }));
+// The real store, watched: whose data it serves shows in its arguments.
+vi.mock("@/src/adapters/prisma/store", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/src/adapters/prisma/store")>();
+  return { createPrismaStore: vi.fn(actual.createPrismaStore) };
+});
 
 const production = readEnv({ NODE_ENV: "production" });
 const TEMPLATE = { name: "presentacion", language: "es_AR" };
@@ -551,5 +561,71 @@ describe("templates in demo mode", () => {
       example: "La Espiga",
     });
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("data by user", () => {
+  // Nothing listens on port 1, and linking is replaced: nothing connects.
+  const DATABASE_URL = "postgresql://user:password@127.0.0.1:1/db";
+  const deployed = {
+    NODE_ENV: "production",
+    DATABASE_URL,
+    OWNER_CLERK_USER_ID: "user_owner",
+  };
+  const link = vi.mocked(linkOwner);
+
+  beforeEach(() => {
+    link.mockReset().mockResolvedValue();
+    vi.mocked(createPrismaStore).mockClear();
+  });
+
+  // Webhooks, jobs and public pages have no signed-in user and use this store.
+  it("serves the owner's data", () => {
+    createContainer(readEnv(deployed));
+    expect(createPrismaStore).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      "owner",
+    );
+  });
+
+  it.each([{}, { VERCEL_ENV: "production" }])(
+    "records the owner's sign-in once in the live app %j",
+    async (extra) => {
+      const container = createContainer(readEnv({ ...deployed, ...extra }));
+      await Promise.all([
+        container.recordOwnerSignIn(),
+        container.recordOwnerSignIn(),
+      ]);
+      await container.recordOwnerSignIn();
+      expect(link).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        "user_owner",
+      );
+    },
+  );
+
+  // The record says the new code is live: see the second multi-user migration.
+  it.each([
+    ["in development", { NODE_ENV: "development" }],
+    ["in a preview deployment", { VERCEL_ENV: "preview" }],
+    ["without a database", { DATABASE_URL: "" }],
+    ["without an owner", { OWNER_CLERK_USER_ID: "" }],
+  ])("records nothing %s", async (_, extra) => {
+    const container = createContainer(readEnv({ ...deployed, ...extra }));
+    await container.recordOwnerSignIn();
+    expect(link).not.toHaveBeenCalled();
+  });
+
+  it("lets the owner in when recording fails, and tries again", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    link.mockRejectedValueOnce(new Error("no User table yet"));
+    const container = createContainer(readEnv(deployed));
+
+    await expect(container.recordOwnerSignIn()).resolves.toBeUndefined();
+    await container.recordOwnerSignIn();
+
+    expect(link).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 });

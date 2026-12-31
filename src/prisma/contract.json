@@ -12,6 +12,10 @@
       "model": "Business",
       "namespace": "public"
     },
+    "ContactedPhone": {
+      "model": "ContactedPhone",
+      "namespace": "public"
+    },
     "Message": {
       "model": "Message",
       "namespace": "public"
@@ -34,6 +38,10 @@
     },
     "Settings": {
       "model": "Settings",
+      "namespace": "public"
+    },
+    "User": {
+      "model": "User",
       "namespace": "public"
     }
   },
@@ -90,6 +98,13 @@
                   "codecId": "pg/int4@1",
                   "kind": "scalar"
                 }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {},
@@ -112,6 +127,9 @@
                 },
                 "seq": {
                   "column": "seq"
+                },
+                "userId": {
+                  "column": "userId"
                 }
               },
               "namespaceId": "public",
@@ -217,6 +235,13 @@
                   "kind": "scalar"
                 }
               },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "zone": {
                 "nullable": false,
                 "type": {
@@ -267,12 +292,46 @@
                 "state": {
                   "column": "state"
                 },
+                "userId": {
+                  "column": "userId"
+                },
                 "zone": {
                   "column": "zone"
                 }
               },
               "namespaceId": "public",
               "table": "Business"
+            }
+          },
+          "ContactedPhone": {
+            "fields": {
+              "phone": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "phone": {
+                  "column": "phone"
+                },
+                "userId": {
+                  "column": "userId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "ContactedPhone"
             }
           },
           "Message": {
@@ -370,6 +429,13 @@
                   "codecId": "pg/bool@1",
                   "kind": "scalar"
                 }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {},
@@ -413,6 +479,9 @@
                 },
                 "testSend": {
                   "column": "testSend"
+                },
+                "userId": {
+                  "column": "userId"
                 }
               },
               "namespaceId": "public",
@@ -551,6 +620,13 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {},
@@ -594,6 +670,9 @@
                 },
                 "status": {
                   "column": "status"
+                },
+                "userId": {
+                  "column": "userId"
                 }
               },
               "namespaceId": "public",
@@ -649,6 +728,13 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {},
@@ -671,6 +757,9 @@
                 },
                 "token": {
                   "column": "token"
+                },
+                "userId": {
+                  "column": "userId"
                 }
               },
               "namespaceId": "public",
@@ -717,6 +806,13 @@
                   "kind": "scalar"
                 }
               },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "zone": {
                 "nullable": false,
                 "type": {
@@ -743,6 +839,9 @@
                 "seq": {
                   "column": "seq"
                 },
+                "userId": {
+                  "column": "userId"
+                },
                 "zone": {
                   "column": "zone"
                 }
@@ -764,13 +863,6 @@
                 "nullable": true,
                 "type": {
                   "codecId": "pg/bool@1",
-                  "kind": "scalar"
-                }
-              },
-              "id": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/int4@1",
                   "kind": "scalar"
                 }
               },
@@ -808,6 +900,13 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {},
@@ -818,9 +917,6 @@
                 },
                 "followUpEnabled": {
                   "column": "followUpEnabled"
-                },
-                "id": {
-                  "column": "id"
                 },
                 "paused": {
                   "column": "paused"
@@ -836,10 +932,117 @@
                 },
                 "testRecipient": {
                   "column": "testRecipient"
+                },
+                "userId": {
+                  "column": "userId"
                 }
               },
               "namespaceId": "public",
               "table": "Settings"
+            }
+          },
+          "User": {
+            "fields": {
+              "assistantGender": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "assistantName": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "clerkUserId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "dailyCapCeiling": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "disabledAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "role": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "webhookKey": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "whatsappPhoneNumberId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "assistantGender": {
+                  "column": "assistantGender"
+                },
+                "assistantName": {
+                  "column": "assistantName"
+                },
+                "clerkUserId": {
+                  "column": "clerkUserId"
+                },
+                "dailyCapCeiling": {
+                  "column": "dailyCapCeiling"
+                },
+                "disabledAt": {
+                  "column": "disabledAt"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "role": {
+                  "column": "role"
+                },
+                "webhookKey": {
+                  "column": "webhookKey"
+                },
+                "whatsappPhoneNumberId": {
+                  "column": "whatsappPhoneNumberId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "User"
             }
           }
         }
@@ -898,6 +1101,11 @@
                     "expression": "autoincrement()",
                     "kind": "function"
                   },
+                  "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
                   "nullable": false
                 }
               },
@@ -996,6 +1204,11 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
                 "zone": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -1021,10 +1234,33 @@
               "uniques": [
                 {
                   "columns": [
+                    "userId",
                     "placeId"
                   ]
                 }
               ]
+            },
+            "ContactedPhone": {
+              "columns": {
+                "phone": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "phone"
+                ]
+              },
+              "uniques": []
             },
             "Message": {
               "columns": {
@@ -1099,6 +1335,11 @@
                   "codecId": "pg/bool@1",
                   "dataType": "pg/bool",
                   "nullable": true
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
                 }
               },
               "foreignKeys": [],
@@ -1117,6 +1358,14 @@
                   ],
                   "name": "Message_createdAt_idx_9575dbd7",
                   "prefix": "Message_createdAt_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "Message_userId_idx_a489d58a",
+                  "prefix": "Message_userId_idx",
                   "unique": false
                 }
               ],
@@ -1234,6 +1483,11 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
                 }
               },
               "foreignKeys": [],
@@ -1244,6 +1498,14 @@
                   ],
                   "name": "Order_businessId_idx_ae0ed511",
                   "prefix": "Order_businessId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "Order_userId_idx_a489d58a",
+                  "prefix": "Order_userId_idx",
                   "unique": false
                 }
               ],
@@ -1306,6 +1568,11 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
                 }
               },
               "foreignKeys": [],
@@ -1360,6 +1627,11 @@
                   },
                   "nullable": false
                 },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
                 "zone": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -1367,7 +1639,16 @@
                 }
               },
               "foreignKeys": [],
-              "indexes": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "SearchTarget_userId_idx_a489d58a",
+                  "prefix": "SearchTarget_userId_idx",
+                  "unique": false
+                }
+              ],
               "primaryKey": {
                 "columns": [
                   "id"
@@ -1386,11 +1667,6 @@
                   "codecId": "pg/bool@1",
                   "dataType": "pg/bool",
                   "nullable": true
-                },
-                "id": {
-                  "codecId": "pg/int4@1",
-                  "dataType": "pg/int4",
-                  "nullable": false
                 },
                 "paused": {
                   "codecId": "pg/bool@1",
@@ -1416,6 +1692,71 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": true
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "userId"
+                ]
+              },
+              "uniques": []
+            },
+            "User": {
+              "columns": {
+                "assistantGender": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "assistantName": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "clerkUserId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "dailyCapCeiling": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "disabledAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "role": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "webhookKey": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "whatsappPhoneNumberId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 }
               },
               "foreignKeys": [],
@@ -1425,7 +1766,23 @@
                   "id"
                 ]
               },
-              "uniques": []
+              "uniques": [
+                {
+                  "columns": [
+                    "clerkUserId"
+                  ]
+                },
+                {
+                  "columns": [
+                    "webhookKey"
+                  ]
+                },
+                {
+                  "columns": [
+                    "whatsappPhoneNumberId"
+                  ]
+                }
+              ]
             }
           }
         },
@@ -1433,7 +1790,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "4fa1ebf9fd1f0d7f4b573ad54b06abb9035596663e9c65ef93a71221a63acfbe"
+    "storageHash": "31cddcdfab9e8354d409efe8d0b4a367564c78a1499799adb54cbc7381dcb1c5"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

@@ -22,6 +22,7 @@ export const router = t.router;
 
 export const ownerProcedure = t.procedure.use(async ({ ctx, next }) => {
   if (!ctx.isOwner) throw new TRPCError({ code: "UNAUTHORIZED" });
+  await ctx.container.recordOwnerSignIn();
 
   const result = await next();
   if (!result.ok) {

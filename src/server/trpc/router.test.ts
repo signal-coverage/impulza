@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFakeAuditor,
   createFakeMessenger,
@@ -87,7 +87,7 @@ function setup(data: MemoryData = {}, auditor?: SiteAuditor, owner = true) {
     messenger,
   });
   const api = appRouter.createCaller({ container, isOwner: owner });
-  return { api, store: container.store, messenger, details };
+  return { api, container, store: container.store, messenger, details };
 }
 
 describe("access", () => {
@@ -135,6 +135,19 @@ describe("access", () => {
       await expect(call()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     }
     expect((await store.getSettings()).paused).toBe(true);
+  });
+});
+
+describe("the owner's sign-in", () => {
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])("is recorded for the owner only (%s)", async (owner, times) => {
+    const { container } = setup({}, undefined, owner);
+    const record = vi.spyOn(container, "recordOwnerSignIn");
+    const api = appRouter.createCaller({ container, isOwner: owner });
+    await api.targets.list().catch(() => {});
+    expect(record).toHaveBeenCalledTimes(times);
   });
 });
 

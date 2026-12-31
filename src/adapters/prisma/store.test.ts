@@ -1,77 +1,38 @@
-import { execFile } from "node:child_process";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { promisify } from "node:util";
-import { PGlite } from "@electric-sql/pglite";
-import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { describeStoreContract } from "@/src/adapters/memory/storeContract";
 import { createPrismaStore } from "@/src/adapters/prisma/store";
+import {
+  prisma,
+  startPostgres,
+  truncate,
+  type TestPostgres,
+} from "@/src/adapters/prisma/testDatabase";
+import { OWNER_USER_ID } from "@/src/domain/user";
 import type { Store } from "@/src/ports/store";
 import { createDb, type Db } from "@/src/prisma/db";
 
 // An in-process PostgreSQL (PGlite) served over a local socket, with the schema
 // created by the same `prisma db init` a real database gets.
 
-const TABLES = [
-  "Business",
-  "Audit",
-  "Message",
-  "Preview",
-  "Order",
-  "OptOut",
-  "SearchTarget",
-  "Settings",
-];
-
-let pglite: PGlite;
-let server: PGLiteSocketServer;
+let postgres: TestPostgres;
 let db: Db;
 let store: Store;
 
-async function initSchema(url: string): Promise<void> {
-  const require = createRequire(import.meta.url);
-  const cli = join(
-    dirname(require.resolve("prisma/package.json")),
-    "dist/prisma.js",
-  );
-  await promisify(execFile)(
-    process.execPath,
-    [cli, "db", "init", "--db", url],
-    {
-      env: {
-        ...process.env,
-        // The test must not depend on, or read, the developer's .env file.
-        DOTENV_CONFIG_PATH: "no-env-file",
-        CHECKPOINT_DISABLE: "1",
-        DO_NOT_TRACK: "1",
-        PRISMA_DISABLE_TELEMETRY: "1",
-        CI: "true",
-      },
-    },
-  );
-}
-
 async function emptyStore(): Promise<Store> {
-  const names = TABLES.map((table) => `"${table}"`).join(", ");
-  await pglite.exec(`TRUNCATE ${names} RESTART IDENTITY`);
+  await truncate(postgres.pglite);
   return store;
 }
 
 beforeAll(async () => {
-  pglite = await PGlite.create();
-  server = new PGLiteSocketServer({ db: pglite, port: 0, maxConnections: 20 });
-  await server.start();
-  const url = `postgresql://postgres:postgres@${server.getServerConn()}/postgres`;
-  await initSchema(url);
-  db = createDb(url);
-  store = createPrismaStore(db);
+  postgres = await startPostgres();
+  await prisma(postgres.url, "db", "init");
+  db = createDb(postgres.url);
+  store = createPrismaStore(db, OWNER_USER_ID);
 }, 120_000);
 
 afterAll(async () => {
   await db?.close();
-  await server?.stop();
-  await pglite?.close();
+  await postgres?.stop();
 });
 
 describeStoreContract("prisma on PGlite", emptyStore);
@@ -215,7 +176,7 @@ describe("deletion on a real database", () => {
       design: "BOLD",
     });
     await current.removeBusiness(saved!.id);
-    const { rows } = await pglite.query<Record<string, unknown>>(
+    const { rows } = await postgres.pglite.query<Record<string, unknown>>(
       'SELECT * FROM "Business"',
     );
     expect(rows).toHaveLength(1);
