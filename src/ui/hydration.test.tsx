@@ -40,6 +40,7 @@ function renderWithFullCache(page: ReactNode): string {
     services: [
       {
         name: "Database",
+        enables: "",
         purpose: "Keeps businesses.",
         configured: false,
         variables: [{ name: "DATABASE_URL", set: false }],
@@ -47,7 +48,16 @@ function renderWithFullCache(page: ReactNode): string {
       },
     ],
     keys: { blocked: null },
+    toSetUp: [],
     demo: true,
+    missing: {
+      search: [],
+      send: [],
+      reply: [],
+      payments: [],
+      templates: [],
+      alerts: [],
+    },
   });
 
   return renderToString(

@@ -1,6 +1,6 @@
 import { generateText, isStepCount, tool, type LanguageModel } from "ai";
 import { z } from "zod";
-import { buildMessages, buildSystemPrompt } from "@/src/adapters/anthropic/prompt";
+import { buildMessages, buildSystemPrompt } from "@/src/adapters/ai/prompt";
 import type { AgentTools, ReplyInput } from "@/src/ports/salesAi";
 
 export const MAX_STEPS = 6;

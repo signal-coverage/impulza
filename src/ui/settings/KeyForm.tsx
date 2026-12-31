@@ -12,19 +12,21 @@ import { EyeIcon, EyeOffIcon } from "@/src/ui/icons";
 import { PendingButton } from "@/src/ui/loading/PendingButton";
 
 /** The keyboard a phone shows for the kinds that need their own. */
-const KEYBOARDS: Partial<Record<KeyFormat, "numeric" | "email">> = {
-  id: "numeric",
+const KEYBOARDS: Partial<Record<KeyFormat, "email">> = {
   email: "email",
 };
 
 /**
  * Takes a new value, hidden unless asked for. There is never an old one to
- * show. With `onCancel` it was opened to replace a saved one.
+ * show. With `onCancel` it was opened to replace a saved one. A suggestion is
+ * something the app already knows: it starts readable, and is only saved if
+ * Set is pressed.
  */
 export function KeyForm({
   name,
   pending,
   disabled = false,
+  suggestion,
   onSave,
   onCancel,
 }: {
@@ -32,11 +34,15 @@ export function KeyForm({
   pending: boolean;
   /** Nothing can be saved. */
   disabled?: boolean;
+  suggestion?: string;
   onSave: (value: string) => void;
   onCancel?: () => void;
 }) {
-  const [value, setValue] = useState("");
-  const [shown, setShown] = useState(false);
+  // Null until touched, so a suggestion that arrives late still shows.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<boolean | null>(null);
+  const value = typed ?? suggestion ?? "";
+  const shown = revealed ?? Boolean(suggestion);
 
   return (
     <form
@@ -50,7 +56,11 @@ export function KeyForm({
         aria-label={name}
         type={shown ? "text" : "password"}
         value={value}
-        onChange={setValue}
+        onChange={(next) => {
+          // Editing a suggestion leaves it as readable as it was.
+          setRevealed(shown);
+          setTyped(next);
+        }}
         isRequired
         isDisabled={disabled}
         autoFocus={Boolean(onCancel)}
@@ -80,7 +90,7 @@ export function KeyForm({
               className="rounded-lg"
               isDisabled={disabled}
               aria-label={`${shown ? "Hide" : "Show"} ${name}`}
-              onPress={() => setShown(!shown)}
+              onPress={() => setRevealed(!shown)}
             >
               {shown ? (
                 <EyeOffIcon className="size-4" />

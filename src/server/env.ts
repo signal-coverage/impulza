@@ -1,4 +1,9 @@
 import {
+  AI_PROVIDER_INFO,
+  DEFAULT_AI_PROVIDER,
+  type AiProvider,
+} from "@/src/domain/aiProvider";
+import {
   SERVICE_KEYS,
   type KeyProblem,
   type ServiceKey,
@@ -12,6 +17,8 @@ const VARIABLES = {
   clerkSecretKey: "CLERK_SECRET_KEY",
   ownerClerkUserId: "OWNER_CLERK_USER_ID",
   anthropicApiKey: "ANTHROPIC_API_KEY",
+  openaiApiKey: "OPENAI_API_KEY",
+  googleGenerativeAiApiKey: "GOOGLE_GENERATIVE_AI_API_KEY",
   whatsappToken: "WHATSAPP_TOKEN",
   whatsappPhoneNumberId: "WHATSAPP_PHONE_NUMBER_ID",
   whatsappBusinessAccountId: "WHATSAPP_BUSINESS_ACCOUNT_ID",
@@ -48,6 +55,9 @@ const ENV_KEYS = Object.fromEntries(
 /** Where the value of a variable is kept in Env. */
 export const envKey = (name: ServiceKey): EnvKey => ENV_KEYS[name];
 
+/** The variable a value of Env comes from. */
+export const variableName = (key: EnvKey): string => VARIABLES[key];
+
 export function readEnv(
   source: Record<string, string | undefined> = process.env,
 ): Env {
@@ -67,55 +77,46 @@ interface Service {
   name: string;
   /** What stops working without it. */
   purpose: string;
+  /** What it lets the user do, which the setup groups the keys by. */
+  enables: string;
   /** All of them make it configured. */
   needs: EnvKey[];
   /** Change what it does, without being needed. */
   optional?: EnvKey[];
+  /** On the service the user picks an AI provider for. */
+  provider?: AiProvider;
 }
 
 /**
  * What Settings > Services lists: what each user sets for themselves. What the
- * deployment sets for everyone is left out.
+ * deployment sets for everyone is left out, like sign-in and the one WhatsApp
+ * number, and so is the PageSpeed key: the Places one covers it, though one
+ * already there is still used.
  */
-const SERVICES: Service[] = [
+const services = (provider: AiProvider): Service[] => [
   {
     name: "Google Places",
+    enables: "Find businesses",
     purpose: "Finds businesses for the search queue.",
     needs: ["googlePlacesApiKey"],
   },
   {
-    name: "Google PageSpeed",
-    purpose: "Audits existing websites. Without it, the Places key is used.",
-    needs: ["googlePagespeedApiKey"],
-  },
-  {
-    name: "Anthropic",
-    purpose: "Writes Zoe's replies.",
-    needs: ["anthropicApiKey"],
-  },
-  {
-    name: "WhatsApp Cloud API",
-    purpose: "Sends and receives the messages.",
-    needs: [
-      "whatsappToken",
-      "whatsappPhoneNumberId",
-      "whatsappVerifyToken",
-      "whatsappAppSecret",
-    ],
-    optional: [
-      "whatsappBusinessAccountId",
-      "whatsappTemplateName",
-      "whatsappTemplateLanguage",
-    ],
+    name: "Zoe's replies",
+    enables: "Answer clients",
+    purpose: "The AI that writes them. Only the chosen provider's key is used.",
+    needs: [envKey(AI_PROVIDER_INFO[provider].key)],
+    provider,
   },
   {
     name: "Mercado Pago",
+    enables: "Take payments",
     purpose: "Takes the payments.",
     needs: ["mercadoPagoAccessToken", "mercadoPagoWebhookSecret"],
     optional: ["mercadoPagoPayerEmail"],
   },
   {
     name: "Email alerts (Resend)",
+    enables: "Hear when a chat needs you",
     purpose: "Emails you when a chat needs you.",
     needs: ["resendApiKey", "ownerNotificationEmail"],
     optional: ["notificationFromEmail"],
@@ -141,6 +142,8 @@ export interface VariableStatus {
 export function configuredServices(
   env: Env,
   saved: ReadonlyMap<ServiceKey, KeyProblem | null> = new Map(),
+  /** The one the user chose for Zoe's replies. */
+  chosen: AiProvider = DEFAULT_AI_PROVIDER,
 ) {
   const variable = (key: EnvKey): VariableStatus => {
     const name = VARIABLES[key];
@@ -152,13 +155,17 @@ export function configuredServices(
       app: { saved: saved.has(name), ...(problem && { problem }) },
     };
   };
-  return SERVICES.map(({ name, purpose, needs, optional = [] }) => ({
-    name,
-    purpose,
-    configured: needs.every((key) => Boolean(env[key])),
-    variables: needs.map(variable),
-    optional: optional.map(variable),
-  }));
+  return services(chosen).map(
+    ({ name, enables, purpose, provider, needs, optional = [] }) => ({
+      name,
+      enables,
+      purpose,
+      ...(provider && { provider }),
+      configured: needs.every((key) => Boolean(env[key])),
+      variables: needs.map(variable),
+      optional: optional.map(variable),
+    }),
+  );
 }
 
 export type ServiceStatus = ReturnType<typeof configuredServices>[number];

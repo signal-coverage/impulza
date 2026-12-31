@@ -438,8 +438,25 @@ describe("settings", () => {
     const result = await api.settings.get();
     expect(result.settings).toMatchObject({ paused: true, dailyCap: 10 });
     expect(result.services).toContainEqual(
-      expect.objectContaining({ name: "Anthropic", configured: false }),
+      expect.objectContaining({ name: "Zoe's replies", configured: false }),
     );
+  });
+
+  it("saves the AI provider and asks for its key instead", async () => {
+    await api.settings.update({ aiProvider: "google" });
+    const { settings, services } = await api.settings.get();
+    expect(settings.aiProvider).toBe("google");
+    const ai = services.find((service) => service.name === "Zoe's replies");
+    expect(ai?.provider).toBe("google");
+    expect(ai?.variables.map((variable) => variable.name)).toEqual([
+      "GOOGLE_GENERATIVE_AI_API_KEY",
+    ]);
+  });
+
+  it("refuses an AI provider it does not know", async () => {
+    await expect(
+      api.settings.update({ aiProvider: "mistral" as never }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("saves valid settings and normalizes the test recipient", async () => {
@@ -457,6 +474,7 @@ describe("settings", () => {
       priceRedesignArs: null,
       followUpEnabled: false,
       templates: {},
+      aiProvider: "anthropic",
     });
     await api.settings.update({ testRecipient: null, priceLandingArs: null });
     expect((await api.settings.get()).settings).toMatchObject({
@@ -906,6 +924,50 @@ describe("templates", () => {
   });
 });
 
+describe("templates of a number everyone shares", () => {
+  const as = (id: string) =>
+    appRouter.createCaller({
+      container: createContainer(readEnv({}), {}, { id }),
+      isOwner: true,
+    });
+  const draft = {
+    name: "nueva",
+    language: "es_AR",
+    category: "MARKETING" as const,
+    body: "Hola {{1}}, soy Zoe.",
+    example: "La Espiga",
+  };
+
+  it("are created and edited by the owner only", async () => {
+    const guest = as("guest");
+    const before = (await guest.templates.get()).available!;
+    for (const call of [
+      () => guest.templates.create(draft),
+      () => guest.templates.edit({ ...draft, id: before[0].id }),
+    ]) {
+      await expect(call()).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        message: expect.stringContaining("owner"),
+      });
+    }
+    // Nothing reached the account.
+    expect((await guest.templates.get()).available).toEqual(before);
+  });
+
+  it("are chosen by any user", async () => {
+    const guest = as("guest");
+    const short = { name: "impulza_presentacion_corta", language: "es_AR" };
+    await guest.templates.choose({ purpose: "FIRST", template: short });
+    const { current } = await guest.templates.get();
+    expect(current[0]).toMatchObject(short);
+  });
+
+  it("say who may change them", async () => {
+    expect((await as("owner").templates.get()).editable).toBe(true);
+    expect((await as("guest").templates.get()).editable).toBe(false);
+  });
+});
+
 describe("service keys", () => {
   // Development, so the data is in memory: the keys behave the same.
   const env = readEnv({
@@ -975,7 +1037,7 @@ describe("service keys", () => {
   it.each([
     ["ANTHROPIC_API_KEY", "  ", "Enter a value"],
     ["ANTHROPIC_API_KEY", "two words", "spaces"],
-    ["WHATSAPP_PHONE_NUMBER_ID", "12a", "digits"],
+    ["MERCADOPAGO_ACCESS_TOKEN", "two words", "spaces"],
     ["OWNER_NOTIFICATION_EMAIL", "nobody", "email"],
   ] as const)("validates %s as %j", async (name, value, message) => {
     const api = await panel()();
@@ -985,11 +1047,24 @@ describe("service keys", () => {
     });
   });
 
+  it("says which ones are still to be set up, until they are saved", async () => {
+    // With a Places key it is not demo mode, where nothing is asked for.
+    const api = panel({ ...env, googlePlacesApiKey: "env-places" });
+    const toSetUp = async () => (await (await api()).settings.get()).toSetUp;
+
+    // The deployment's ANTHROPIC_API_KEY does not count.
+    expect(await toSetUp()).toContain("ANTHROPIC_API_KEY");
+    await (await api()).keys.save({ name: "ANTHROPIC_API_KEY", value: "sk" });
+    expect(await toSetUp()).not.toContain("ANTHROPIC_API_KEY");
+    expect(await toSetUp()).toContain("GOOGLE_PLACES_API_KEY");
+  });
+
   it("says why it cannot save", async () => {
     const api = await panel(readEnv({ NODE_ENV: "development" }))();
-    expect((await api.settings.get()).keys.blocked).toContain(
-      "SECRETS_MASTER_KEY",
-    );
+    const { keys, toSetUp } = await api.settings.get();
+    expect(keys.blocked).toContain("SECRETS_MASTER_KEY");
+    // Nobody is asked to set up what cannot be saved.
+    expect(toSetUp).toEqual([]);
     await expect(
       api.keys.save({ name: "ANTHROPIC_API_KEY", value: "sk" }),
     ).rejects.toMatchObject({
@@ -1011,11 +1086,116 @@ describe("service keys", () => {
     expect(await names("owner")).toEqual(await names("guest"));
     expect(await names("guest")).toEqual([
       "Google Places",
-      "Google PageSpeed",
-      "Anthropic",
-      "WhatsApp Cloud API",
+      "Zoe's replies",
       "Mercado Pago",
       "Email alerts (Resend)",
     ]);
+  });
+});
+
+describe("without the keys something needs", () => {
+  /** A live app, so no fake stands in, with only these variables. */
+  function bare(
+    variables: Record<string, string> = {},
+    data: MemoryData = {
+      businesses: [{ ...business("a", "CONTACTED"), handoff: false }],
+    },
+  ) {
+    const store = createMemoryStore(data);
+    const container = createContainer(
+      readEnv({ NODE_ENV: "production", ...variables }),
+      { store },
+      { db: null },
+    );
+    return {
+      api: appRouter.createCaller({ container, isOwner: true }),
+      store,
+    };
+  }
+  type Api = ReturnType<typeof bare>["api"];
+  const content = {
+    category: "MARKETING" as const,
+    body: "Hola {{1}}",
+    example: "Flores",
+  };
+
+  it("says what is missing", async () => {
+    const { missing } = await bare().api.settings.get();
+    expect(missing.search).toEqual(["GOOGLE_PLACES_API_KEY"]);
+    expect(missing.reply).toEqual(["ANTHROPIC_API_KEY"]);
+  });
+
+  it("refuses a search, saying what to add and where", async () => {
+    await expect(bare().api.run.findNow()).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+      message:
+        "Searching businesses is off: add GOOGLE_PLACES_API_KEY in Settings > Services.",
+    });
+  });
+
+  // Nothing to add in the app: WhatsApp is the deployment's.
+  it.each([
+    ["the daily run", "Sending messages", (api: Api) => api.run.dailyNow()],
+    [
+      "a reply",
+      "Sending messages",
+      (api: Api) => api.business.reply({ id: "a", body: "hola" }),
+    ],
+    [
+      "resuming a chat",
+      "Sending messages",
+      (api: Api) => api.business.resume({ id: "a" }),
+    ],
+    [
+      "turning outreach on",
+      "Sending messages",
+      (api: Api) => api.settings.update({ paused: false }),
+    ],
+    [
+      "turning follow-ups on",
+      "Sending messages",
+      (api: Api) => api.settings.update({ followUpEnabled: true }),
+    ],
+    [
+      "choosing a template",
+      "Templates",
+      (api: Api) =>
+        api.templates.choose({
+          purpose: "FIRST",
+          template: { name: "hola", language: "es_AR" },
+        }),
+    ],
+    [
+      "creating a template",
+      "Templates",
+      (api: Api) =>
+        api.templates.create({ ...content, name: "hola", language: "es_AR" }),
+    ],
+    [
+      "editing a template",
+      "Templates",
+      (api: Api) => api.templates.edit({ ...content, id: "1" }),
+    ],
+  ])("refuses %s without WhatsApp", async (_, off, call) => {
+    await expect(call(bare().api)).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+      message: expect.stringMatching(
+        new RegExp(`^${off}.*: WhatsApp is not set up in this deployment\\.$`),
+      ),
+    });
+  });
+
+  it("does not take over a chat for a reply it cannot send", async () => {
+    const { api, store } = bare();
+    await api.business.reply({ id: "a", body: "hola" }).catch(() => {});
+    expect((await store.getBusiness("a"))?.handoff).toBe(false);
+  });
+
+  it("keeps what needs no key: pausing, and dropping a template choice", async () => {
+    const { api, store } = bare();
+    await api.settings.update({ paused: true, followUpEnabled: false });
+    await api.settings.update({ dailyCap: 5, aiProvider: "openai" });
+    await api.templates.choose({ purpose: "FIRST", template: null });
+    expect((await store.getSettings()).dailyCap).toBe(5);
   });
 });

@@ -8,15 +8,18 @@ type State = "idle" | "leaving" | "failed";
 
 export function SignOutPrompt({
   state,
+  variant = "primary",
   onPress,
 }: {
   state: State;
+  /** Tertiary where it is not the main thing to do. */
+  variant?: "primary" | "tertiary";
   onPress: () => void;
 }) {
   return (
     <div className="grid gap-2 justify-self-start">
       <PendingButton
-        variant="primary"
+        variant={variant}
         className="rounded-lg"
         pending={state === "leaving"}
         onPress={onPress}
@@ -32,13 +35,14 @@ export function SignOutPrompt({
   );
 }
 
-/** The way out for whoever signed in and may not use the panel. */
-export function SignOutNow() {
+/** The way out for whoever signed in and cannot use the panel, or not yet. */
+export function SignOutNow({ variant }: { variant?: "primary" | "tertiary" }) {
   const { signOut } = useClerk();
   const [state, setState] = useState<State>("idle");
   return (
     <SignOutPrompt
       state={state}
+      variant={variant}
       onPress={() => {
         setState("leaving");
         signOut({ redirectUrl: "/sign-in" }).catch(() => setState("failed"));

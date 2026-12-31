@@ -11,6 +11,8 @@ import { DemoTools } from "@/src/ui/business/DemoTools";
 import { OrderLinks } from "@/src/ui/business/OrderLinks";
 import { ReplyForm } from "@/src/ui/business/ReplyForm";
 import { ResumeChat } from "@/src/ui/business/ResumeChat";
+import { MissingKeys } from "@/src/ui/MissingKeys";
+import { useMissing } from "@/src/ui/useMissing";
 import { SiteDesign } from "@/src/ui/business/SiteDesign";
 import {
   formatArs,
@@ -109,6 +111,7 @@ export function BusinessDetail({ id }: { id: string }) {
   const markLost = useMutation(trpc.business.markLost.mutationOptions());
   const setDesign = useMutation(trpc.business.setDesign.mutationOptions());
   const router = useRouter();
+  const missing = useMissing();
   // The business is gone by the time the screen refreshes: no error for that.
   const [deleted, setDeleted] = useState(false);
   const error = deleted
@@ -191,6 +194,8 @@ export function BusinessDetail({ id }: { id: string }) {
               <DemoTools detail={detail} />
             </div>
             <Panel title="Conversation">
+              <MissingKeys capability="reply" names={missing("reply")} />
+              <MissingKeys capability="payments" names={missing("payments")} />
               <Conversation messages={detail.messages} />
               <ResumeChat
                 id={id}

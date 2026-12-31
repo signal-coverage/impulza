@@ -1,6 +1,6 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
-import { createClassifier } from "@/src/adapters/anthropic/classifier";
+import { createClassifier } from "@/src/adapters/ai/classifier";
 
 const answering = (text: string) =>
   new MockLanguageModelV4({

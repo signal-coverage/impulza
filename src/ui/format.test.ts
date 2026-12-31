@@ -50,6 +50,16 @@ describe("axisMax", () => {
 });
 
 describe("describeRun", () => {
+  it("says when nothing could be sent for lack of keys", () => {
+    expect(
+      describeRun({
+        contacted: 0,
+        unreachable: 0,
+        reason: "NOT_CONFIGURED",
+      }),
+    ).toContain("Sending messages is not set up in this deployment.");
+  });
+
   it("counts the follow-ups when there were any", () => {
     expect(
       describeRun({ contacted: 3, unreachable: 0, followedUp: 2 }),

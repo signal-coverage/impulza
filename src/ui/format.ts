@@ -69,6 +69,7 @@ const RUN_REASONS = {
   CAP_REACHED: "The daily cap is reached.",
   QUEUE_EXHAUSTED: "No more candidates in the active targets.",
   SEND_FAILED: "WhatsApp kept refusing messages.",
+  NOT_CONFIGURED: "Sending messages is not set up in this deployment.",
 } as const;
 
 export function describeRun(run: {

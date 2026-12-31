@@ -163,6 +163,7 @@ describe("the privacy policy", () => {
       "Meta",
       "WhatsApp",
       "Anthropic",
+      "OpenAI",
       "Google",
       "Mercado Pago",
       "Vercel",
@@ -174,6 +175,20 @@ describe("the privacy policy", () => {
     }
     // Clerk only holds the owner's own sign-in.
     expect(html).not.toContain("Clerk");
+  });
+
+  // The seller picks the AI, so the policy cannot promise only one.
+  it("names every AI that may write the replies", () => {
+    const ai = textOf(
+      privacy().split('id="ai"')[1].split('id="providers"')[0],
+    ).replace(/\s+/g, " ");
+    for (const model of [
+      "Claude, de Anthropic",
+      "GPT, de OpenAI",
+      "Gemini, de Google",
+    ]) {
+      expect(ai).toContain(model);
+    }
   });
 
   it("says what happens with the email asked for before paying", () => {

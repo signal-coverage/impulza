@@ -17,16 +17,20 @@ import {
   TemplateRuleError,
 } from "@/src/application/templates";
 import { sendToBusiness, type SendOutcome } from "@/src/application/outbox";
+import { AI_PROVIDERS } from "@/src/domain/aiProvider";
+import { missingMessage, type Capability } from "@/src/domain/capability";
 import { DESIGN_IDS } from "@/src/domain/design";
 import { normalizeArPhone } from "@/src/domain/phone";
 import { NO_FILTERS, PAGE_SIZE, SHOWS, SORT_IDS } from "@/src/domain/pipeline";
 import { assertTransition } from "@/src/domain/state";
 import { TEMPLATE_CATEGORIES } from "@/src/domain/template";
+import { OWNER_USER_ID } from "@/src/domain/user";
 import { keyProblem, SERVICE_KEYS } from "@/src/domain/serviceKey";
 import type { Store } from "@/src/ports/store";
 import { TemplateListError, TemplateWriteError } from "@/src/ports/templates";
 import type { Container } from "@/src/server/container";
 import { configuredServices } from "@/src/server/env";
+import { keysToSetUp } from "@/src/server/setup";
 import { simulatePayment, simulateReply } from "@/src/server/simulation";
 import { ownerProcedure, router } from "@/src/server/trpc/init";
 
@@ -57,6 +61,7 @@ const settingsPatch = z
     priceLandingArs: price,
     priceRedesignArs: price,
     followUpEnabled: z.boolean(),
+    aiProvider: z.enum(AI_PROVIDERS),
   })
   .partial();
 
@@ -170,6 +175,29 @@ const RESUME_ERRORS: Record<
     "The business name is not available right now. Try again in a while.",
 };
 
+/** One number for everyone, so its templates are the owner's to change. */
+function requireTemplateOwner({ userId }: Container) {
+  if (userId !== OWNER_USER_ID) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message:
+        "Only the owner can create or edit templates: every user writes from the same WhatsApp number.",
+    });
+  }
+}
+
+/** Refuses what a missing key turned off, before anything is half done. */
+async function requireReady(container: Container, capability: Capability) {
+  const settings = await container.store.getSettings();
+  const missing = container.missing(settings)[capability];
+  if (missing.length > 0) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: missingMessage(capability, missing),
+    });
+  }
+}
+
 async function requireBusiness(store: Store, id: string) {
   const business = await store.getBusiness(id);
   if (!business) throw new TRPCError({ code: "NOT_FOUND" });
@@ -226,6 +254,7 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         const { store } = ctx.container;
         const business = await requireBusiness(store, input.id);
+        await requireReady(ctx.container, "send");
         // Taken over first, so the agent does not answer while this is sent.
         await store.updateBusiness(input.id, { handoff: true });
         const result = await sendToBusiness(
@@ -248,6 +277,7 @@ export const appRouter = router({
       }),
     /** Sends the resume template to a chat whose window closed. */
     resume: ownerProcedure.input(byId).mutation(async ({ ctx, input }) => {
+      await requireReady(ctx.container, "send");
       const result = await resumeChat(ctx.container, input.id);
       if (!result) throw new TRPCError({ code: "NOT_FOUND" });
       if (!result.ok) {
@@ -297,16 +327,26 @@ export const appRouter = router({
   settings: router({
     get: ownerProcedure.query(async ({ ctx }) => {
       const { store, env, keys, demo } = ctx.container;
+      const settings = await store.getSettings();
       return {
-        settings: await store.getSettings(),
-        services: configuredServices(env, keys.saved),
+        settings,
+        missing: ctx.container.missing(settings),
+        services: configuredServices(env, keys.saved, settings.aiProvider),
         keys: { blocked: keys.blocked },
+        /** The required keys still to be saved: the panel leads to the setup. */
+        toSetUp: keysToSetUp(ctx.container, settings),
         demo,
       };
     }),
     update: ownerProcedure
       .input(settingsPatch)
-      .mutation(({ ctx, input }) => ctx.container.store.updateSettings(input)),
+      .mutation(async ({ ctx, input }) => {
+        // Only turning outreach on: pausing it needs nothing.
+        if (input.paused === false || input.followUpEnabled === true) {
+          await requireReady(ctx.container, "send");
+        }
+        return ctx.container.store.updateSettings(input);
+      }),
   }),
 
   /** Write only: nothing here or elsewhere sends a value back. */
@@ -323,26 +363,36 @@ export const appRouter = router({
 
   templates: router({
     get: ownerProcedure.query(async ({ ctx }) => {
-      const { store, templates } = ctx.container;
-      return templates.overview(await store.getSettings());
+      const { store, templates, userId } = ctx.container;
+      return {
+        ...(await templates.overview(await store.getSettings())),
+        /** Whether this user may create and edit them. */
+        editable: userId === OWNER_USER_ID,
+      };
     }),
     choose: ownerProcedure
       .input(templateChoice)
-      .mutation(({ ctx, input }) =>
-        saving(() =>
+      .mutation(async ({ ctx, input }) => {
+        // Going back to the default needs no account.
+        if (input.template) await requireReady(ctx.container, "templates");
+        return saving(() =>
           chooseTemplate(ctx.container, input.purpose, input.template),
-        ),
-      ),
+        );
+      }),
     create: ownerProcedure
       .input(newTemplate)
-      .mutation(({ ctx, input }) =>
-        saving(() => ctx.container.templates.create(input)),
-      ),
+      .mutation(async ({ ctx, input }) => {
+        requireTemplateOwner(ctx.container);
+        await requireReady(ctx.container, "templates");
+        return saving(() => ctx.container.templates.create(input));
+      }),
     edit: ownerProcedure
       .input(templateChanges)
-      .mutation(({ ctx, input: { id, ...changes } }) =>
-        saving(() => ctx.container.templates.edit(id, changes)),
-      ),
+      .mutation(async ({ ctx, input: { id, ...changes } }) => {
+        requireTemplateOwner(ctx.container);
+        await requireReady(ctx.container, "templates");
+        return saving(() => ctx.container.templates.edit(id, changes));
+      }),
   }),
 
   targets: router({
@@ -363,10 +413,14 @@ export const appRouter = router({
   }),
 
   run: router({
-    dailyNow: ownerProcedure.mutation(({ ctx }) => runDaily(ctx.container)),
+    dailyNow: ownerProcedure.mutation(async ({ ctx }) => {
+      await requireReady(ctx.container, "send");
+      return runDaily(ctx.container);
+    }),
     findNow: ownerProcedure
       .input(z.object({ targetId: z.string().optional() }).optional())
       .mutation(async ({ ctx, input }) => {
+        await requireReady(ctx.container, "search");
         const result = await findNow(ctx.container, input?.targetId);
         if (!result) {
           throw new TRPCError({

@@ -1,4 +1,5 @@
 import type { Clock } from "@/src/ports/clock";
+import { NotConfiguredError } from "@/src/ports/errors";
 import type { PlacesClient, PlaceSummary } from "@/src/ports/places";
 
 const TEN_MINUTES = 10 * 60_000;
@@ -41,7 +42,10 @@ export function createPlaceDirectory(
       return place;
     } catch (error) {
       // The panel still works without names; the lookup is retried later.
-      console.warn("Place lookup failed", error);
+      // Without a key there is nothing to report: the panel says so.
+      if (!(error instanceof NotConfiguredError)) {
+        console.warn("Place lookup failed", error);
+      }
       return null;
     }
   };

@@ -1,4 +1,4 @@
-import { createAnthropicSalesAi } from "@/src/adapters/anthropic/salesAi";
+import { createSalesAi } from "@/src/adapters/ai/salesAi";
 import { createBlobFiles } from "@/src/adapters/blob/files";
 import { createPageSpeedAuditor } from "@/src/adapters/google/pagespeed";
 import { createGooglePlaces } from "@/src/adapters/google/places";
@@ -39,6 +39,14 @@ import {
   type PlaceDirectory,
 } from "@/src/application/placeDirectory";
 import { createTemplates, type Templates } from "@/src/application/templates";
+import {
+  AI_PROVIDER_INFO,
+  AI_PROVIDERS,
+  DEFAULT_AI_PROVIDER,
+  type AiProvider,
+} from "@/src/domain/aiProvider";
+import type { Missing } from "@/src/domain/capability";
+import type { Settings } from "@/src/domain/types";
 import type { SiteAuditor } from "@/src/ports/auditor";
 import { systemClock, type Clock } from "@/src/ports/clock";
 import type { FileStorage } from "@/src/ports/files";
@@ -52,7 +60,14 @@ import type { Store } from "@/src/ports/store";
 import type { TemplateCatalog } from "@/src/ports/templates";
 import { OWNER_USER_ID } from "@/src/domain/user";
 import { createDb, type Db } from "@/src/prisma/db";
-import { inngestConfigured, readEnv, type Env } from "@/src/server/env";
+import {
+  envKey,
+  inngestConfigured,
+  readEnv,
+  variableName,
+  type Env,
+  type EnvKey,
+} from "@/src/server/env";
 import { unconfigured } from "@/src/server/unconfigured";
 import { openUserKeys, type UserKeys } from "@/src/server/userKeys";
 
@@ -79,6 +94,11 @@ export interface Container {
   jobs: Jobs;
   /** Absent until email is set up: nothing is sent, and nothing pretends to. */
   alerts?: OwnerAlerts;
+  /**
+   * What their missing keys turn off, with these settings: nothing where a
+   * fake stands in.
+   */
+  missing(settings: Settings): Missing;
   /** Development only: the panel may write as a client when nothing is sent. */
   canSimulateReply: boolean;
   /** Development only, without Mercado Pago: the panel may fake a payment. */
@@ -211,15 +231,15 @@ export function createContainer(
 
   const ai =
     overrides.ai ??
-    (env.anthropicApiKey
-      ? createAnthropicSalesAi(env.anthropicApiKey)
-      : live
-        ? unconfigured<SalesAi>("Anthropic (ANTHROPIC_API_KEY)")
+    chosenSalesAi(env, store, () =>
+      live
+        ? null
         : createFakeSalesAi(
             realPlaces
               ? undefined
               : async ({ placeId }) => (await directory.get(placeId))?.name,
-          ));
+          ),
+    );
 
   const files =
     overrides.files ??
@@ -267,8 +287,45 @@ export function createContainer(
         )
       : undefined;
 
+  /** The ones of these that have no value. */
+  const unset = (...keys: EnvKey[]) =>
+    keys.filter((key) => !env[key]).map(variableName);
+
+  // Each follows the choice made above: real, fake, or not configured.
+  const missing = ({ aiProvider }: Settings): Missing => ({
+    search:
+      overrides.places || env.googlePlacesApiKey || disposable
+        ? []
+        : unset("googlePlacesApiKey"),
+    send:
+      overrides.messenger || whatsapp || fakeMessenger
+        ? []
+        : unset(
+            "whatsappToken",
+            "whatsappPhoneNumberId",
+            // Without real places the numbers are invented.
+            ...(realPlaces ? [] : ["googlePlacesApiKey" as const]),
+            "databaseUrl",
+          ),
+    reply:
+      overrides.ai || !live
+        ? []
+        : unset(envKey(AI_PROVIDER_INFO[aiProvider].key)),
+    payments:
+      overrides.payments || simulatedPayments
+        ? []
+        : unset("mercadoPagoAccessToken"),
+    templates:
+      account || fakeMessenger
+        ? []
+        : unset("whatsappToken", "whatsappBusinessAccountId"),
+    alerts:
+      alerts || !live ? [] : unset("resendApiKey", "ownerNotificationEmail"),
+  });
+
   const container: Container = {
     userId,
+    missing,
     env,
     keys:
       overrides.keys ??
@@ -292,6 +349,41 @@ export function createContainer(
       userId === OWNER_USER_ID ? ownerSignIn(env, db) : nothing,
   };
   return container;
+}
+
+/** The key of the AI provider, when there is one. */
+const aiKey = (env: Env, provider: AiProvider) =>
+  env[envKey(AI_PROVIDER_INFO[provider].key)];
+
+/**
+ * Zoe's AI, from the provider the user chose. It is looked up on every call, so
+ * a change applies without building the services again, and only that
+ * provider's key is used.
+ */
+function chosenSalesAi(
+  env: Env,
+  store: Store,
+  /** Stands in without a key; null where a fake must not. */
+  fake: () => SalesAi | null,
+): SalesAi {
+  const anyKey = AI_PROVIDERS.some((provider) => aiKey(env, provider));
+  const standIn = fake();
+
+  const chosen = async () => {
+    // Without a single key there is no choice to read the settings for.
+    const provider = anyKey
+      ? (await store.getSettings()).aiProvider
+      : DEFAULT_AI_PROVIDER;
+    const apiKey = aiKey(env, provider);
+    if (apiKey) return createSalesAi(provider, apiKey);
+    const { label, key } = AI_PROVIDER_INFO[provider];
+    return standIn ?? unconfigured<SalesAi>(`${label} (${key})`);
+  };
+
+  return {
+    classify: async (text) => (await chosen()).classify(text),
+    reply: async (input) => (await chosen()).reply(input),
+  };
 }
 
 export const inngestKeys = (env: Env) => ({

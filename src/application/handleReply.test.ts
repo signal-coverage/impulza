@@ -17,6 +17,7 @@ import {
   MAX_REPLY_CHARS,
   OFF_TOPIC_REDIRECT,
 } from "@/src/domain/aiLimits";
+import type { Missing } from "@/src/domain/capability";
 import { EMAIL_QUESTION } from "@/src/domain/payerEmail";
 import type { Message } from "@/src/domain/types";
 import type { AgentTools, Intent, ReplyInput, SalesAi } from "@/src/ports/salesAi";
@@ -765,5 +766,51 @@ describe("handleReply guardrails", () => {
     });
     await handleReply(deps, "b1", "img");
     expect(ai.classify).toHaveBeenCalledWith("no me escriban");
+  });
+});
+
+describe("a reply when a key is missing", () => {
+  const missing = (keys: Partial<Missing>) => () => ({
+    search: [],
+    send: [],
+    reply: [],
+    payments: [],
+    templates: [],
+    alerts: [],
+    ...keys,
+  });
+
+  it("asks no AI without its key: the chat is the user's", async () => {
+    const { deps, ai, read, sentBodies } = setup();
+    await handleReply(
+      { ...deps, missing: missing({ reply: ["ANTHROPIC_API_KEY"] }) },
+      "b1",
+      "in1",
+    );
+    expect((await read()).handoff).toBe(true);
+    expect(ai.classify).not.toHaveBeenCalled();
+    expect(sentBodies()).toEqual([]);
+  });
+
+  // Nothing could be sent, so no reply is worth paying for.
+  it("writes no reply when nothing can be sent", async () => {
+    const { deps, ai, read } = setup();
+    await handleReply(
+      { ...deps, missing: missing({ send: ["WHATSAPP_TOKEN"] }) },
+      "b1",
+      "in1",
+    );
+    expect((await read()).handoff).toBe(true);
+    expect(ai.reply).not.toHaveBeenCalled();
+  });
+
+  it("still hears an opt-out when nothing can be sent", async () => {
+    const { deps, read } = setup({ ai: scripted(undefined, "OPT_OUT") });
+    await handleReply(
+      { ...deps, missing: missing({ send: ["WHATSAPP_TOKEN"] }) },
+      "b1",
+      "in1",
+    );
+    expect((await read()).state).toBe("OPTED_OUT");
   });
 });

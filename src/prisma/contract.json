@@ -856,6 +856,13 @@
           },
           "Settings": {
             "fields": {
+              "aiProvider": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "dailyCap": {
                 "nullable": false,
                 "type": {
@@ -916,6 +923,9 @@
             "relations": {},
             "storage": {
               "fields": {
+                "aiProvider": {
+                  "column": "aiProvider"
+                },
                 "dailyCap": {
                   "column": "dailyCap"
                 },
@@ -1713,6 +1723,11 @@
             },
             "Settings": {
               "columns": {
+                "aiProvider": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "dailyCap": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -1878,7 +1893,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "41626950193cecf23f740782157865bc2d5030652e70ebfe23220fb3312d0153"
+    "storageHash": "8fe4339f0fa10f7659183ebf614853095b65ab33a8be44814e5606e6ec86e368"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

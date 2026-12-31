@@ -2,11 +2,7 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemorySecrets } from "@/src/adapters/memory/secrets";
 import { linkOwner } from "@/src/adapters/prisma/owner";
-import {
-  keyFormat,
-  SERVICE_KEYS,
-  type ServiceKey,
-} from "@/src/domain/serviceKey";
+import { SERVICE_KEYS, type ServiceKey } from "@/src/domain/serviceKey";
 import { NotConfiguredError } from "@/src/ports/errors";
 import { createContainers, type Container } from "@/src/server/container";
 import { readEnv } from "@/src/server/env";
@@ -25,11 +21,8 @@ const DEPLOYMENT: Record<ServiceKey, string> = {
   GOOGLE_PLACES_API_KEY: "env-places",
   GOOGLE_PAGESPEED_API_KEY: "env-pagespeed",
   ANTHROPIC_API_KEY: "env-anthropic",
-  WHATSAPP_TOKEN: "env-whatsapp",
-  WHATSAPP_PHONE_NUMBER_ID: "111",
-  WHATSAPP_BUSINESS_ACCOUNT_ID: "222",
-  WHATSAPP_VERIFY_TOKEN: "env-verify",
-  WHATSAPP_APP_SECRET: "env-app-secret",
+  OPENAI_API_KEY: "env-openai",
+  GOOGLE_GENERATIVE_AI_API_KEY: "env-google",
   MERCADOPAGO_ACCESS_TOKEN: "env-mp",
   MERCADOPAGO_WEBHOOK_SECRET: "env-mp-secret",
   MERCADOPAGO_PAYER_EMAIL: "env@testuser.com",
@@ -38,10 +31,31 @@ const DEPLOYMENT: Record<ServiceKey, string> = {
   NOTIFICATION_FROM_EMAIL: "env-from@example.com",
 };
 
+/** One number for everyone: WhatsApp is set in the deployment only. */
+const WHATSAPP = {
+  WHATSAPP_TOKEN: "env-whatsapp",
+  WHATSAPP_PHONE_NUMBER_ID: "111",
+  WHATSAPP_BUSINESS_ACCOUNT_ID: "222",
+  WHATSAPP_VERIFY_TOKEN: "env-verify",
+  WHATSAPP_APP_SECRET: "env-app-secret",
+  WHATSAPP_TEMPLATE_NAME: "shared_template",
+  WHATSAPP_TEMPLATE_LANGUAGE: "es",
+};
+
+const SHARED = {
+  whatsappToken: "env-whatsapp",
+  whatsappPhoneNumberId: "111",
+  whatsappBusinessAccountId: "222",
+  whatsappVerifyToken: "env-verify",
+  whatsappAppSecret: "env-app-secret",
+  whatsappTemplateName: "shared_template",
+  whatsappTemplateLanguage: "es",
+};
+
 const PLATFORM = {
   NODE_ENV: "production",
   APP_URL: "https://impulza.example",
-  WHATSAPP_TEMPLATE_NAME: "owners_template",
+  ...WHATSAPP,
 };
 
 const envOf = (variables: Record<string, string>) =>
@@ -91,7 +105,7 @@ describe("before the owner does anything", () => {
     expect(container.env).toMatchObject({
       anthropicApiKey: "env-anthropic",
       mercadoPagoWebhookSecret: "env-mp-secret",
-      whatsappTemplateName: "owners_template",
+      ...SHARED,
     });
     expect(await sendsWith(container)).toEqual({
       token: "Bearer env-whatsapp",
@@ -172,15 +186,14 @@ describe("keys typed in the app", () => {
     const containers = createContainers(envOf({ ...FULL, ...DATABASE }), {
       secrets,
     });
-    await save(containers, "WHATSAPP_TOKEN", "saved-token");
+    await save(containers, "MERCADOPAGO_ACCESS_TOKEN", "saved-token");
 
     const container = await containers.get();
 
-    expect(await sendsWith(container)).toEqual({
-      token: "Bearer saved-token",
-      url: expect.stringContaining("/111/messages"),
-    });
-    expect([...container.keys.saved]).toEqual([["WHATSAPP_TOKEN", null]]);
+    expect(container.env.mercadoPagoAccessToken).toBe("saved-token");
+    expect([...container.keys.saved]).toEqual([
+      ["MERCADOPAGO_ACCESS_TOKEN", null],
+    ]);
     // Only ciphertext reaches the database.
     expect(JSON.stringify(await secrets(OWNER).list())).not.toContain(
       "saved-token",
@@ -193,9 +206,7 @@ describe("keys typed in the app", () => {
       { secrets: createMemorySecrets() },
     );
     for (const name of SERVICE_KEYS) {
-      const id = keyFormat(name) === "id";
-      const value = id ? `9${DEPLOYMENT[name]}` : `saved-${DEPLOYMENT[name]}`;
-      await save(containers, name, value);
+      await save(containers, name, `saved-${DEPLOYMENT[name]}`);
     }
 
     const container = await containers.get();
@@ -203,16 +214,12 @@ describe("keys typed in the app", () => {
     expect(container.env).toMatchObject({
       googlePlacesApiKey: "saved-env-places",
       anthropicApiKey: "saved-env-anthropic",
-      whatsappVerifyToken: "saved-env-verify",
-      whatsappAppSecret: "saved-env-app-secret",
       mercadoPagoWebhookSecret: "saved-env-mp-secret",
       resendApiKey: "saved-env-resend",
       notificationFromEmail: "saved-env-from@example.com",
     });
     expect(container.alerts).toBeDefined();
-    expect((await sendsWith(container)).token).toBe(
-      "Bearer saved-env-whatsapp",
-    );
+    expect((await sendsWith(container)).token).toBe("Bearer env-whatsapp");
   });
 
   // Another instance of the app, which never handled the save.
@@ -221,17 +228,17 @@ describe("keys typed in the app", () => {
     const env = envOf({ ...FULL, ...DATABASE });
     const one = createContainers(env, { secrets });
     const other = createContainers(env, { secrets });
-    const token = async () => (await sendsWith(await other.get())).token;
-    expect(await token()).toBe("Bearer env-whatsapp");
+    const places = async () => (await other.get()).env.googlePlacesApiKey;
+    expect(await places()).toBe("env-places");
 
-    await save(one, "WHATSAPP_TOKEN", "first");
-    expect(await token()).toBe("Bearer first");
+    await save(one, "GOOGLE_PLACES_API_KEY", "first");
+    expect(await places()).toBe("first");
 
-    await save(one, "WHATSAPP_TOKEN", "second");
-    expect(await token()).toBe("Bearer second");
+    await save(one, "GOOGLE_PLACES_API_KEY", "second");
+    expect(await places()).toBe("second");
 
-    await (await one.get()).keys.remove("WHATSAPP_TOKEN");
-    expect(await token()).toBe("Bearer env-whatsapp");
+    await (await one.get()).keys.remove("GOOGLE_PLACES_API_KEY");
+    expect(await places()).toBe("env-places");
   });
 
   it("do not rebuild anything until something changes", async () => {
@@ -273,7 +280,7 @@ describe("a user who is not the owner", () => {
     });
     const guest = await containers.get(GUEST);
 
-    for (const value of [...Object.values(DEPLOYMENT), "owners_template"]) {
+    for (const value of Object.values(DEPLOYMENT)) {
       expect(Object.values(guest.env)).not.toContain(value);
     }
     // What the deployment is for still reaches them.
@@ -284,11 +291,7 @@ describe("a user who is not the owner", () => {
     await expect(guest.auditor.audit("https://x.com")).rejects.toThrow(
       NotConfiguredError,
     );
-    await expect(guest.messenger.sendText("+549", "x")).rejects.toThrow(
-      NotConfiguredError,
-    );
     await expect(guest.ai.classify("hola")).rejects.toThrow(NotConfiguredError);
-    await expect(guest.templates.list()).rejects.toThrow(NotConfiguredError);
     await expect(
       guest.payments.createCheckout({ id: "o", amountArs: 1, title: "t" }),
     ).rejects.toThrow(NotConfiguredError);
@@ -296,25 +299,61 @@ describe("a user who is not the owner", () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
+  it("shares the deployment's WhatsApp number and templates", async () => {
+    const containers = createContainers(envOf(PLATFORM_ONLY), {
+      secrets: createMemorySecrets(),
+    });
+    const guest = await containers.get(GUEST);
+
+    expect(guest.env).toMatchObject(SHARED);
+    expect(await sendsWith(guest)).toEqual({
+      token: "Bearer env-whatsapp",
+      url: expect.stringContaining("/111/messages"),
+    });
+  });
+
+  // Saved while each user typed their own.
+  it.each([
+    ["the master key", {}],
+    ["another master key", { SECRETS_MASTER_KEY: newMasterKey() }],
+    ["no master key", { SECRETS_MASTER_KEY: "" }],
+  ])("ignores WhatsApp rows saved before, with %s", async (_, master) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    warn.mockClear();
+    const secrets = createMemorySecrets();
+    for (const userId of [OWNER, GUEST]) {
+      for (const name of Object.keys(WHATSAPP)) {
+        await secrets(userId).put({ name, value: "v1.old", keyVersion: 1 });
+      }
+    }
+    const containers = createContainers(
+      envOf({ ...PLATFORM_ONLY, ...master }),
+      { secrets },
+    );
+
+    for (const userId of [OWNER, GUEST]) {
+      const { env, keys } = await containers.get(userId);
+      expect(env).toMatchObject(SHARED);
+      expect([...keys.saved]).toEqual([]);
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("uses their own keys and never the owner's", async () => {
     const containers = createContainers(envOf(PLATFORM_ONLY), {
       secrets: createMemorySecrets(),
     });
     await (await containers.get(OWNER)).keys.save("ANTHROPIC_API_KEY", "own");
-    await (await containers.get(GUEST)).keys.save("WHATSAPP_TOKEN", "guests");
     await (
       await containers.get(GUEST)
-    ).keys.save("WHATSAPP_PHONE_NUMBER_ID", "999");
+    ).keys.save("MERCADOPAGO_ACCESS_TOKEN", "guests");
 
     const guest = await containers.get(GUEST);
 
     expect(guest.env.anthropicApiKey).toBeUndefined();
-    expect(await sendsWith(guest)).toEqual({
-      token: "Bearer guests",
-      url: expect.stringContaining("/999/messages"),
-    });
-    expect((await containers.get(OWNER)).env.whatsappToken).toBe(
-      "env-whatsapp",
+    expect(guest.env.mercadoPagoAccessToken).toBe("guests");
+    expect((await containers.get(OWNER)).env.mercadoPagoAccessToken).toBe(
+      "env-mp",
     );
   });
 
@@ -335,7 +374,9 @@ describe("a master key that is not the one that saved", () => {
   async function rotated(extra: Record<string, string>) {
     const secrets = createMemorySecrets();
     const before = createContainers(envOf(FULL), { secrets });
-    await (await before.get()).keys.save("WHATSAPP_TOKEN", "saved-token");
+    await (
+      await before.get()
+    ).keys.save("GOOGLE_PLACES_API_KEY", "saved-token");
     warn.mockClear();
     return createContainers(envOf({ ...DEPLOYMENT, ...DATABASE, ...extra }), {
       secrets,
@@ -350,11 +391,11 @@ describe("a master key that is not the one that saved", () => {
     const container = await containers.get();
 
     expect([...container.keys.saved]).toEqual([
-      ["WHATSAPP_TOKEN", "UNREADABLE"],
+      ["GOOGLE_PLACES_API_KEY", "UNREADABLE"],
     ]);
     // The variable may be the key the saved one replaced.
-    expect(container.env.whatsappToken).toBeUndefined();
-    await expect(container.messenger.sendText("+549", "x")).rejects.toThrow(
+    expect(container.env.googlePlacesApiKey).toBeUndefined();
+    await expect(container.places.search("a", "b")).rejects.toThrow(
       NotConfiguredError,
     );
     expect(fetchFn).not.toHaveBeenCalled();
@@ -362,19 +403,21 @@ describe("a master key that is not the one that saved", () => {
     expect(container.env.anthropicApiKey).toBe("env-anthropic");
     expect(warn).toHaveBeenCalledOnce();
     const logged = JSON.stringify(warn.mock.calls);
-    expect(logged).toContain("WHATSAPP_TOKEN");
+    expect(logged).toContain("GOOGLE_PLACES_API_KEY");
     expect(logged).not.toContain("saved-token");
     expect(logged).not.toContain(master);
   });
 
   it("lets the key be typed again, or removed", async () => {
     const containers = await rotated({ SECRETS_MASTER_KEY: newMasterKey() });
-    await (await containers.get()).keys.save("WHATSAPP_TOKEN", "typed-again");
-    expect((await containers.get()).env.whatsappToken).toBe("typed-again");
+    await (
+      await containers.get()
+    ).keys.save("GOOGLE_PLACES_API_KEY", "typed-again");
+    expect((await containers.get()).env.googlePlacesApiKey).toBe("typed-again");
 
     const again = await rotated({ SECRETS_MASTER_KEY: newMasterKey() });
-    await (await again.get()).keys.remove("WHATSAPP_TOKEN");
-    expect((await again.get()).env.whatsappToken).toBe("env-whatsapp");
+    await (await again.get()).keys.remove("GOOGLE_PLACES_API_KEY");
+    expect((await again.get()).env.googlePlacesApiKey).toBe("env-places");
   });
 
   // Without a master key nothing changes from how it was before this.
@@ -383,10 +426,10 @@ describe("a master key that is not the one that saved", () => {
     const container = await containers.get();
 
     expect([...container.keys.saved]).toEqual([
-      ["WHATSAPP_TOKEN", "NO_MASTER_KEY"],
+      ["GOOGLE_PLACES_API_KEY", "NO_MASTER_KEY"],
     ]);
-    expect(container.env.whatsappToken).toBe("env-whatsapp");
-    await container.keys.remove("WHATSAPP_TOKEN");
+    expect(container.env.googlePlacesApiKey).toBe("env-places");
+    await container.keys.remove("GOOGLE_PLACES_API_KEY");
     expect([...(await containers.get()).keys.saved]).toEqual([]);
   });
 });
@@ -399,7 +442,7 @@ describe("saving a key", () => {
     const { keys } = await containers.get();
 
     const failure = await keys
-      .save("WHATSAPP_TOKEN", "bad\nvalue")
+      .save("MERCADOPAGO_ACCESS_TOKEN", "bad\nvalue")
       .catch((error: Error) => error);
 
     expect(failure).toBeInstanceOf(Error);
@@ -417,7 +460,7 @@ describe("a database with saved keys that are not in use", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const secrets = createMemorySecrets();
     const live = createContainers(envOf(FULL), { secrets });
-    await (await live.get()).keys.save("WHATSAPP_TOKEN", "saved-token");
+    await (await live.get()).keys.save("GOOGLE_PLACES_API_KEY", "saved-token");
 
     const local = await createContainers(
       readEnv({ NODE_ENV: "development", ...DATABASE, ...master }),

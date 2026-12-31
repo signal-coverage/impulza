@@ -1,6 +1,7 @@
 /**
  * The environment of one user: the deployment's variables, plus the keys they
- * typed in the app. Only the owner may fall back to a deployment variable.
+ * typed in the app. For those keys only the owner may fall back to a deployment
+ * variable. The rest, WhatsApp included, is the same for everyone.
  */
 import {
   createSecretBox,
@@ -18,13 +19,8 @@ import { envKey, type Env, type EnvKey } from "@/src/server/env";
 
 const KEY_VERSION = 1;
 
-/** The deployment's variables that are the owner's own, not the app's. */
-const OWNERS: EnvKey[] = [
-  ...SERVICE_KEYS.map(envKey),
-  // Not typed in the app: Settings > Templates chooses them.
-  "whatsappTemplateName",
-  "whatsappTemplateLanguage",
-];
+/** The deployment's variables that are the owner's own, not everyone's. */
+const OWNERS: EnvKey[] = SERVICE_KEYS.map(envKey);
 
 export interface UserKeys {
   /** Why nothing can be saved, or null. */

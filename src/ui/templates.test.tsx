@@ -48,6 +48,7 @@ const overview = (
   current: [{ ...current, ...item }],
   available: FAKE_TEMPLATES,
   error: null,
+  editable: true,
   ...rest,
 });
 

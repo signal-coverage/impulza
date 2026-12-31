@@ -13,6 +13,7 @@ import type {
   SearchTarget,
   Settings,
 } from "@/src/domain/types";
+import { DEFAULT_AI_PROVIDER } from "@/src/domain/aiProvider";
 import type { DesignId } from "@/src/domain/design";
 
 export type NewBusiness = Omit<Business, "id">;
@@ -121,4 +122,5 @@ export const DEFAULT_SETTINGS: Settings = {
   priceRedesignArs: null,
   followUpEnabled: false,
   templates: {},
+  aiProvider: DEFAULT_AI_PROVIDER,
 };

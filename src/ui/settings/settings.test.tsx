@@ -15,6 +15,7 @@ describe("ServiceList", () => {
       services={[
         {
           name: "Google Places",
+          enables: "",
           purpose: "Finds businesses.",
           configured: true,
           variables: [{ name: "GOOGLE_PLACES_API_KEY", set: true }],
@@ -22,6 +23,7 @@ describe("ServiceList", () => {
         },
         {
           name: "Mercado Pago",
+          enables: "",
           purpose: "Takes the payments.",
           configured: false,
           variables: [

@@ -1,5 +1,6 @@
 import { optionalFilters } from "@prisma/orm-postgres/orm-client";
 import { hasSqlState } from "@/src/adapters/prisma/sqlState";
+import { aiProviderOf } from "@/src/domain/aiProvider";
 import type { DesignId } from "@/src/domain/design";
 import { purposeOf } from "@/src/domain/recontact";
 import { REVERSAL_KINDS } from "@/src/domain/reversal";
@@ -148,10 +149,44 @@ function toTarget(row: SearchTarget & Owned): SearchTarget {
   return omit(row, "seq", "userId");
 }
 
-interface SettingsRow extends Omit<Settings, "followUpEnabled" | "templates"> {
+const UNDEFINED_COLUMN = "42703";
+
+/** The columns of Settings before the migration that added the AI provider. */
+const EARLIER_SETTINGS = [
+  "userId",
+  "paused",
+  "dailyCap",
+  "testRecipient",
+  "priceLandingArs",
+  "priceRedesignArs",
+  "followUpEnabled",
+  "templates",
+] as const;
+
+/** What such a row cannot say. */
+const UNMIGRATED = { aiProvider: null } as const;
+
+/** Runs `query`, or `earlier` where the columns it names are not there yet. */
+async function untilMigrated<T>(
+  query: () => Promise<T>,
+  earlier: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await query();
+  } catch (error) {
+    if (!hasSqlState(error, UNDEFINED_COLUMN)) throw error;
+    return earlier();
+  }
+}
+
+interface SettingsRow extends Omit<
+  Settings,
+  "followUpEnabled" | "templates" | "aiProvider"
+> {
   userId: string;
   followUpEnabled: boolean | null;
   templates: unknown;
+  aiProvider: string | null;
 }
 
 function toSettings(row: SettingsRow): Settings {
@@ -159,6 +194,7 @@ function toSettings(row: SettingsRow): Settings {
     ...omit(row, "userId"),
     followUpEnabled: row.followUpEnabled ?? false,
     templates: (row.templates ?? {}) as Settings["templates"],
+    aiProvider: aiProviderOf(row.aiProvider),
   };
 }
 
@@ -507,17 +543,39 @@ export function createPrismaStore(db: Db, userId: string): Store {
     },
 
     async getSettings() {
-      const row = await Settings.first();
-      return row ? toSettings(row) : { ...DEFAULT_SETTINGS };
+      return untilMigrated(
+        async () => {
+          const row = await Settings.first();
+          return row ? toSettings(row) : { ...DEFAULT_SETTINGS };
+        },
+        async () => {
+          const row = await Settings.select(...EARLIER_SETTINGS).first();
+          return row
+            ? toSettings({ ...row, ...UNMIGRATED })
+            : { ...DEFAULT_SETTINGS };
+        },
+      );
     },
     async updateSettings(patch) {
       const data = defined(patch);
       // Conflicts on the primary key, userId: one row per user.
-      return toSettings(
-        await tables.Settings.upsert({
-          create: { ...toRow({ ...DEFAULT_SETTINGS, ...data }), userId },
-          update: toRow(data),
-        }),
+      return untilMigrated(
+        async () =>
+          toSettings(
+            await tables.Settings.upsert({
+              create: { ...toRow({ ...DEFAULT_SETTINGS, ...data }), userId },
+              update: toRow(data),
+            }),
+          ),
+        async () => {
+          // A patch with the provider still fails: there is nowhere to keep it.
+          const defaults = omit(DEFAULT_SETTINGS, "aiProvider");
+          const row = await tables.Settings.select(...EARLIER_SETTINGS).upsert({
+            create: { ...toRow({ ...defaults, ...data }), userId },
+            update: toRow(data),
+          });
+          return toSettings({ ...row, ...UNMIGRATED });
+        },
       );
     },
   };

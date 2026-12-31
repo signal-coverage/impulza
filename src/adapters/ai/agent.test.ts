@@ -1,6 +1,6 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
-import { createSalesReply, MAX_STEPS } from "@/src/adapters/anthropic/agent";
+import { createSalesReply, MAX_STEPS } from "@/src/adapters/ai/agent";
 import { business, inbound, NOW } from "@/src/application/testFixtures";
 import type { AgentTools } from "@/src/ports/salesAi";
 

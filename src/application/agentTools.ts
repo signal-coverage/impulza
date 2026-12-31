@@ -6,13 +6,14 @@ import {
   handOffToOwner,
   type OwnerAlerts,
 } from "@/src/application/ownerAlerts";
+import type { Missing } from "@/src/domain/capability";
 import {
   answersNoToEmail,
   emailGiven,
   emailWasAsked,
 } from "@/src/domain/payerEmail";
 import { priceFor } from "@/src/domain/price";
-import type { Business, SiteData } from "@/src/domain/types";
+import type { Business, Settings, SiteData } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
 import type { Payments } from "@/src/ports/payments";
 import type { AgentTools } from "@/src/ports/salesAi";
@@ -24,6 +25,8 @@ interface Deps {
   payments: Payments;
   env: { production: boolean; appUrl?: string };
   alerts?: OwnerAlerts;
+  /** What their missing keys turn off. */
+  missing?(settings: Settings): Missing;
 }
 
 export interface ToolsResult {
@@ -148,6 +151,10 @@ export function createAgentTools(
       const orders = await store.listOrders({ businessId });
       if (orders.some((order) => order.status !== "PENDING")) {
         return "The order is already paid: hand off any further request.";
+      }
+      // Before asking for their email for a link that cannot be made.
+      if (deps.missing?.(await store.getSettings()).payments.length) {
+        return handoff("payments are not set up");
       }
       return orHandOff(async () => {
         // Asked once, before the first link. It never holds the sale back.
