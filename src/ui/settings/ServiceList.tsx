@@ -1,7 +1,7 @@
 import type { ServiceStatus, VariableStatus } from "@/src/server/env";
 import { ServiceKeyLine } from "@/src/ui/settings/ServiceKey";
 
-/** The app's keys have their buttons; the deployment's are only listed. */
+/** The app's keys are typed here; the deployment's are only listed. */
 function Variables({
   variables,
   missing,
