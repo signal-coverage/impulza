@@ -26,6 +26,8 @@ const VARIABLES = {
   publicLegalName: "PUBLIC_LEGAL_NAME",
   publicContactEmail: "PUBLIC_CONTACT_EMAIL",
   publicAddress: "PUBLIC_ADDRESS",
+  /** Set by Vercel: "production", "preview" or "development". */
+  vercelEnv: "VERCEL_ENV",
 } as const;
 
 export type EnvKey = keyof typeof VARIABLES;

@@ -22,6 +22,7 @@ import {
 import { createFakeSalesAi } from "@/src/adapters/memory/salesAi";
 import { createMemoryStore } from "@/src/adapters/memory/store";
 import { createMercadoPagoClient } from "@/src/adapters/mercadopago/client";
+import { linkOwner } from "@/src/adapters/prisma/owner";
 import { createPrismaStore } from "@/src/adapters/prisma/store";
 import { createResendMailer } from "@/src/adapters/resend/client";
 import { createWhatsAppClient } from "@/src/adapters/whatsapp/client";
@@ -47,7 +48,8 @@ import type { PlacesClient } from "@/src/ports/places";
 import type { SalesAi } from "@/src/ports/salesAi";
 import type { Store } from "@/src/ports/store";
 import type { TemplateCatalog } from "@/src/ports/templates";
-import { createDb } from "@/src/prisma/db";
+import { OWNER_USER_ID } from "@/src/domain/user";
+import { createDb, type Db } from "@/src/prisma/db";
 import { inngestConfigured, readEnv, type Env } from "@/src/server/env";
 import { unconfigured } from "@/src/server/unconfigured";
 
@@ -73,6 +75,8 @@ export interface Container {
   canSimulateReply: boolean;
   /** Development only, without Mercado Pago: the panel may fake a payment. */
   simulatedPayments: FakePayments | null;
+  /** To call when the owner is signed in. It never fails. */
+  recordOwnerSignIn(): Promise<void>;
 }
 
 type Overrides = Partial<
@@ -105,10 +109,13 @@ export function createContainer(
   const sample = demo ? createDemo(clock.now()) : null;
 
   // The client is only created when there is a database to talk to.
+  const db = env.databaseUrl ? createDb(env.databaseUrl) : null;
+  // The owner's data, also for what runs without a signed-in user: webhooks,
+  // jobs and public pages.
   const store =
     overrides.store ??
-    (env.databaseUrl
-      ? createPrismaStore(createDb(env.databaseUrl))
+    (db
+      ? createPrismaStore(db, OWNER_USER_ID)
       : env.production
         ? unconfigured<Store>("Database (DATABASE_URL)")
         : createMemoryStore(sample?.data));
@@ -257,6 +264,7 @@ export function createContainer(
     jobs,
     canSimulateReply: fakeMessenger,
     simulatedPayments,
+    recordOwnerSignIn: ownerSignIn(env, db),
   };
   return container;
 }
@@ -265,6 +273,26 @@ export const inngestKeys = (env: Env) => ({
   eventKey: env.inngestEventKey,
   signingKey: env.inngestSigningKey,
 });
+
+const nothing = async () => {};
+
+/**
+ * Records the owner's Clerk id, once, from the live app only: the second
+ * multi-user migration takes that record as proof the new code is deployed, so
+ * a preview or a developer's server must not leave it.
+ */
+function ownerSignIn(env: Env, db: Db | null): () => Promise<void> {
+  const clerkUserId = env.ownerClerkUserId;
+  const live =
+    env.production && (env.vercelEnv ?? "production") === "production";
+  if (!db || !clerkUserId || !live) return nothing;
+  let recorded: Promise<void> | null = null;
+  return () =>
+    (recorded ??= linkOwner(db, clerkUserId).catch((error) => {
+      recorded = null;
+      console.warn("Could not record the owner's sign-in", error);
+    }));
+}
 
 const cache = globalThis as typeof globalThis & { impulza?: Container };
 

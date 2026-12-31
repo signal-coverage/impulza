@@ -8,10 +8,24 @@ capabilities {
 // No relations on purpose: the Store port links records by id only.
 // `seq` breaks createdAt ties, so lists keep insertion order.
 
+/// Internal id: another Clerk instance changes only `clerkUserId`.
+model User {
+  id                    String    @id
+  clerkUserId           String?   @unique
+  role                  String
+  assistantName         String?
+  assistantGender       String?
+  whatsappPhoneNumberId String?   @unique
+  webhookKey            String?   @unique
+  dailyCapCeiling       Int?
+  disabledAt            DateTime?
+}
+
+// Rows belong to the user in `userId`; the store filters and stamps every one.
 model Business {
   id          String                @id
   seq         Int                   @default(autoincrement())
-  placeId     String                @unique
+  placeId     String
   state       String
   offer       String
   category    String
@@ -25,7 +39,9 @@ model Business {
   design      String?
   // The address the client gave for the payment.
   payerEmail  String?
+  userId      String
 
+  @@unique([userId, placeId])
   @@index([phone])
 }
 
@@ -36,6 +52,7 @@ model Audit {
   score      Int
   findings   String[]
   createdAt  DateTime
+  userId     String
 
   @@index([businessId])
 }
@@ -56,9 +73,11 @@ model Message {
   purpose    String?
   // Set when it went to the test recipient instead of the business.
   testSend   Boolean?
+  userId     String
 
   @@index([businessId])
   @@index([createdAt])
+  @@index([userId])
 }
 
 model Preview {
@@ -68,6 +87,7 @@ model Preview {
   data       Json(storage: jsonb)
   createdAt  DateTime
   expiresAt  DateTime
+  userId     String
 
   @@index([businessId])
 }
@@ -87,13 +107,22 @@ model Order {
   reversal      String?
   reversedArs   BigInt(as: number)?
   reversedAt    DateTime?
+  userId        String
 
   @@index([businessId])
+  @@index([userId])
 }
 
+// Shared by all users.
 model OptOut {
   phone     String   @id
   createdAt DateTime
+}
+
+// Who sent a number its first message. Shared, so no business gets one twice.
+model ContactedPhone {
+  phone  String @id
+  userId String
 }
 
 model SearchTarget {
@@ -103,11 +132,14 @@ model SearchTarget {
   zone      String
   active    Boolean
   lastRunAt DateTime?
+  userId    String
+
+  @@index([userId])
 }
 
-// A single row, id = 1.
+// One row per user.
 model Settings {
-  id               Int                 @id
+  userId           String              @id
   paused           Boolean
   dailyCap         Int
   testRecipient    String?

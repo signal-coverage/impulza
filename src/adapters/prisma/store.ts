@@ -1,5 +1,6 @@
 import { optionalFilters } from "@prisma/orm-postgres/orm-client";
 import type { DesignId } from "@/src/domain/design";
+import { purposeOf } from "@/src/domain/recontact";
 import { REVERSAL_KINDS } from "@/src/domain/reversal";
 import type {
   Business,
@@ -11,10 +12,13 @@ import type {
   Settings,
   TemplatePurpose,
 } from "@/src/domain/types";
-import { DEFAULT_SETTINGS, type Store } from "@/src/ports/store";
+import {
+  DEFAULT_SETTINGS,
+  type NewMessage,
+  type Store,
+} from "@/src/ports/store";
 import type { Db } from "@/src/prisma/db";
 
-const SETTINGS_ID = 1;
 const UNIQUE_VIOLATION = "23505";
 /** The state of the row a removed business leaves to keep its placeId. */
 const REMOVED = "REMOVED";
@@ -43,21 +47,30 @@ function found<T>(row: T | null | undefined, id: string): T {
   return row;
 }
 
-// Rows carry `seq` (and nullable columns) the domain types do not have.
+// Rows carry `seq`, `userId` (and nullable columns) the domain types do not
+// have.
 
-function omit<T extends object, K extends keyof T>(row: T, key: K): Omit<T, K> {
+function omit<T extends object, K extends keyof T>(
+  row: T,
+  ...keys: K[]
+): Omit<T, K> {
   const copy = { ...row };
-  delete copy[key];
+  for (const key of keys) delete copy[key];
   return copy;
+}
+
+/** What every row has besides its record. */
+interface Owned {
+  seq: number;
+  userId: string;
 }
 
 type Json = Record<string, never>;
 
-interface BusinessRow extends Omit<
-  Business,
-  "state" | "offer" | "siteData" | "design" | "payerEmail"
-> {
-  seq: number;
+interface BusinessRow
+  extends
+    Omit<Business, "state" | "offer" | "siteData" | "design" | "payerEmail">,
+    Owned {
   state: string;
   offer: string;
   siteData: unknown;
@@ -67,17 +80,25 @@ interface BusinessRow extends Omit<
 
 function toBusiness({ design, payerEmail, ...row }: BusinessRow): Business {
   return {
-    ...(omit(row, "seq") as Business),
+    ...(omit(row, "seq", "userId") as Business),
     ...(design === null ? {} : { design: design as DesignId }),
     ...(payerEmail === null ? {} : { payerEmail }),
   };
 }
 
-interface MessageRow extends Omit<
-  Message,
-  "direction" | "author" | "kind" | "status" | "mediaId" | "purpose" | "test"
-> {
-  seq: number;
+interface MessageRow
+  extends
+    Omit<
+      Message,
+      | "direction"
+      | "author"
+      | "kind"
+      | "status"
+      | "mediaId"
+      | "purpose"
+      | "test"
+    >,
+    Owned {
   direction: string;
   author: string;
   kind: string;
@@ -94,15 +115,14 @@ function toMessage({
   ...row
 }: MessageRow): Message {
   return {
-    ...(omit(row, "seq") as Message),
+    ...(omit(row, "seq", "userId") as Message),
     ...(mediaId === null ? {} : { mediaId }),
     ...(purpose === null ? {} : { purpose: purpose as TemplatePurpose }),
     ...(testSend ? { test: true } : {}),
   };
 }
 
-interface OrderRow extends Omit<Order, "status" | "reversal"> {
-  seq: number;
+interface OrderRow extends Omit<Order, "status" | "reversal">, Owned {
   status: string;
   reversal: string | null;
   reversedArs: number | null;
@@ -116,7 +136,7 @@ function toOrder({
   ...row
 }: OrderRow): Order {
   return {
-    ...(omit(row, "seq") as Order),
+    ...(omit(row, "seq", "userId") as Order),
     ...(reversal === null
       ? {}
       : {
@@ -130,24 +150,24 @@ function toOrder({
 }
 
 function toPreview(
-  row: Omit<Preview, "data"> & { seq: number; data: unknown },
+  row: Omit<Preview, "data"> & Owned & { data: unknown },
 ): Preview {
-  return omit(row, "seq") as Preview;
+  return omit(row, "seq", "userId") as Preview;
 }
 
-function toTarget(row: SearchTarget & { seq: number }): SearchTarget {
-  return omit(row, "seq");
+function toTarget(row: SearchTarget & Owned): SearchTarget {
+  return omit(row, "seq", "userId");
 }
 
 interface SettingsRow extends Omit<Settings, "followUpEnabled" | "templates"> {
-  id: number;
+  userId: string;
   followUpEnabled: boolean | null;
   templates: unknown;
 }
 
 function toSettings(row: SettingsRow): Settings {
   return {
-    ...omit(row, "id"),
+    ...omit(row, "userId"),
     followUpEnabled: row.followUpEnabled ?? false,
     templates: (row.templates ?? {}) as Settings["templates"],
   };
@@ -161,21 +181,48 @@ const toRow = <T extends Partial<Settings>>({ templates, ...rest }: T) => ({
     : { templates: templates as unknown as Json }),
 });
 
-/** The Store on PostgreSQL. Uniqueness and payment races are left to it. */
-export function createPrismaStore(db: Db): Store {
-  const {
-    Business,
-    Audit,
-    Message,
-    Preview,
-    Order,
-    OptOut,
-    SearchTarget,
-    Settings,
-  } = db.orm.public;
+/**
+ * The Store of one user on PostgreSQL: it reads and writes only their rows,
+ * apart from the two records all users share, opt-outs and contacted numbers.
+ * Uniqueness and payment races are left to the database.
+ */
+export function createPrismaStore(db: Db, userId: string): Store {
+  const { public: tables } = db.orm;
+  const { OptOut, ContactedPhone } = tables;
+  // Every query starts from these: an unfiltered table is another user's data.
+  // Inserts go to the table and stamp `userId` last, over anything passed in.
+  const Business = tables.Business.where({ userId });
+  const Audit = tables.Audit.where({ userId });
+  const Message = tables.Message.where({ userId });
+  const Preview = tables.Preview.where({ userId });
+  const Order = tables.Order.where({ userId });
+  const SearchTarget = tables.SearchTarget.where({ userId });
+  const Settings = tables.Settings.where({ userId });
 
   /** Businesses that were not removed. */
   const present = () => Business.where((b) => b.state.neq(REMOVED));
+
+  /**
+   * Takes the business's number for this user, for a first message to it.
+   * False when another user already has it: a number gets one first message.
+   */
+  async function reservePhone(businessId: string): Promise<boolean> {
+    const phone = (await present().where({ id: businessId }).first())?.phone;
+    if (!phone) return true;
+    // The primary key decides between two users asking at once.
+    await ContactedPhone.createAll([{ phone, userId }], {
+      onConflict: "skip",
+      conflictOn: ["phone"],
+    });
+    return (await ContactedPhone.where({ phone }).first())?.userId === userId;
+  }
+
+  /** A first message to the business itself, not to the test recipient. */
+  const opensContact = (message: NewMessage) =>
+    message.direction === "OUT" &&
+    message.kind === "TEMPLATE" &&
+    purposeOf(message as Message) === "FIRST" &&
+    !message.test;
   const getBusiness = async (id: string) => {
     const row = await present().where({ id }).first();
     return row && toBusiness(row);
@@ -195,17 +242,25 @@ export function createPrismaStore(db: Db): Store {
 
   return {
     async insertBusiness(input) {
-      const [row] = await Business.createAll(
-        [
-          {
-            ...input,
-            id: crypto.randomUUID(),
-            siteData: input.siteData as Json | null,
-          },
-        ],
-        { onConflict: "skip", conflictOn: ["placeId"] },
-      );
-      return row ? toBusiness(row) : null;
+      try {
+        const [row] = await tables.Business.createAll(
+          [
+            {
+              ...input,
+              id: crypto.randomUUID(),
+              siteData: input.siteData as Json | null,
+              userId,
+            },
+          ],
+          { onConflict: "skip", conflictOn: ["userId", "placeId"] },
+        );
+        return row ? toBusiness(row) : null;
+      } catch (error) {
+        // Until the second multi-user migration, placeId alone is unique too,
+        // and two inserts racing can be stopped by that constraint instead.
+        if (isUniqueViolation(error)) return null;
+        throw error;
+      }
     },
     getBusiness,
     async findBusinessByPlaceId(placeId) {
@@ -253,6 +308,12 @@ export function createPrismaStore(db: Db): Store {
       await Business.where({ id }).updateAll({ payerEmail: null });
     },
     async removeBusiness(id) {
+      const phone = (await Business.where({ id }).first())?.phone;
+      // A deleted business's number is kept only on the opt-out list, which
+      // already stops everyone from writing to it.
+      if (phone && (await OptOut.where({ phone }).first())) {
+        await ContactedPhone.where({ phone, userId }).deleteAll();
+      }
       await Business.where({ id }).updateAll({
         state: REMOVED,
         category: "",
@@ -267,28 +328,33 @@ export function createPrismaStore(db: Db): Store {
     },
 
     async saveAudit(audit) {
-      await Audit.create({ ...audit, id: crypto.randomUUID() });
+      await tables.Audit.create({ ...audit, id: crypto.randomUUID(), userId });
     },
     async getAudit(businessId) {
       const row = await Audit.where({ businessId })
         .orderBy([(a) => a.createdAt.desc(), (a) => a.seq.desc()])
         .first();
       if (!row) return null;
-      const audit = omit(omit(row, "id"), "seq");
+      const audit = omit(row, "id", "seq", "userId");
       return { ...audit, findings: [...audit.findings] };
     },
 
-    async insertMessage({ test, ...input }) {
+    async insertMessage(message) {
+      if (opensContact(message) && !(await reservePhone(message.businessId))) {
+        return null;
+      }
+      const { test, ...input } = message;
       const data = {
         ...input,
         testSend: test ?? null,
         id: crypto.randomUUID(),
+        userId,
       };
       // A message without externalId has nothing to conflict on.
       if (data.externalId === null) {
-        return toMessage(await Message.create(data));
+        return toMessage(await tables.Message.create(data));
       }
-      const [row] = await Message.createAll([data], {
+      const [row] = await tables.Message.createAll([data], {
         onConflict: "skip",
         conflictOn: ["externalId"],
       });
@@ -323,9 +389,10 @@ export function createPrismaStore(db: Db): Store {
     },
 
     async insertPreview(preview) {
-      await Preview.create({
+      await tables.Preview.create({
         ...preview,
         data: preview.data as unknown as Json,
+        userId,
       });
     },
     async getPreview(token) {
@@ -340,7 +407,13 @@ export function createPrismaStore(db: Db): Store {
     },
 
     async insertOrder(input) {
-      return toOrder(await Order.create({ ...input, id: crypto.randomUUID() }));
+      return toOrder(
+        await tables.Order.create({
+          ...input,
+          id: crypto.randomUUID(),
+          userId,
+        }),
+      );
     },
     getOrder,
     async findOrderByDownloadToken(downloadToken) {
@@ -418,11 +491,12 @@ export function createPrismaStore(db: Db): Store {
 
     async insertTarget(input) {
       return toTarget(
-        await SearchTarget.create({
+        await tables.SearchTarget.create({
           ...input,
           id: crypto.randomUUID(),
           active: true,
           lastRunAt: null,
+          userId,
         }),
       );
     },
@@ -444,14 +518,15 @@ export function createPrismaStore(db: Db): Store {
     },
 
     async getSettings() {
-      const row = await Settings.where({ id: SETTINGS_ID }).first();
+      const row = await Settings.first();
       return row ? toSettings(row) : { ...DEFAULT_SETTINGS };
     },
     async updateSettings(patch) {
       const data = defined(patch);
+      // Conflicts on the primary key, userId: one row per user.
       return toSettings(
-        await Settings.upsert({
-          create: toRow({ ...DEFAULT_SETTINGS, ...data, id: SETTINGS_ID }),
+        await tables.Settings.upsert({
+          create: { ...toRow({ ...DEFAULT_SETTINGS, ...data }), userId },
           update: toRow(data),
         }),
       );

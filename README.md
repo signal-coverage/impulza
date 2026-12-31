@@ -208,13 +208,15 @@ pnpm prisma db migrate --dry-run   # shows what would run
 pnpm prisma db migrate
 ```
 
-It reads the same variables as `pnpm db:init`, or takes `--db`. So far the migrations only add nullable columns, so the previous version keeps working against the migrated database. The latest one, `emails_designs_reversals`, adds the chosen design and the payer email to businesses, and what was refunded or charged back to orders.
+It reads the same variables as `pnpm db:init`, or takes `--db`. Most migrations only add nullable columns, so the previous version keeps working against the migrated database.
+
+The two `multi_user` ones, which separate the data by user, are the exception: **on a database with data, do not run the commands above as they are**. Follow [the rollout](docs/multi-user-design.md#51-rolling-out-phase-1): one migration runs before the deploy and the other after it. On a development database with data, run `UPDATE "User" SET "clerkUserId" = 'dev';` between the two, or the second one refuses to run.
 
 After changing `src/prisma/contract.prisma`, run `pnpm contract:emit`, then `pnpm prisma migration plan --name <what_changed>`, review the generated SQL and commit it. `pnpm prisma migration check` checks the committed ones.
 
 ## Deploy order
 
-1. **Migrate the production database**, with its connection string, dry run first. The new code reads the new columns, so it fails without them.
+1. **Migrate the production database**, with its connection string, dry run first. The new code reads the new columns, so it fails without them. A change that says otherwise, like [separating the data by user](docs/multi-user-design.md#51-rolling-out-phase-1), has its own order.
 2. Add any new environment variable in the host.
 3. Set up what changed outside the code: [templates](#whatsapp-templates), [webhook events](#mercado-pago).
 4. Deploy.
@@ -355,7 +357,7 @@ Check each of these yourself; no test covers them.
 - [ ] A Places search returns businesses with usable phone numbers
 - [ ] The templates are approved, and a send with a test recipient arrives
 - [ ] **Settings > Templates** lists your account's templates
-- [ ] `pnpm prisma db migrate` ran against production before the deploy
+- [ ] The migrations ran against production in the order [Migrations](#migrations) says
 - [ ] An incoming WhatsApp message passes signature verification
 - [ ] A payment link opens the Mercado Pago checkout with the price in ARS
 - [ ] A Mercado Pago test payment reaches the webhook with a valid signature and marks the sale as paid
