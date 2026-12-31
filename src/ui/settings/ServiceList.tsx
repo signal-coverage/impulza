@@ -1,41 +1,50 @@
-import type { ServiceStatus } from "@/src/server/env";
+import type { ServiceStatus, VariableStatus } from "@/src/server/env";
+import { ServiceKeyLine } from "@/src/ui/settings/ServiceKey";
 
-type Variable = ServiceStatus["variables"][number];
-
+/** The app's keys have their buttons; the deployment's are only listed. */
 function Variables({
   variables,
   missing,
+  blocked,
 }: {
-  variables: Variable[];
+  variables: VariableStatus[];
   missing: string;
+  blocked: string | null;
 }) {
   return (
     <ul className="grid gap-1.5">
-      {variables.map(({ name, set }) => (
-        <li
-          key={name}
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper px-3 py-1.5"
-        >
-          <code className="text-xs break-all">{name}</code>{" "}
-          <span className={`text-xs ${set ? "font-medium" : "text-soft"}`}>
-            {set ? "Set" : missing}
-          </span>
-        </li>
-      ))}
+      {variables.map((variable) => {
+        const { name, set, app } = variable;
+        return app ? (
+          <ServiceKeyLine
+            key={name}
+            variable={variable}
+            app={app}
+            missing={missing}
+            blocked={blocked}
+          />
+        ) : (
+          <li
+            key={name}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper px-3 py-1.5"
+          >
+            <code className="text-xs break-all">{name}</code>{" "}
+            <span className={`text-xs ${set ? "font-medium" : "text-soft"}`}>
+              {set ? "Set" : missing}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-/**
- * One service. `children` sits under its variables: a form to set them goes
- * there.
- */
 function ServiceRow({
   service,
-  children,
+  blocked,
 }: {
   service: ServiceStatus;
-  children?: React.ReactNode;
+  blocked: string | null;
 }) {
   const { name, purpose, configured, variables, optional } = service;
   return (
@@ -57,24 +66,34 @@ function ServiceRow({
         </p>
       </div>
       <div className="grid content-start gap-3">
-        <Variables variables={variables} missing="Missing" />
+        <Variables variables={variables} missing="Missing" blocked={blocked} />
         {optional.length > 0 && (
           <div className="grid gap-1.5">
             <p className="text-xs text-soft">Optional</p>
-            <Variables variables={optional} missing="Not set" />
+            <Variables
+              variables={optional}
+              missing="Not set"
+              blocked={blocked}
+            />
           </div>
         )}
-        {children}
       </div>
     </li>
   );
 }
 
-export function ServiceList({ services }: { services: ServiceStatus[] }) {
+export function ServiceList({
+  services,
+  blocked,
+}: {
+  services: ServiceStatus[];
+  /** Why keys cannot be saved, or null. */
+  blocked: string | null;
+}) {
   return (
     <ul className="grid gap-4">
       {services.map((service) => (
-        <ServiceRow key={service.name} service={service} />
+        <ServiceRow key={service.name} service={service} blocked={blocked} />
       ))}
     </ul>
   );

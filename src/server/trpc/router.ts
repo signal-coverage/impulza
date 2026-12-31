@@ -19,14 +19,11 @@ import {
 import { sendToBusiness, type SendOutcome } from "@/src/application/outbox";
 import { DESIGN_IDS } from "@/src/domain/design";
 import { normalizeArPhone } from "@/src/domain/phone";
-import {
-  NO_FILTERS,
-  PAGE_SIZE,
-  SHOWS,
-  SORT_IDS,
-} from "@/src/domain/pipeline";
+import { NO_FILTERS, PAGE_SIZE, SHOWS, SORT_IDS } from "@/src/domain/pipeline";
 import { assertTransition } from "@/src/domain/state";
 import { TEMPLATE_CATEGORIES } from "@/src/domain/template";
+import { keyProblem, SERVICE_KEYS } from "@/src/domain/serviceKey";
+import { OWNER_USER_ID } from "@/src/domain/user";
 import type { Store } from "@/src/ports/store";
 import { TemplateListError, TemplateWriteError } from "@/src/ports/templates";
 import type { Container } from "@/src/server/container";
@@ -63,6 +60,16 @@ const settingsPatch = z
     followUpEnabled: z.boolean(),
   })
   .partial();
+
+const keyName = z.enum(SERVICE_KEYS);
+
+// The messages never repeat the value.
+const keyValue = z
+  .object({ name: keyName, value: z.string().trim() })
+  .superRefine(({ name, value }, ctx) => {
+    const problem = keyProblem(name, value);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  });
 
 const templateChoice = z.object({
   purpose: z.enum(["FIRST", "FOLLOW_UP", "RESUME"]),
@@ -144,7 +151,8 @@ const SEND_ERRORS: Record<
     "WhatsApp only allows free text within 24 hours of the client's last message.",
   ALREADY_SENT: "The first message was already sent.",
   NOT_DUE: "This message is not due for this business.",
-  CAP_REACHED: "The daily cap is reached. Raise it in Settings or try tomorrow.",
+  CAP_REACHED:
+    "The daily cap is reached. Raise it in Settings or try tomorrow.",
   NOT_ON_WHATSAPP: "This number is not on WhatsApp.",
   TRANSIENT: "WhatsApp did not confirm the message. Check before retrying.",
   REJECTED: "WhatsApp refused the message.",
@@ -288,16 +296,30 @@ export const appRouter = router({
   }),
 
   settings: router({
-    get: ownerProcedure.query(async ({ ctx }) => ({
-      settings: await ctx.container.store.getSettings(),
-      services: configuredServices(ctx.container.env),
-      demo: ctx.container.demo,
-    })),
+    get: ownerProcedure.query(async ({ ctx }) => {
+      const { store, env, keys, userId, demo } = ctx.container;
+      return {
+        settings: await store.getSettings(),
+        services: configuredServices(env, keys.saved, userId === OWNER_USER_ID),
+        keys: { blocked: keys.blocked },
+        demo,
+      };
+    }),
     update: ownerProcedure
       .input(settingsPatch)
+      .mutation(({ ctx, input }) => ctx.container.store.updateSettings(input)),
+  }),
+
+  /** Write only: nothing here or elsewhere sends a value back. */
+  keys: router({
+    save: ownerProcedure
+      .input(keyValue)
       .mutation(({ ctx, input }) =>
-        ctx.container.store.updateSettings(input),
+        ctx.container.keys.save(input.name, input.value),
       ),
+    remove: ownerProcedure
+      .input(z.object({ name: keyName }))
+      .mutation(({ ctx, input }) => ctx.container.keys.remove(input.name)),
   }),
 
   templates: router({

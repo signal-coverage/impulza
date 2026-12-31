@@ -281,6 +281,24 @@ test("fits the businesses page on a phone", async ({ page }) => {
   expect(overflow).toBe(0);
 });
 
+test("says why keys cannot be saved in demo mode", async ({ page }) => {
+  await page.goto("/settings/services");
+  await expect(
+    page.getByText(/Demo mode uses sample data and fake services/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add ANTHROPIC_API_KEY" }),
+  ).toBeDisabled();
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
+});
+
 test("chooses templates, follows up and resumes in demo mode", async ({
   page,
 }) => {

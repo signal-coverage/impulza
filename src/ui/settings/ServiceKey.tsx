@@ -1,0 +1,119 @@
+"use client";
+
+import { Button } from "@heroui/react";
+import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
+import type { ServiceKey } from "@/src/domain/serviceKey";
+import type { VariableStatus } from "@/src/server/env";
+import { ConfirmDialog } from "@/src/ui/ConfirmDialog";
+import { Notices } from "@/src/ui/Notices";
+import { KeyForm } from "@/src/ui/settings/KeyForm";
+import { useTRPC } from "@/src/ui/trpc";
+
+type App = NonNullable<VariableStatus["app"]>;
+
+const PROBLEMS = {
+  UNREADABLE: "Saved, cannot be read",
+  NO_MASTER_KEY: "Saved, not in use",
+};
+
+function stateOf(set: boolean, app: App, missing: string): string {
+  if (app.problem) return PROBLEMS[app.problem];
+  if (app.saved) return "Saved";
+  return set ? "Set in deployment" : missing;
+}
+
+/** A key the user types here: add, replace or remove it. Never read it. */
+export function ServiceKeyLine({
+  variable,
+  app,
+  missing,
+  blocked,
+}: {
+  variable: VariableStatus;
+  app: App;
+  missing: string;
+  /** Why nothing can be saved, or null. */
+  blocked: string | null;
+}) {
+  const name = variable.name as ServiceKey;
+  const trpc = useTRPC();
+  const save = useMutation(trpc.keys.save.mutationOptions());
+  const remove = useMutation(trpc.keys.remove.mutationOptions());
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  const close = () => {
+    save.reset();
+    setEditing(false);
+  };
+
+  return (
+    <li className="grid gap-2 rounded-lg bg-paper px-3 py-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <code className="mr-auto text-xs break-all">{name}</code>{" "}
+        <span
+          className={`text-xs ${variable.set && !app.problem ? "font-medium" : "text-soft"}`}
+        >
+          {stateOf(variable.set, app, missing)}
+        </span>
+        {!editing && (
+          <span className="flex gap-1">
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-lg bg-white"
+              isDisabled={blocked !== null}
+              aria-label={`${app.saved ? "Replace" : "Add"} ${name}`}
+              onPress={() => {
+                remove.reset();
+                setEditing(true);
+              }}
+            >
+              {app.saved ? "Replace" : "Add"}
+            </Button>
+            {app.saved && (
+              <Button
+                size="sm"
+                variant="tertiary"
+                className="rounded-lg"
+                aria-label={`Remove ${name}`}
+                onPress={() => {
+                  remove.reset();
+                  setRemoving(true);
+                }}
+              >
+                Remove
+              </Button>
+            )}
+          </span>
+        )}
+      </div>
+      {editing && (
+        <KeyForm
+          name={name}
+          pending={save.isPending}
+          onCancel={close}
+          onSave={(value) => save.mutate({ name, value }, { onSuccess: close })}
+        />
+      )}
+      <Notices error={save.error?.message ?? remove.error?.message} />
+      <ConfirmDialog
+        isOpen={removing}
+        heading={`Remove ${name}?`}
+        confirmLabel="Remove"
+        danger
+        pending={remove.isPending}
+        onClose={() => setRemoving(false)}
+        onConfirm={() =>
+          remove.mutate({ name }, { onSettled: () => setRemoving(false) })
+        }
+      >
+        <p>
+          The saved value is deleted and cannot be shown or recovered. If the
+          deployment has this variable, that one is used instead.
+        </p>
+      </ConfirmDialog>
+    </li>
+  );
+}

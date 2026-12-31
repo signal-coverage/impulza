@@ -12,7 +12,7 @@ function handler(request: Request) {
     req: request,
     router: appRouter,
     createContext: async () => {
-      const container = getContainer();
+      const container = await getContainer();
       const { state } = await readAccess(container.env);
       return { container, isOwner: state === "owner" };
     },

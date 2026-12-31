@@ -96,9 +96,12 @@ To see the start of the pipeline, open **Businesses**, add a search target with 
 
 Local values go in `.env.local`. Never commit them.
 
+The keys of Google, Anthropic, WhatsApp, Mercado Pago and Resend can also be typed in **Settings > Services**, where they are stored encrypted and never shown again. A saved key wins over its variable. That needs a database and `SECRETS_MASTER_KEY`; [rolling out](docs/multi-user-design.md#52-rolling-out-phase-2) says how to set it up and move the keys. The template variables and everything else below stay variables.
+
 | Variable | Used for | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | PostgreSQL 17 or newer | Without it, development keeps data in memory |
+| `SECRETS_MASTER_KEY` | Encrypts the keys saved in Settings | 32 random bytes in base64. Keep a copy: without it the saved keys are lost. Not the production one in development |
 | `APP_URL` | Links to previews and downloads. Its host is also used in the payer email sent to [Mercado Pago](#mercado-pago) | **Required in production.** Development default: `http://localhost:3000` |
 | `GOOGLE_PLACES_API_KEY` | Finding businesses, names shown in the panel | Billed by Google |
 | `GOOGLE_PAGESPEED_API_KEY` | Auditing existing sites | Optional, falls back to the Places key |
@@ -367,6 +370,7 @@ Check each of these yourself; no test covers them.
 - [ ] A chargeback notification reaches the webhook
 - [ ] A ZIP can be written to and read from the private Blob store
 - [ ] Inngest syncs `/api/inngest` and runs the daily function, and lists `deliver-order-failure`
+- [ ] A key saved in **Settings > Services** works after its variable is removed
 - [ ] A handed-off chat sends you an email, if you set up [email alerts](#email-alerts)
 - [ ] You can sign up, sign in and sign out, and a second account only sees "Not authorized"
 - [ ] On the deployed site, `curl -I` of `/` and `/privacy` answers 200 with no redirect (check that your host adds no login wall of its own)

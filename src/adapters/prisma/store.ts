@@ -1,4 +1,5 @@
 import { optionalFilters } from "@prisma/orm-postgres/orm-client";
+import { hasSqlState } from "@/src/adapters/prisma/sqlState";
 import type { DesignId } from "@/src/domain/design";
 import { purposeOf } from "@/src/domain/recontact";
 import { REVERSAL_KINDS } from "@/src/domain/reversal";
@@ -28,18 +29,6 @@ function defined<T extends object>(patch: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(patch).filter(([, value]) => value !== undefined),
   ) as Partial<T>;
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  for (let cause = error; cause instanceof Object;) {
-    const { sqlState, cause: next } = cause as {
-      sqlState?: unknown;
-      cause?: unknown;
-    };
-    if (sqlState === UNIQUE_VIOLATION) return true;
-    cause = next;
-  }
-  return false;
 }
 
 function found<T>(row: T | null | undefined, id: string): T {
@@ -258,7 +247,7 @@ export function createPrismaStore(db: Db, userId: string): Store {
       } catch (error) {
         // Until the second multi-user migration, placeId alone is unique too,
         // and two inserts racing can be stopped by that constraint instead.
-        if (isUniqueViolation(error)) return null;
+        if (hasSqlState(error, UNIQUE_VIOLATION)) return null;
         throw error;
       }
     },
@@ -453,7 +442,7 @@ export function createPrismaStore(db: Db, userId: string): Store {
         });
         return row ? toOrder(row) : null;
       } catch (error) {
-        if (isUniqueViolation(error)) return null;
+        if (hasSqlState(error, UNIQUE_VIOLATION)) return null;
         throw error;
       }
     },

@@ -186,8 +186,9 @@ describe("messenger", () => {
 describe("getContainer", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("returns the same instance on every call", () => {
-    expect(getContainer()).toBe(getContainer());
+  it("returns the same instance on every call", async () => {
+    vi.stubEnv("DATABASE_URL", "");
+    expect(await getContainer()).toBe(await getContainer());
   });
 });
 
@@ -219,11 +220,12 @@ describe("env", () => {
       readEnv({ WHATSAPP_TOKEN: "secret-token" }),
     );
     const whatsapp = services.find((s) => s.name === "WhatsApp Cloud API")!;
+    const app = { saved: false };
     expect(whatsapp.variables).toEqual([
-      { name: "WHATSAPP_TOKEN", set: true },
-      { name: "WHATSAPP_PHONE_NUMBER_ID", set: false },
-      { name: "WHATSAPP_VERIFY_TOKEN", set: false },
-      { name: "WHATSAPP_APP_SECRET", set: false },
+      { name: "WHATSAPP_TOKEN", set: true, app },
+      { name: "WHATSAPP_PHONE_NUMBER_ID", set: false, app },
+      { name: "WHATSAPP_VERIFY_TOKEN", set: false, app },
+      { name: "WHATSAPP_APP_SECRET", set: false, app },
     ]);
     expect(whatsapp.optional.map((v) => v.name)).toContain(
       "WHATSAPP_BUSINESS_ACCOUNT_ID",

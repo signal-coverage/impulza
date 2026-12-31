@@ -1,0 +1,51 @@
+[
+  {
+    "id": "table.UserSecret",
+    "label": "Create table \"UserSecret\"",
+    "summary": "Creates table \"UserSecret\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "UserSecret"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"UserSecret\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"UserSecret\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"UserSecret\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"UserSecret\"",
+        "sql": "CREATE TABLE \"public\".\"UserSecret\" (\n  \"keyVersion\" int4 NOT NULL,\n  \"name\" text NOT NULL,\n  \"userId\" text NOT NULL,\n  \"value\" text NOT NULL,\n  PRIMARY KEY (\"userId\", \"name\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"UserSecret\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"UserSecret\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"UserSecret\""
+        }
+      }
+    ]
+  }
+]

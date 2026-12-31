@@ -21,6 +21,17 @@ model User {
   disabledAt            DateTime?
 }
 
+// A key a user typed in Settings, encrypted: see adapters/crypto/secretBox.ts.
+model UserSecret {
+  userId     String
+  // The name of the variable it replaces, e.g. ANTHROPIC_API_KEY.
+  name       String
+  value      String
+  keyVersion Int
+
+  @@id([userId, name])
+}
+
 // Rows belong to the user in `userId`; the store filters and stamps every one.
 model Business {
   id          String                @id

@@ -62,6 +62,7 @@ export const TABLES = [
   "ContactedPhone",
   "SearchTarget",
   "Settings",
+  "UserSecret",
 ];
 
 export async function truncate(pglite: PGlite): Promise<void> {

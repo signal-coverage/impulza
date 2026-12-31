@@ -4,7 +4,10 @@ import { contractFromJson } from "@prisma/orm-postgres/static";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Contract as OldContract } from "@/migrations/snapshots/4fa1ebf9fd1f0d7f4b573ad54b06abb9035596663e9c65ef93a71221a63acfbe/contract";
 import oldContractJson from "@/migrations/snapshots/4fa1ebf9fd1f0d7f4b573ad54b06abb9035596663e9c65ef93a71221a63acfbe/contract.json" with { type: "json" };
+import type { Contract as ByUserContract } from "@/migrations/snapshots/31cddcdfab9e8354d409efe8d0b4a367564c78a1499799adb54cbc7381dcb1c5/contract";
+import byUserContractJson from "@/migrations/snapshots/31cddcdfab9e8354d409efe8d0b4a367564c78a1499799adb54cbc7381dcb1c5/contract.json" with { type: "json" };
 import { linkOwner } from "@/src/adapters/prisma/owner";
+import { createPrismaSecretStore } from "@/src/adapters/prisma/secrets";
 import { createPrismaStore } from "@/src/adapters/prisma/store";
 import {
   prisma,
@@ -25,6 +28,9 @@ const SINGLE_USER =
   "4fa1ebf9fd1f0d7f4b573ad54b06abb9035596663e9c65ef93a71221a63acfbe";
 /** The first of the two multi-user migrations: the one old code survives. */
 const EXPAND = "20261229T0600_multi_user_expand";
+
+/** The second one: the schema production runs before keys are typed in the app. */
+const BY_USER_SCHEMA = "20261229T0601_multi_user_contract";
 
 const ROLLBACK = "docs/multi-user-rollback.sql";
 
@@ -149,7 +155,7 @@ const userColumns = (postgres: TestPostgres) =>
     `SELECT table_name, is_nullable, column_default
        FROM information_schema.columns
       WHERE table_schema = 'public' AND column_name = 'userId'
-        AND table_name <> 'ContactedPhone'
+        AND table_name NOT IN ('ContactedPhone', 'UserSecret')
       ORDER BY table_name`,
   );
 
@@ -403,6 +409,61 @@ describe("the multi-user migrations", () => {
     const store = createPrismaStore(newClient(postgres.url), OWNER_USER_ID);
     await store.updateSettings({ dailyCap: 4 });
     expect((await store.getSettings()).dailyCap).toBe(4);
+  }, 120_000);
+});
+
+describe("the migration for keys typed in the app", () => {
+  /** Production after phase 1, with data. */
+  async function byUser() {
+    const postgres = await production();
+    await migrate(postgres.url, "--to", EXPAND);
+    await linkOwner(newClient(postgres.url), "user_owner");
+    await migrate(postgres.url, "--to", BY_USER_SCHEMA);
+    return postgres;
+  }
+
+  /** The client as the code running before this change builds it. */
+  function beforeKeys(url: string) {
+    const db = postgresClient({
+      contract: contractFromJson<ByUserContract>(byUserContractJson),
+      url,
+    });
+    open.push({ stop: () => db.close() });
+    return db.orm.public;
+  }
+
+  it("lets the new code run before it, without a place for keys", async () => {
+    const postgres = await byUser();
+    const db = newClient(postgres.url);
+
+    expect(await createPrismaSecretStore(db, OWNER_USER_ID).list()).toBeNull();
+    const store = createPrismaStore(db, OWNER_USER_ID);
+    expect(await store.listBusinesses()).toHaveLength(6);
+    expect((await store.getSettings()).dailyCap).toBe(7);
+  }, 120_000);
+
+  it("only adds a table, which the code before it ignores", async () => {
+    const postgres = await byUser();
+    const old = beforeKeys(postgres.url);
+    const before = await old.Business.where({ userId: OWNER_USER_ID }).all();
+
+    await migrate(postgres.url);
+
+    expect(await old.Business.where({ userId: OWNER_USER_ID }).all()).toEqual(
+      before,
+    );
+    expect(
+      await old.Settings.where({ userId: OWNER_USER_ID }).first(),
+    ).toMatchObject({ dailyCap: 7 });
+    const secrets = createPrismaSecretStore(
+      newClient(postgres.url),
+      OWNER_USER_ID,
+    );
+    expect(await secrets.list()).toEqual([]);
+    await secrets.put({ name: "A", value: "sealed", keyVersion: 1 });
+    expect(await secrets.list()).toHaveLength(1);
+    // The database is what the contract says.
+    await prisma(postgres.url, "db", "verify");
   }, 120_000);
 });
 

@@ -23,6 +23,7 @@ import { createFakeSalesAi } from "@/src/adapters/memory/salesAi";
 import { createMemoryStore } from "@/src/adapters/memory/store";
 import { createMercadoPagoClient } from "@/src/adapters/mercadopago/client";
 import { linkOwner } from "@/src/adapters/prisma/owner";
+import { createPrismaSecretStore } from "@/src/adapters/prisma/secrets";
 import { createPrismaStore } from "@/src/adapters/prisma/store";
 import { createResendMailer } from "@/src/adapters/resend/client";
 import { createWhatsAppClient } from "@/src/adapters/whatsapp/client";
@@ -46,15 +47,22 @@ import type { Messenger } from "@/src/ports/messenger";
 import type { Payments } from "@/src/ports/payments";
 import type { PlacesClient } from "@/src/ports/places";
 import type { SalesAi } from "@/src/ports/salesAi";
+import type { SecretStore } from "@/src/ports/secrets";
 import type { Store } from "@/src/ports/store";
 import type { TemplateCatalog } from "@/src/ports/templates";
 import { OWNER_USER_ID } from "@/src/domain/user";
 import { createDb, type Db } from "@/src/prisma/db";
 import { inngestConfigured, readEnv, type Env } from "@/src/server/env";
 import { unconfigured } from "@/src/server/unconfigured";
+import { openUserKeys, type UserKeys } from "@/src/server/userKeys";
 
 export interface Container {
+  /** Whose data and keys these services use. */
+  userId: string;
+  /** The deployment's variables and this user's keys. */
   env: Env;
+  /** Their saved keys, to show and change them. */
+  keys: UserKeys;
   /** True when the panel shows sample data and nothing leaves the machine. */
   demo: boolean;
   clock: Clock;
@@ -91,6 +99,7 @@ type Overrides = Partial<
     | "files"
     | "payments"
     | "jobs"
+    | "keys"
   >
 >;
 
@@ -102,20 +111,28 @@ type Overrides = Partial<
 export function createContainer(
   env: Env,
   overrides: Overrides = {},
+  /** `env` has to be theirs already: see openUserKeys. */
+  user: { id?: string; db?: Db | null } = {},
 ): Container {
+  const userId = user.id ?? OWNER_USER_ID;
   const clock = overrides.clock ?? systemClock;
   const demo =
     !env.production && !env.databaseUrl && !env.googlePlacesApiKey;
   const sample = demo ? createDemo(clock.now()) : null;
 
   // The client is only created when there is a database to talk to.
-  const db = env.databaseUrl ? createDb(env.databaseUrl) : null;
-  // The owner's data, also for what runs without a signed-in user: webhooks,
-  // jobs and public pages.
+  const db =
+    user.db !== undefined
+      ? user.db
+      : env.databaseUrl
+        ? createDb(env.databaseUrl)
+        : null;
+  // One user's data. The owner's by default, also for what runs without a
+  // signed-in user: webhooks, jobs and public pages.
   const store =
     overrides.store ??
     (db
-      ? createPrismaStore(db, OWNER_USER_ID)
+      ? createPrismaStore(db, userId)
       : env.production
         ? unconfigured<Store>("Database (DATABASE_URL)")
         : createMemoryStore(sample?.data));
@@ -145,7 +162,10 @@ export function createContainer(
   const whatsappSetUp = Boolean(
     env.whatsappToken && env.whatsappPhoneNumberId && realPlaces,
   );
-  const live = env.production || whatsappSetUp;
+  // Saved keys in the database mean it is in real use, also where they cannot
+  // be read: no fake may mark its businesses as written to.
+  const inUse = (overrides.keys?.saved.size ?? 0) > 0;
+  const live = env.production || whatsappSetUp || inUse;
   // Opt-outs and the send log must survive a restart, so memory is not enough.
   const whatsapp =
     whatsappSetUp && env.databaseUrl
@@ -248,7 +268,11 @@ export function createContainer(
       : undefined;
 
   const container: Container = {
+    userId,
     env,
+    keys:
+      overrides.keys ??
+      openUserKeys({ platform: env, userId, secrets: null, sealed: [] }).keys,
     demo,
     alerts,
     clock,
@@ -264,7 +288,8 @@ export function createContainer(
     jobs,
     canSimulateReply: fakeMessenger,
     simulatedPayments,
-    recordOwnerSignIn: ownerSignIn(env, db),
+    recordOwnerSignIn:
+      userId === OWNER_USER_ID ? ownerSignIn(env, db) : nothing,
   };
   return container;
 }
@@ -294,9 +319,65 @@ function ownerSignIn(env: Env, db: Db | null): () => Promise<void> {
     }));
 }
 
-const cache = globalThis as typeof globalThis & { impulza?: Container };
+export interface Containers {
+  /** The services of this user, with their keys as they are saved now. */
+  get(userId?: string): Promise<Container>;
+  close(): Promise<void>;
+}
 
-export function getContainer(): Container {
-  cache.impulza ??= createContainer(readEnv());
-  return cache.impulza;
+/**
+ * One container per user over one database client. Their saved keys are read on
+ * every call, so a change made through any instance of the app applies here
+ * too, and the container is built again only when they did change.
+ */
+export function createContainers(
+  platform: Env,
+  sources: { secrets?: (userId: string) => SecretStore } = {},
+): Containers {
+  const db = platform.databaseUrl ? createDb(platform.databaseUrl) : null;
+  const secretsOf =
+    sources.secrets ??
+    (db ? (userId: string) => createPrismaSecretStore(db, userId) : null);
+  const built = new Map<string, { version: string; container: Container }>();
+
+  return {
+    async get(userId = OWNER_USER_ID) {
+      const secrets = secretsOf?.(userId) ?? null;
+      const sealed = secrets ? await secrets.list() : [];
+      // Sealing is randomized: saving a value again changes its ciphertext.
+      const version = JSON.stringify(
+        sealed
+          ?.map((s) => [s.name, s.keyVersion, s.value])
+          .sort(([a], [b]) => String(a).localeCompare(String(b))) ?? null,
+      );
+      const current = built.get(userId);
+      if (current?.version === version) return current.container;
+
+      const { env, keys } = openUserKeys({
+        platform,
+        userId,
+        secrets,
+        sealed,
+      });
+      const container = createContainer(
+        env,
+        // Kept across rebuilds: what holds per process is tied to the store.
+        { keys, store: current?.container.store },
+        { id: userId, db },
+      );
+      built.set(userId, { version, container });
+      return container;
+    },
+    async close() {
+      await db?.close();
+    },
+  };
+}
+
+const cache = globalThis as typeof globalThis & { impulza?: Containers };
+
+/** Without a user: the owner's, for webhooks, jobs and public pages. */
+export function getContainer(userId?: string): Promise<Container> {
+  cache.impulza ??= createContainers(readEnv());
+  return cache.impulza.get(userId);
 }

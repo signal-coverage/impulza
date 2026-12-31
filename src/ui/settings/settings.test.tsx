@@ -11,6 +11,7 @@ const textOf = (html: string) =>
 describe("ServiceList", () => {
   const html = renderToStaticMarkup(
     <ServiceList
+      blocked={null}
       services={[
         {
           name: "Google Places",
@@ -48,8 +49,8 @@ describe("ServiceList", () => {
     );
   });
 
-  // Credentials are a later task: nothing here takes or holds a value.
-  it("has no inputs", () => {
-    expect(html).not.toMatch(/<(input|textarea|select)\b/);
+  // These are of the deployment: serviceKeys.test.tsx has the app's.
+  it("has nothing to type or press without keys the app sets", () => {
+    expect(html).not.toMatch(/<(input|textarea|select|button)\b/);
   });
 });

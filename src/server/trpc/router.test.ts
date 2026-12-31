@@ -9,10 +9,12 @@ import {
   createMemoryStore,
   type MemoryData,
 } from "@/src/adapters/memory/store";
+import { createMemorySecrets } from "@/src/adapters/memory/secrets";
+import { randomBytes } from "node:crypto";
 import type { Business, BusinessState, SiteData } from "@/src/domain/types";
 import type { SiteAuditor } from "@/src/ports/auditor";
 import type { PlaceSummary } from "@/src/ports/places";
-import { createContainer } from "@/src/server/container";
+import { createContainer, createContainers } from "@/src/server/container";
 import { readEnv } from "@/src/server/env";
 import { appRouter } from "@/src/server/trpc/router";
 
@@ -102,6 +104,8 @@ describe("access", () => {
       () => api.business.remove({ id: "a", confirm: true }),
       () => api.settings.get(),
       () => api.settings.update({ paused: false }),
+      () => api.keys.save({ name: "ANTHROPIC_API_KEY", value: "sk" }),
+      () => api.keys.remove({ name: "ANTHROPIC_API_KEY" }),
       () => api.targets.list(),
       () => api.targets.add({ category: "a", zone: "b" }),
       () => api.targets.toggle({ id: "a", active: false }),
@@ -899,5 +903,121 @@ describe("templates", () => {
       code: "BAD_REQUEST",
       message: expect.stringContaining("Meta refused the template."),
     });
+  });
+});
+
+describe("service keys", () => {
+  // Development, so the data is in memory: the keys behave the same.
+  const env = readEnv({
+    NODE_ENV: "development",
+    ANTHROPIC_API_KEY: "env-anthropic",
+    SECRETS_MASTER_KEY: randomBytes(32).toString("base64"),
+  });
+
+  /** A new caller for each request, as the route builds one. */
+  function panel(platform = env) {
+    const containers = createContainers(platform, {
+      secrets: createMemorySecrets(),
+    });
+    return async () => {
+      const container = await containers.get();
+      return appRouter.createCaller({ container, isOwner: true });
+    };
+  }
+
+  const variable = async (api: ReturnType<typeof panel>, name: string) =>
+    (await (await api()).settings.get()).services
+      .flatMap((s) => [...s.variables, ...s.optional])
+      .find((v) => v.name === name);
+
+  it("are saved, replaced and removed, never sent back", async () => {
+    const api = panel();
+    expect(await variable(api, "ANTHROPIC_API_KEY")).toEqual({
+      name: "ANTHROPIC_API_KEY",
+      set: true,
+      app: { saved: false },
+    });
+
+    await (
+      await api()
+    ).keys.save({
+      name: "ANTHROPIC_API_KEY",
+      value: "  sk-secret  ",
+    });
+    expect((await (await api()).settings.get()).keys).toEqual({
+      blocked: null,
+    });
+    expect(await variable(api, "ANTHROPIC_API_KEY")).toEqual({
+      name: "ANTHROPIC_API_KEY",
+      set: true,
+      app: { saved: true },
+    });
+    const sent = JSON.stringify(await (await api()).settings.get());
+    expect(sent).not.toContain("sk-secret");
+    expect(sent).not.toContain("env-anthropic");
+
+    await (await api()).keys.remove({ name: "ANTHROPIC_API_KEY" });
+    expect(await variable(api, "ANTHROPIC_API_KEY")).toMatchObject({
+      app: { saved: false },
+    });
+  });
+
+  it("are only the ones the app sets", async () => {
+    const api = await panel()();
+    for (const name of ["DATABASE_URL", "SECRETS_MASTER_KEY", "nothing"]) {
+      const input = { name: name as "ANTHROPIC_API_KEY", value: "x" };
+      await expect(api.keys.save(input)).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+    }
+  });
+
+  it.each([
+    ["ANTHROPIC_API_KEY", "  ", "Enter a value"],
+    ["ANTHROPIC_API_KEY", "two words", "spaces"],
+    ["WHATSAPP_PHONE_NUMBER_ID", "12a", "digits"],
+    ["OWNER_NOTIFICATION_EMAIL", "nobody", "email"],
+  ] as const)("validates %s as %j", async (name, value, message) => {
+    const api = await panel()();
+    await expect(api.keys.save({ name, value })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining(message),
+    });
+  });
+
+  it("says why it cannot save", async () => {
+    const api = await panel(readEnv({ NODE_ENV: "development" }))();
+    expect((await api.settings.get()).keys.blocked).toContain(
+      "SECRETS_MASTER_KEY",
+    );
+    await expect(
+      api.keys.save({ name: "ANTHROPIC_API_KEY", value: "sk" }),
+    ).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+      message: expect.stringContaining("SECRETS_MASTER_KEY"),
+    });
+  });
+
+  it("shows the deployment's services to the admin only", async () => {
+    const containers = createContainers(env, {
+      secrets: createMemorySecrets(),
+    });
+    const names = async (userId: string) => {
+      const container = await containers.get(userId);
+      const api = appRouter.createCaller({ container, isOwner: true });
+      return (await api.settings.get()).services.map((s) => s.name);
+    };
+
+    expect(await names("owner")).toEqual(
+      expect.arrayContaining(["PostgreSQL database", "Key storage", "Inngest"]),
+    );
+    expect(await names("guest")).toEqual([
+      "Google Places",
+      "Google PageSpeed",
+      "Anthropic",
+      "WhatsApp Cloud API",
+      "Mercado Pago",
+      "Email alerts (Resend)",
+    ]);
   });
 });
