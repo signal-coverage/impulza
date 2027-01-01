@@ -118,7 +118,7 @@ describe("Find businesses", () => {
     const html = render(actions, { search: ["GOOGLE_PLACES_API_KEY"] });
     expect(disabled(button(html, "Find businesses"))).toBe(true);
     expect(textOf(html)).toContain(
-      "Searching businesses is off: add GOOGLE_PLACES_API_KEY",
+      "Searching businesses is off: add Google Places API key",
     );
     expect(toServices(html)).toBe(true);
   });
@@ -157,9 +157,9 @@ describe("a business without the keys of Zoe and of payments", () => {
         payments: ["MERCADOPAGO_ACCESS_TOKEN"],
       }),
     );
-    expect(text).toContain("Zoe does not answer: add OPENAI_API_KEY");
+    expect(text).toContain("Zoe does not answer: add OpenAI API key");
     expect(text).toContain(
-      "Payment links are off: add MERCADOPAGO_ACCESS_TOKEN",
+      "Payment links are off: add Mercado Pago access token",
     );
   });
 

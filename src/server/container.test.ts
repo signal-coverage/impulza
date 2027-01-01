@@ -779,7 +779,7 @@ describe("Zoe's AI provider", () => {
     await container.store.updateSettings({ aiProvider: "openai" });
 
     await expect(container.ai.classify("hola")).rejects.toThrow(
-      "OPENAI_API_KEY",
+      "OpenAI API key",
     );
     expect(fetchFn).not.toHaveBeenCalled();
   });

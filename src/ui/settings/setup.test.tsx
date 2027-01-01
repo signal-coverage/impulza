@@ -126,7 +126,7 @@ describe("the setup page", () => {
     const html = render(await settingsWith(["GOOGLE_PLACES_API_KEY"]));
 
     expect(textOf(html)).toContain(
-      "Still missing: ANTHROPIC_API_KEY, MERCADOPAGO_ACCESS_TOKEN, MERCADOPAGO_WEBHOOK_SECRET",
+      "Still missing: Anthropic API key, Mercado Pago access token, Mercado Pago webhook secret",
     );
     expect(disabled(button(html, "Finish setup"))).toBe(true);
     expect(fields(html).get("GOOGLE_PLACES_API_KEY")).toContain("Saved");

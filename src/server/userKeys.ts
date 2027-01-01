@@ -41,13 +41,13 @@ export class KeyStorageError extends Error {
 
 const NO_DEMO =
   "Demo mode uses sample data and fake services, so keys are not saved here.";
-const NO_DATABASE = "Keys are saved in the database: set DATABASE_URL first.";
+const NO_DATABASE = "Keys are saved in the database: set up a database first.";
 const NO_TABLE =
   "The database has no place for keys yet: run its migration first.";
 const NO_MASTER_KEY =
-  "SECRETS_MASTER_KEY is not set in the deployment, so its variables are used. Add it and redeploy to save keys here.";
+  "The master key is not set in the deployment, so the deployment's own keys are used. Add it and redeploy to save keys here.";
 const BAD_MASTER_KEY =
-  "SECRETS_MASTER_KEY is not valid: it must be 32 random bytes written in base64.";
+  "The master key in the deployment is not valid: it must be 32 random bytes written in base64.";
 
 const isServiceKey = (name: string): name is ServiceKey =>
   (SERVICE_KEYS as readonly string[]).includes(name);

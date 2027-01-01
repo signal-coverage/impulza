@@ -65,7 +65,8 @@ const settingsPatch = z
   })
   .partial();
 
-const keyName = z.enum(SERVICE_KEYS);
+// Zod's own message would list every name.
+const keyName = z.enum(SERVICE_KEYS, { error: "Unknown key" });
 
 // The messages never repeat the value.
 const keyValue = z

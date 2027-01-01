@@ -313,7 +313,7 @@ test("fits the setup page on a phone, loading and loaded", async ({ page }) => {
   expect(await overflowOf(page)).toBe(0);
 
   // Demo mode saves no keys, so the setup lets anyone through.
-  await expect(page.getByText(/WHATSAPP_/)).toHaveCount(0);
+  await expect(page.getByText(/[A-Z0-9]+_[A-Z0-9_]+/)).toHaveCount(0);
   await page.getByRole("button", { name: "Go to the panel" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 });
@@ -325,12 +325,13 @@ test("says why keys cannot be saved in demo mode", async ({ page }) => {
   ).toBeVisible();
   // A password input has no role to find it by.
   await expect(
-    page.getByLabel("ANTHROPIC_API_KEY", { exact: true }),
+    page.getByLabel("Anthropic API key", { exact: true }),
   ).toBeDisabled();
   await expect(
-    page.getByRole("button", { name: "Set ANTHROPIC_API_KEY" }),
+    page.getByRole("button", { name: "Set Anthropic API key" }),
   ).toBeDisabled();
   await expect(page.getByRole("heading", { name: "Clerk" })).toHaveCount(0);
+  await expect(page.getByText(/[A-Z0-9]+_[A-Z0-9_]+/)).toHaveCount(0);
 
   await page.setViewportSize({ width: 360, height: 740 });
   const overflow = await page.evaluate(

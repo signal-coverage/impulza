@@ -168,7 +168,7 @@ interface ApiError {
 /** Meta words some errors for the person: those come first. */
 function refusal(status: number, error: ApiError | undefined): string {
   if (error?.code === BAD_TOKEN) {
-    return "Meta refused the token. Check WHATSAPP_TOKEN.";
+    return "Meta refused the token. Check the WhatsApp access token.";
   }
   const said = [error?.error_user_title, error?.error_user_msg]
     .filter(Boolean)
@@ -178,10 +178,10 @@ function refusal(status: number, error: ApiError | undefined): string {
 
 function explain(status: number, code: number | undefined): string {
   if (code === BAD_TOKEN) {
-    return "Meta refused the token. Check WHATSAPP_TOKEN.";
+    return "Meta refused the token. Check the WhatsApp access token.";
   }
   if (status === 401 || status === 403 || NO_ACCESS.has(code ?? -1)) {
-    return "Meta refused the template list. Check that WHATSAPP_BUSINESS_ACCOUNT_ID is the id of the WhatsApp Business Account and that the token has the whatsapp_business_management permission.";
+    return "Meta refused the template list. Check the WhatsApp Business Account id and that the access token has the whatsapp_business_management permission.";
   }
   return `Meta did not return the template list (status ${status}). Try again in a while.`;
 }

@@ -4,7 +4,11 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { AiProvider } from "@/src/domain/aiProvider";
-import { SERVICE_KEYS, type ServiceKey } from "@/src/domain/serviceKey";
+import {
+  KEY_LABELS,
+  SERVICE_KEYS,
+  type ServiceKey,
+} from "@/src/domain/serviceKey";
 import type { VariableStatus } from "@/src/server/env";
 import type { AppRouter } from "@/src/server/trpc/router";
 import { KeyForm } from "@/src/ui/settings/KeyForm";
@@ -94,7 +98,7 @@ describe("a key the app sets", () => {
       anthropic(true, { saved: true, problem: "NO_MASTER_KEY" }),
     ],
   ])("says %s", (state, variable) => {
-    expect(textOf(line(variable))).toContain(`ANTHROPIC_API_KEY ${state}`);
+    expect(textOf(line(variable))).toContain(`Anthropic API key ${state}`);
   });
 
   describe("and none is saved", () => {
@@ -106,23 +110,23 @@ describe("a key the app sets", () => {
       expect(others).toEqual([]);
       expect(input).toContain('type="password"');
       expect(input).toContain('value=""');
-      expect(input).toContain('aria-label="ANTHROPIC_API_KEY"');
+      expect(input).toContain('aria-label="Anthropic API key"');
       expect(input).not.toContain("placeholder");
     });
 
     it("has a button to show what is typed, and one to set it", () => {
       expect(buttons(line(anthropic(false, { saved: false })))).toEqual([
-        { label: "Show ANTHROPIC_API_KEY", disabled: false },
-        { label: "Set ANTHROPIC_API_KEY", disabled: false },
+        { label: "Show Anthropic API key", disabled: false },
+        { label: "Set Anthropic API key", disabled: false },
       ]);
     });
 
     it("has Set beside the input's box, not inside it", () => {
       const html = line(anthropic(false, { saved: false }));
       const box = boxOf(html);
-      expect(box).toContain('aria-label="Show ANTHROPIC_API_KEY"');
-      expect(box).not.toContain('aria-label="Set ANTHROPIC_API_KEY"');
-      expect(html).toContain('aria-label="Set ANTHROPIC_API_KEY"');
+      expect(box).toContain('aria-label="Show Anthropic API key"');
+      expect(box).not.toContain('aria-label="Set Anthropic API key"');
+      expect(html).toContain('aria-label="Set Anthropic API key"');
     });
 
     it("takes nothing while nothing can be saved", () => {
@@ -134,8 +138,8 @@ describe("a key the app sets", () => {
 
   it("can be replaced or removed once saved", () => {
     expect(buttons(line(anthropic(true, { saved: true })))).toEqual([
-      { label: "Replace ANTHROPIC_API_KEY", disabled: false },
-      { label: "Remove ANTHROPIC_API_KEY", disabled: false },
+      { label: "Replace Anthropic API key", disabled: false },
+      { label: "Remove Anthropic API key", disabled: false },
     ]);
   });
 
@@ -227,18 +231,12 @@ describe("the signed-in user's email", () => {
   });
 
   it("is not saved until Set is pressed", () => {
-    expect(textOf(owner({ saved: false }))).toContain(
-      "OWNER_NOTIFICATION_EMAIL Missing",
-    );
-    expect(owner({ saved: false })).toContain(
-      'aria-label="Set OWNER_NOTIFICATION_EMAIL"',
-    );
+    expect(textOf(owner({ saved: false }))).toContain("Alert email Missing");
+    expect(owner({ saved: false })).toContain('aria-label="Set Alert email"');
   });
 
   it("can be hidden like any other value", () => {
-    expect(owner({ saved: false })).toContain(
-      'aria-label="Hide OWNER_NOTIFICATION_EMAIL"',
-    );
+    expect(owner({ saved: false })).toContain('aria-label="Hide Alert email"');
   });
 
   it("leaves a saved address alone", () => {
@@ -291,8 +289,9 @@ describe("grouped by what each enables", () => {
         />,
       );
 
-    expect(textOf(html([]))).not.toContain("DEPLOYMENT_ONLY");
-    expect(textOf(html())).toContain("Optional DEPLOYMENT_ONLY Not set");
+    expect(textOf(html([]))).not.toContain("Deployment setting");
+    expect(textOf(html())).toContain("Optional Deployment setting Not set");
+    expect(textOf(html())).not.toContain("DEPLOYMENT_ONLY");
   });
 
   it("heads each with its name otherwise", () => {
@@ -303,7 +302,8 @@ describe("grouped by what each enables", () => {
 describe("a variable of the deployment", () => {
   it("has nothing to press", () => {
     const html = line({ name: "DATABASE_URL", set: true });
-    expect(textOf(html)).toContain("DATABASE_URL Set");
+    expect(textOf(html)).toContain("Deployment setting Set");
+    expect(textOf(html)).not.toContain("DATABASE_URL");
     expect(html).not.toMatch(/<(button|input)/);
   });
 });
@@ -320,7 +320,7 @@ describe("KeyForm", () => {
     const tag = input(form(name));
     expect(tag).toContain('type="password"');
     expect(tag).toContain('autoComplete="new-password"');
-    expect(tag).toContain(`aria-label="${name}"`);
+    expect(tag).toContain(`aria-label="${KEY_LABELS[name]}"`);
     expect(tag).toContain('value=""');
     expect(tag).toContain('required=""');
     expect(tag).not.toContain("placeholder");
@@ -367,14 +367,14 @@ describe("KeyNotices", () => {
     );
 
   it("says why nothing can be saved", () => {
-    expect(notices("SECRETS_MASTER_KEY is not set.")).toContain(
-      "SECRETS_MASTER_KEY is not set.",
+    expect(notices("The master key is not set.")).toContain(
+      "The master key is not set.",
     );
   });
 
   it("says which saved keys cannot be read", () => {
     expect(notices(null, "UNREADABLE")).toContain(
-      "Cannot be read with this SECRETS_MASTER_KEY, so not used: ANTHROPIC_API_KEY.",
+      "Cannot be read with this master key, so not used: Anthropic API key.",
     );
   });
 

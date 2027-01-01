@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { keyLabel } from "@/src/domain/serviceKey";
 import { requiredKeys } from "@/src/domain/setup";
 import { PANEL_HOME } from "@/src/server/access";
 import { SignOutNow } from "@/src/ui/auth/SignOutNow";
@@ -67,7 +68,7 @@ export function SetupView() {
       <div className="grid justify-items-end gap-2">
         {toSetUp.length > 0 && (
           <p role="status" className="text-right text-xs wrap-anywhere">
-            Still missing: {toSetUp.join(", ")}
+            Still missing: {toSetUp.map(keyLabel).join(", ")}
           </p>
         )}
         <PendingButton

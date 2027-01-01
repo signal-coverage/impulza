@@ -4,7 +4,7 @@ import { missingMessage } from "@/src/domain/capability";
 describe("missingMessage", () => {
   it("says what is off and what to add, where", () => {
     expect(missingMessage("search", ["GOOGLE_PLACES_API_KEY"])).toBe(
-      "Searching businesses is off: add GOOGLE_PLACES_API_KEY in Settings > Services.",
+      "Searching businesses is off: add Google Places API key in Settings > Services.",
     );
   });
 
@@ -12,7 +12,7 @@ describe("missingMessage", () => {
     expect(
       missingMessage("alerts", ["RESEND_API_KEY", "OWNER_NOTIFICATION_EMAIL"]),
     ).toBe(
-      "Email alerts are off: add RESEND_API_KEY and OWNER_NOTIFICATION_EMAIL in Settings > Services.",
+      "Email alerts are off: add Resend API key and Alert email in Settings > Services.",
     );
     expect(
       missingMessage("alerts", [
@@ -20,7 +20,7 @@ describe("missingMessage", () => {
         "OWNER_NOTIFICATION_EMAIL",
         "NOTIFICATION_FROM_EMAIL",
       ]),
-    ).toContain("RESEND_API_KEY, OWNER_NOTIFICATION_EMAIL and");
+    ).toContain("Resend API key, Alert email and Sender email");
   });
 
   // There is nowhere in the app to add these.
@@ -33,9 +33,15 @@ describe("missingMessage", () => {
       );
     });
 
-    it("names any other variable", () => {
+    it("says that there is no database", () => {
       expect(missingMessage("send", ["DATABASE_URL"])).toBe(
-        "Sending messages is off: the deployment has no DATABASE_URL.",
+        "Sending messages is off: the deployment has no database.",
+      );
+    });
+
+    it("names no other variable", () => {
+      expect(missingMessage("send", ["APP_URL"])).toBe(
+        "Sending messages is off: the deployment is not set up for it.",
       );
     });
 
@@ -56,7 +62,7 @@ describe("missingMessage", () => {
     ["alerts", "Email alerts are off"],
   ] as const)("says %s in its own words", (capability, off) => {
     expect(missingMessage(capability, ["RESEND_API_KEY"])).toContain(
-      `${off}: add RESEND_API_KEY`,
+      `${off}: add Resend API key`,
     );
   });
 });

@@ -23,8 +23,7 @@ const choosable = (template: { status: string; problem: string | null }) =>
   template.status === "APPROVED" && !template.problem;
 
 function fallbackLabel({ fallback }: Current): string {
-  const from =
-    fallback.source === "ENV" ? "From WHATSAPP_TEMPLATE_NAME" : "Default";
+  const from = fallback.source === "ENV" ? "Set in deployment" : "Default";
   return `${from}: ${labelOf(fallback)}`;
 }
 

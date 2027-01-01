@@ -95,7 +95,7 @@ describe("TemplateChoices", () => {
         fallback: { name: "otra", language: "es_AR", source: "ENV" },
       }),
     );
-    expect(html).toContain("From WHATSAPP_TEMPLATE_NAME: otra (es_AR)");
+    expect(html).toContain("Set in deployment: otra (es_AR)");
   });
 
   it("warns when what is sent is not approved", () => {

@@ -166,7 +166,7 @@ describe("WhatsApp template list", () => {
     [400, 100, /whatsapp_business_management/],
     [403, 200, /whatsapp_business_management/],
     [400, 10, /whatsapp_business_management/],
-    [401, 190, /WHATSAPP_TOKEN/],
+    [401, 190, /WhatsApp access token/],
     [500, 1, /500/],
   ])("explains status %i with code %i", async (status, code, message) => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -175,6 +175,8 @@ describe("WhatsApp template list", () => {
     expect(failure).toBeInstanceOf(TemplateListError);
     expect(failure.message).toMatch(message);
     expect(failure.message).not.toContain("secret-token");
+    // No variable ID reaches the panel.
+    expect(failure.message).not.toMatch(/\b[A-Z0-9]+(_[A-Z0-9]+)+\b/);
   });
 
   it.each([
@@ -366,7 +368,9 @@ describe("when Meta refuses a template", () => {
 
   it("points at the token when it is the problem", async () => {
     const error = await failure(() => json({ error: { code: 190 } }, 401));
-    expect(error.message).toMatch(/WHATSAPP_TOKEN/);
+    expect(error.message).toBe(
+      "Meta refused the token. Check the WhatsApp access token.",
+    );
     expect(error.message).not.toContain("secret-token");
   });
 

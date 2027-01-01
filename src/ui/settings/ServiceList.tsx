@@ -1,4 +1,4 @@
-import type { ServiceKey } from "@/src/domain/serviceKey";
+import { keyLabel, type ServiceKey } from "@/src/domain/serviceKey";
 import type { ServiceStatus, VariableStatus } from "@/src/server/env";
 import { KEY_HINTS } from "@/src/ui/settings/keyHints";
 import { ProviderChoice } from "@/src/ui/settings/ProviderChoice";
@@ -46,7 +46,9 @@ function Variables({
             key={name}
             className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper px-3 py-1.5"
           >
-            <code className="text-xs break-all">{name}</code>{" "}
+            <span className="text-xs font-medium wrap-anywhere">
+              {keyLabel(name)}
+            </span>{" "}
             <span className={`text-xs ${set ? "font-medium" : "text-soft"}`}>
               {set ? "Set" : missing}
             </span>

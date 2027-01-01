@@ -1062,14 +1062,14 @@ describe("service keys", () => {
   it("says why it cannot save", async () => {
     const api = await panel(readEnv({ NODE_ENV: "development" }))();
     const { keys, toSetUp } = await api.settings.get();
-    expect(keys.blocked).toContain("SECRETS_MASTER_KEY");
+    expect(keys.blocked).toContain("master key");
     // Nobody is asked to set up what cannot be saved.
     expect(toSetUp).toEqual([]);
     await expect(
       api.keys.save({ name: "ANTHROPIC_API_KEY", value: "sk" }),
     ).rejects.toMatchObject({
       code: "PRECONDITION_FAILED",
-      message: expect.stringContaining("SECRETS_MASTER_KEY"),
+      message: expect.stringContaining("master key"),
     });
   });
 
@@ -1129,7 +1129,7 @@ describe("without the keys something needs", () => {
     await expect(bare().api.run.findNow()).rejects.toMatchObject({
       code: "PRECONDITION_FAILED",
       message:
-        "Searching businesses is off: add GOOGLE_PLACES_API_KEY in Settings > Services.",
+        "Searching businesses is off: add Google Places API key in Settings > Services.",
     });
   });
 

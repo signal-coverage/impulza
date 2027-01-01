@@ -20,6 +20,25 @@ export const SERVICE_KEYS = [
 
 export type ServiceKey = (typeof SERVICE_KEYS)[number];
 
+/** What a user reads for each: the names of the variables are never shown. */
+export const KEY_LABELS: Record<ServiceKey, string> = {
+  GOOGLE_PLACES_API_KEY: "Google Places API key",
+  GOOGLE_PAGESPEED_API_KEY: "PageSpeed Insights API key",
+  ANTHROPIC_API_KEY: "Anthropic API key",
+  OPENAI_API_KEY: "OpenAI API key",
+  GOOGLE_GENERATIVE_AI_API_KEY: "Google Gemini API key",
+  MERCADOPAGO_ACCESS_TOKEN: "Mercado Pago access token",
+  MERCADOPAGO_WEBHOOK_SECRET: "Mercado Pago webhook secret",
+  MERCADOPAGO_PAYER_EMAIL: "Test payer email",
+  RESEND_API_KEY: "Resend API key",
+  OWNER_NOTIFICATION_EMAIL: "Alert email",
+  NOTIFICATION_FROM_EMAIL: "Sender email",
+};
+
+/** The label of a variable's name, also of one that is not a key. */
+export const keyLabel = (name: string): string =>
+  KEY_LABELS[name as ServiceKey] ?? "Deployment setting";
+
 /** Why a saved key is not in use. */
 export type KeyProblem = "UNREADABLE" | "NO_MASTER_KEY";
 

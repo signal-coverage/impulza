@@ -43,12 +43,10 @@ describe("ServiceList", () => {
   it("shows the state and which variables are missing", () => {
     const [, places, payments] = html.split("data-service");
     expect(textOf(places)).toContain("Configured");
-    expect(textOf(places)).toContain("GOOGLE_PLACES_API_KEY Set");
+    expect(textOf(places)).toContain("Google Places API key Set");
     expect(textOf(payments)).toContain("Not configured");
-    expect(textOf(payments)).toContain("MERCADOPAGO_WEBHOOK_SECRET Missing");
-    expect(textOf(payments)).toContain(
-      "Optional MERCADOPAGO_PAYER_EMAIL Not set",
-    );
+    expect(textOf(payments)).toContain("Mercado Pago webhook secret Missing");
+    expect(textOf(payments)).toContain("Optional Test payer email Not set");
   });
 
   // These are of the deployment: serviceKeys.test.tsx has the app's.

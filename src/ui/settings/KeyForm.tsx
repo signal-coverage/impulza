@@ -3,6 +3,7 @@
 import { Button, InputGroup, TextField } from "@heroui/react";
 import { useState } from "react";
 import {
+  KEY_LABELS,
   keyFormat,
   MAX_KEY_LENGTH,
   type KeyFormat,
@@ -43,6 +44,7 @@ export function KeyForm({
   const [revealed, setRevealed] = useState<boolean | null>(null);
   const value = typed ?? suggestion ?? "";
   const shown = revealed ?? Boolean(suggestion);
+  const label = KEY_LABELS[name];
 
   return (
     <form
@@ -53,7 +55,7 @@ export function KeyForm({
       }}
     >
       <TextField
-        aria-label={name}
+        aria-label={label}
         type={shown ? "text" : "password"}
         value={value}
         onChange={(next) => {
@@ -89,7 +91,7 @@ export function KeyForm({
               variant="ghost"
               className="rounded-lg"
               isDisabled={disabled}
-              aria-label={`${shown ? "Hide" : "Show"} ${name}`}
+              aria-label={`${shown ? "Hide" : "Show"} ${label}`}
               onPress={() => setRevealed(!shown)}
             >
               {shown ? (
@@ -106,7 +108,7 @@ export function KeyForm({
         size="sm"
         variant="primary"
         className="rounded-lg"
-        aria-label={`Set ${name}`}
+        aria-label={`Set ${label}`}
         isDisabled={disabled}
         pending={pending}
       >

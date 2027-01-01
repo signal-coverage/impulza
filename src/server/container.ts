@@ -46,6 +46,7 @@ import {
   type AiProvider,
 } from "@/src/domain/aiProvider";
 import type { Missing } from "@/src/domain/capability";
+import { KEY_LABELS } from "@/src/domain/serviceKey";
 import type { Settings } from "@/src/domain/types";
 import type { SiteAuditor } from "@/src/ports/auditor";
 import { systemClock, type Clock } from "@/src/ports/clock";
@@ -154,7 +155,7 @@ export function createContainer(
     (db
       ? createPrismaStore(db, userId)
       : env.production
-        ? unconfigured<Store>("Database (DATABASE_URL)")
+        ? unconfigured<Store>("Database")
         : createMemoryStore(sample?.data));
 
   // Invented businesses belong in memory, never in a database.
@@ -205,7 +206,7 @@ export function createContainer(
         ? createFakeMessenger()
         : unconfigured<Messenger>(
             whatsappSetUp
-              ? "Database (DATABASE_URL), needed before real WhatsApp sends,"
+              ? "Database, needed before real WhatsApp sends,"
               : "WhatsApp Cloud API",
           ));
 
@@ -224,9 +225,7 @@ export function createContainer(
     account ??
     (fakeMessenger
       ? createFakeTemplates()
-      : unconfigured<TemplateCatalog>(
-          "Template list (WHATSAPP_BUSINESS_ACCOUNT_ID)",
-        ));
+      : unconfigured<TemplateCatalog>("Template list"));
   const templates = createTemplates({ catalog, clock, env });
 
   const ai =
@@ -246,7 +245,7 @@ export function createContainer(
     (env.blobReadWriteToken
       ? createBlobFiles(env.blobReadWriteToken)
       : live
-        ? unconfigured<FileStorage>("Vercel Blob (BLOB_READ_WRITE_TOKEN)")
+        ? unconfigured<FileStorage>("Vercel Blob")
         : createMemoryFiles());
 
   const simulatedPayments =
@@ -376,8 +375,8 @@ function chosenSalesAi(
       : DEFAULT_AI_PROVIDER;
     const apiKey = aiKey(env, provider);
     if (apiKey) return createSalesAi(provider, apiKey);
-    const { label, key } = AI_PROVIDER_INFO[provider];
-    return standIn ?? unconfigured<SalesAi>(`${label} (${key})`);
+    const { key } = AI_PROVIDER_INFO[provider];
+    return standIn ?? unconfigured<SalesAi>(KEY_LABELS[key]);
   };
 
   return {
