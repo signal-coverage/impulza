@@ -7,7 +7,7 @@ export function appBaseUrl(env: {
 }): string {
   // A link to localhost would reach a client broken.
   if (env.production && !env.appUrl) {
-    throw new NotConfiguredError("App URL (APP_URL)");
+    throw new NotConfiguredError("App URL");
   }
   return (env.appUrl ?? "http://localhost:3000").replace(/\/+$/, "");
 }

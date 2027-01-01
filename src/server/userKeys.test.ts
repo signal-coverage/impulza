@@ -119,9 +119,9 @@ describe("before the owner does anything", () => {
     });
     const { keys } = await containers.get();
 
-    expect(keys.blocked).toContain("SECRETS_MASTER_KEY is not set");
+    expect(keys.blocked).toContain("master key is not set");
     await expect(keys.save("ANTHROPIC_API_KEY", "sk-value")).rejects.toThrow(
-      "SECRETS_MASTER_KEY is not set",
+      "master key is not set",
     );
   });
 
@@ -155,9 +155,9 @@ describe("before the owner does anything", () => {
   it("says why without a database", async () => {
     const containers = createContainers(envOf(FULL));
     const { keys } = await containers.get();
-    expect(keys.blocked).toContain("DATABASE_URL");
+    expect(keys.blocked).toContain("set up a database");
     await expect(keys.remove("ANTHROPIC_API_KEY")).rejects.toThrow(
-      "DATABASE_URL",
+      "set up a database",
     );
   });
 

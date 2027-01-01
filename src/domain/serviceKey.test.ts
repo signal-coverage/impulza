@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { keyProblem, SERVICE_KEYS } from "@/src/domain/serviceKey";
+import {
+  KEY_LABELS,
+  keyLabel,
+  keyProblem,
+  SERVICE_KEYS,
+} from "@/src/domain/serviceKey";
 
 describe("SERVICE_KEYS", () => {
   // Section 3 of the design: these stay in the deployment.
@@ -21,6 +26,21 @@ describe("SERVICE_KEYS", () => {
     "WHATSAPP_APP_SECRET",
   ])("does not let the app set %s", (name) => {
     expect(SERVICE_KEYS).not.toContain(name);
+  });
+});
+
+describe("what a user reads for a key", () => {
+  it("is a name of its own, never the variable's", () => {
+    const labels = SERVICE_KEYS.map((name) => KEY_LABELS[name]);
+    expect(new Set(labels).size).toBe(SERVICE_KEYS.length);
+    for (const label of labels) {
+      expect(label).not.toMatch(/\b[A-Z0-9]+(_[A-Z0-9]+)+\b/);
+    }
+    expect(keyLabel("ANTHROPIC_API_KEY")).toBe("Anthropic API key");
+  });
+
+  it("says no more of a variable that is not a key", () => {
+    expect(keyLabel("DATABASE_URL")).toBe("Deployment setting");
   });
 });
 

@@ -17,12 +17,10 @@ export function NotAuthorized({
           <code className="break-all text-ink">{userId}</code>.
         </p>
         <p className="text-sm text-soft">
-          If this panel is yours, add this line to .env.local (or your hosting
-          provider&apos;s environment variables) and restart the server:
+          If this panel is yours, set this id as the owner user id in .env.local
+          (or your hosting provider&apos;s environment variables) and restart
+          the server. The README gives the variable&apos;s name.
         </p>
-        <code className="rounded-lg bg-paper px-3 py-2 text-xs break-all">
-          {`OWNER_CLERK_USER_ID=${userId}`}
-        </code>
         {children}
       </section>
     </AuthScreen>

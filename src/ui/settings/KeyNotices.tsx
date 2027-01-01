@@ -1,3 +1,4 @@
+import { keyLabel } from "@/src/domain/serviceKey";
 import type { ServiceStatus } from "@/src/server/env";
 import { Notices } from "@/src/ui/Notices";
 
@@ -12,14 +13,14 @@ export function KeyNotices({
   const unreadable = services
     .flatMap(({ variables, optional }) => [...variables, ...optional])
     .filter(({ app }) => app?.problem === "UNREADABLE")
-    .map(({ name }) => name);
+    .map(({ name }) => keyLabel(name));
 
   return (
     <Notices
       notice={blocked}
       error={
         unreadable.length > 0
-          ? `Cannot be read with this SECRETS_MASTER_KEY, so not used: ${unreadable.join(", ")}. Restore the key it was saved with, or type these again.`
+          ? `Cannot be read with this master key, so not used: ${unreadable.join(", ")}. Restore the master key they were saved with, or type them again.`
           : null
       }
     />

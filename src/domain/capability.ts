@@ -2,7 +2,7 @@
  * What the app can do with a user's keys and the deployment's WhatsApp, and how
  * to say that one of those is turned off for lack of them.
  */
-import { SERVICE_KEYS } from "@/src/domain/serviceKey";
+import { keyLabel, SERVICE_KEYS } from "@/src/domain/serviceKey";
 
 export const CAPABILITIES = [
   "search",
@@ -44,10 +44,12 @@ export function missingText(capability: Capability, names: string[]) {
   const theirs = setByDeployment(names);
   const why =
     theirs.length === 0
-      ? `add ${list(names)}`
+      ? `add ${list(names.map(keyLabel))}`
       : theirs.some((name) => name.startsWith("WHATSAPP_"))
         ? "WhatsApp is not set up in this deployment"
-        : `the deployment has no ${list(theirs)}`;
+        : theirs.includes("DATABASE_URL")
+          ? "the deployment has no database"
+          : "the deployment is not set up for it";
   return `${OFF[capability]}: ${why}`;
 }
 

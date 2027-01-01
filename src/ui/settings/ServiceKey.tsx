@@ -3,7 +3,7 @@
 import { Button } from "@heroui/react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import type { ServiceKey } from "@/src/domain/serviceKey";
+import { KEY_LABELS, type ServiceKey } from "@/src/domain/serviceKey";
 import type { VariableStatus } from "@/src/server/env";
 import { ConfirmDialog } from "@/src/ui/ConfirmDialog";
 import { Notices } from "@/src/ui/Notices";
@@ -43,6 +43,7 @@ export function ServiceKeyLine({
   setup?: { required: boolean; hint: string };
 }) {
   const name = variable.name as ServiceKey;
+  const label = KEY_LABELS[name];
   const trpc = useTRPC();
   const save = useMutation(trpc.keys.save.mutationOptions());
   const remove = useMutation(trpc.keys.remove.mutationOptions());
@@ -63,7 +64,9 @@ export function ServiceKeyLine({
   return (
     <li data-key={name} className="grid gap-2 rounded-lg bg-paper px-3 py-1.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <code className="mr-auto text-xs break-all">{name}</code>{" "}
+        <span className="mr-auto text-xs font-medium wrap-anywhere">
+          {label}
+        </span>{" "}
         {setup && (
           <span
             className={`rounded-full border px-2 text-xs ${setup.required ? "border-ink font-medium" : "border-line text-soft"}`}
@@ -83,7 +86,7 @@ export function ServiceKeyLine({
               variant="outline"
               className="rounded-lg bg-white"
               isDisabled={blocked !== null}
-              aria-label={`Replace ${name}`}
+              aria-label={`Replace ${label}`}
               onPress={() => {
                 remove.reset();
                 setEditing(true);
@@ -95,7 +98,7 @@ export function ServiceKeyLine({
               size="sm"
               variant="tertiary"
               className="rounded-lg"
-              aria-label={`Remove ${name}`}
+              aria-label={`Remove ${label}`}
               onPress={() => {
                 remove.reset();
                 setRemoving(true);
@@ -121,7 +124,7 @@ export function ServiceKeyLine({
       <Notices error={save.error?.message ?? remove.error?.message} />
       <ConfirmDialog
         isOpen={removing}
-        heading={`Remove ${name}?`}
+        heading={`Remove ${label}?`}
         confirmLabel="Remove"
         danger
         pending={remove.isPending}
@@ -132,7 +135,7 @@ export function ServiceKeyLine({
       >
         <p>
           The saved value is deleted and cannot be shown or recovered. If the
-          deployment has this variable, that one is used instead.
+          deployment has its own, that one is used instead.
         </p>
       </ConfirmDialog>
     </li>
