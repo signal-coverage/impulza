@@ -1,0 +1,13 @@
+diff --git a/dist/index.js b/dist/index.js
+index f15d3020de288a98c49a1c65565f916b0c6972a3..0aaf3c9aebe45f11a14b3487f06072475509c827 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -213,7 +213,7 @@ function transformLocatorJsComponents(babel) {
+                     const insertCode = `(() => {
+             if (typeof window !== "undefined") {
+               window.__LOCATOR_DATA__ = window.__LOCATOR_DATA__ || {};
+-              window.__LOCATOR_DATA__["${createFullPath(fileStorage)}"] = ${dataCode};
++              window.__LOCATOR_DATA__[${JSON.stringify(createFullPath(fileStorage))}] = ${dataCode};
+             }
+           })()`;
+                     // `function __bindLocatorExpression(id) {

@@ -8,6 +8,16 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   turbopack: {
     rules: {
+      // LocatorJS marks each element with its source: our components, in dev.
+      "**/*.{tsx,jsx}": {
+        condition: { all: [{ not: "foreign" }, "development"] },
+        loaders: [
+          {
+            loader: "@locator/webpack-loader",
+            options: { env: "development" },
+          },
+        ],
+      },
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
