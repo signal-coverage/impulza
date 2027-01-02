@@ -17,13 +17,13 @@ export function WhatsAppButton({ number }: { number: string }) {
       rel="noopener noreferrer"
       aria-label="Escribile a Zoe por WhatsApp"
       title="Escribile a Zoe por WhatsApp"
-      className="press fixed right-4 bottom-4 z-30 grid size-14 place-items-center rounded-full bg-[#25d366] text-white shadow-lg"
+      className="press fixed right-16 bottom-12 z-30 grid size-18 place-items-center rounded-full bg-[#25d366] text-white shadow-lg"
     >
       <svg
         aria-hidden
         viewBox="0 0 24 24"
         fill="currentColor"
-        className="size-8"
+        className="size-9"
       >
         <path d={LOGO} />
       </svg>

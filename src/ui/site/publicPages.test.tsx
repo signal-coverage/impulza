@@ -63,7 +63,7 @@ describe("the WhatsApp button", () => {
     const floating = html.match(
       /<a[^>]*aria-label="Escribile a Zoe por WhatsApp"[^>]*>(.*?)<\/a>/,
     );
-    expect(floating?.[0]).toMatch(/fixed[^"]*size-14[^"]*rounded-full/);
+    expect(floating?.[0]).toMatch(/fixed[^"]*size-18[^"]*rounded-full/);
     expect(floating?.[0]).toContain("bg-[#25d366]");
     expect(textOf(floating?.[1] ?? "x").trim()).toBe("");
     expect(textOf(html)).toContain("Empezamos por WhatsApp");
