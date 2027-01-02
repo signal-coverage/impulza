@@ -4,6 +4,7 @@ import { Button, Skeleton, Toolbar } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
 import { NO_FILTERS, type Filters } from "@/src/domain/pipeline";
 import { FilterSelect } from "@/src/ui/pipeline/FilterSelect";
+import { FindButton } from "@/src/ui/pipeline/PageActions";
 import type { FilterOptions } from "@/src/ui/pipeline/TopBar";
 import { asOptions, filterChoices, OFFERS } from "@/src/ui/pipeline/view";
 import { useTRPC } from "@/src/ui/trpc";
@@ -14,6 +15,8 @@ export function BusinessToolbar({
   loading,
   filters,
   onFilters,
+  onFind,
+  finding,
 }: {
   /** What the businesses have. */
   options: FilterOptions;
@@ -21,6 +24,8 @@ export function BusinessToolbar({
   loading: boolean;
   filters: Filters;
   onFilters: (filters: Filters) => void;
+  onFind: () => void;
+  finding: boolean;
 }) {
   const trpc = useTRPC();
   const targets = useQuery(trpc.targets.list.queryOptions());
@@ -31,7 +36,7 @@ export function BusinessToolbar({
     <Toolbar
       aria-label="Filters"
       aria-busy={loading || undefined}
-      className="grid w-full min-w-0 grid-flow-row grid-cols-2 items-end gap-2 rounded-xl bg-paper p-3 sm:grid-cols-[repeat(3,minmax(0,12rem))_auto] sm:justify-start sm:gap-3"
+      className="grid w-full min-w-0 grid-flow-row grid-cols-2 items-end gap-2 rounded-xl bg-paper p-3 sm:grid-cols-[repeat(3,minmax(0,12rem))_auto_1fr] sm:gap-3"
     >
       {loading ? (
         <>
@@ -87,6 +92,9 @@ export function BusinessToolbar({
           </Button>
         </>
       )}
+      <div className="col-span-full flex flex-wrap items-center justify-end gap-2 sm:col-span-1 sm:col-start-5">
+        <FindButton onFind={onFind} finding={finding} />
+      </div>
     </Toolbar>
   );
 }

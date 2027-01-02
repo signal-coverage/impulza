@@ -60,6 +60,8 @@ function render({
           loading={loading}
           filters={filters}
           onFilters={() => {}}
+          onFind={() => {}}
+          finding={false}
         />
       </TRPCProvider>
     </QueryClientProvider>,
@@ -185,6 +187,14 @@ describe("the filters of the list", () => {
     expect(html).toMatch(
       /role="toolbar"[^>]*aria-label="Filters"|aria-label="Filters"[^>]*role="toolbar"/,
     );
+  });
+
+  it("hold the search for new businesses, even while loading", () => {
+    for (const loading of [false, true]) {
+      const html = render({ targets: queue, loading });
+      const toolbar = html.slice(html.indexOf('role="toolbar"'));
+      expect(button(toolbar, "Find businesses")).not.toBe("");
+    }
   });
 
   it("offer the categories and zones of businesses and targets", () => {

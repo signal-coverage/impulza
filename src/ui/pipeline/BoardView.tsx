@@ -42,8 +42,6 @@ export function BoardView() {
             setAsked(null);
             data.setSort(sort);
           }}
-          onFind={data.find}
-          finding={data.finding}
           updating={data.updating}
         />
         <Notices notice={data.notice} error={data.error} />

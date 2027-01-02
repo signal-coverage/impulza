@@ -41,7 +41,7 @@ describe("the dashboard pages", () => {
   it("has the columns on the board, without the summary", () => {
     const html = render(<BoardRoute />);
     expect(html).toMatch(/<h1[^>]*>Board<\/h1>/);
-    expect(html).toContain("Find businesses");
+    expect(html).not.toContain("Find businesses");
     expect(html).toContain('aria-label="Search by business name"');
     for (const { title } of COLUMNS) expect(html).toContain(title);
     expect(html).not.toContain("Loading the summary");

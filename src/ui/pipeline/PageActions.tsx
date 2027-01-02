@@ -77,8 +77,8 @@ export const OwnerMenu = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
   ? SignedInOwnerMenu
   : OwnerDropdown;
 
-/** The owner's menu and the search for new businesses. */
-export function PageActions({
+/** Searches the next target, or says which keys it still needs. */
+export function FindButton({
   onFind,
   finding,
 }: {
@@ -87,8 +87,7 @@ export function PageActions({
 }) {
   const search = useMissing()("search");
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      <OwnerMenu />
+    <>
       <PendingButton
         variant="primary"
         className="rounded-lg"
@@ -100,6 +99,6 @@ export function PageActions({
         {finding ? "Searching..." : "Find businesses"}
       </PendingButton>
       <MissingKeys capability="search" names={search} />
-    </div>
+    </>
   );
 }

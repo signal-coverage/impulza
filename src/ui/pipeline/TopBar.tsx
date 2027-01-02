@@ -4,7 +4,7 @@ import { Button, Dropdown, Popover, SearchField, Spinner } from "@heroui/react";
 import { FilterIcon, SortIcon } from "@/src/ui/icons";
 import { NO_FILTERS, type Filters, type Sort } from "@/src/domain/pipeline";
 import { FilterSelect } from "@/src/ui/pipeline/FilterSelect";
-import { PageActions } from "@/src/ui/pipeline/PageActions";
+import { OwnerMenu } from "@/src/ui/pipeline/PageActions";
 import { asOptions, OFFERS, SORTS } from "@/src/ui/pipeline/view";
 
 /** What the filters can choose from. */
@@ -76,8 +76,6 @@ export function TopBar({
   onFilters,
   sort,
   onSort,
-  onFind,
-  finding,
   updating,
 }: {
   /** Of the filters menu. Absent where the page has its filters elsewhere. */
@@ -86,8 +84,6 @@ export function TopBar({
   onFilters: (filters: Filters) => void;
   sort: Sort;
   onSort: (sort: Sort) => void;
-  onFind: () => void;
-  finding: boolean;
   /** The list on screen is about to change. */
   updating: boolean;
 }) {
@@ -146,7 +142,7 @@ export function TopBar({
       {options && (
         <FilterMenu options={options} filters={filters} onChange={onFilters} />
       )}
-      <PageActions onFind={onFind} finding={finding} />
+      <OwnerMenu />
     </header>
   );
 }
