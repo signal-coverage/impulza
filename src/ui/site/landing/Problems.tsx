@@ -1,7 +1,7 @@
 import Image, { type StaticImageData } from "next/image";
 import { Display, order } from "@/src/ui/site/landing/Display";
 import { LineIcon, type IconName } from "@/src/ui/site/landing/Icons";
-import cafe from "@/src/ui/site/photos/cafe-phone-call.jpg";
+import bakery from "@/src/ui/site/photos/bakery-sale.jpg";
 import terrace from "@/src/ui/site/photos/coffee-terrace.jpg";
 import drinks from "@/src/ui/site/photos/drinks-on-table.jpg";
 import shop from "@/src/ui/site/photos/grocery-shop.jpg";
@@ -46,10 +46,11 @@ const COLLAGE: {
   },
   {
     area: "low",
-    photo: cafe,
-    alt: "A person smiling during a phone call at a café table with a laptop",
-    travel: 55,
-    sizes: "(min-width: 48rem) 22vw, 45vw",
+    photo: bakery,
+    alt: "A person handing bread across a bakery counter to another person in an apron",
+    // Close to the wide photo above it: more would drift them into each other.
+    travel: 20,
+    sizes: "(min-width: 48rem) 48vw, 95vw",
   },
 ];
 

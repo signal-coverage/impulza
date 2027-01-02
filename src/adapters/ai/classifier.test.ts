@@ -50,6 +50,13 @@ describe("createClassifier", () => {
     expect(instructions).toMatch(/whether[^.]*person or a bot[^]*OTHER/i);
   });
 
+  it("keeps questions about the additional services with Zoe", async () => {
+    const model = answering('{"result":"OTHER"}');
+    await createClassifier(model)("hola");
+    const [system] = model.doGenerateCalls[0].prompt;
+    expect(system.content).toMatch(/OTHER:[^\n]*domain[^\n]*menu[^\n]*QR/i);
+  });
+
   it("caps the output it may be billed for", async () => {
     const model = answering('{"result":"OTHER"}');
     await createClassifier(model)("hola");

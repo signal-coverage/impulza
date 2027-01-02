@@ -43,7 +43,7 @@ test("walks from the landing page to the policy, with no way into the panel", as
   await test.step("the example changes with the trade", async () => {
     const figure = page.getByRole("figure");
     await expect(figure.getByText("Facturas")).toBeVisible();
-    await figure.getByText("Florería", { exact: true }).click();
+    await figure.locator("label", { hasText: "Florería" }).click();
     await expect(figure.getByText("Ramos")).toBeVisible();
     await expect(figure.getByText("Facturas")).toBeHidden();
   });
@@ -186,6 +186,60 @@ test("fits the menu to the section being read", async ({ page }) => {
   await expect(menu.locator("[aria-current]")).toHaveText("Cómo funciona");
 });
 
+// What slides or wipes into view has its photo by the time it does.
+for (const [device, viewport] of [
+  ["a computer", { width: 1440, height: 900 }],
+  ["a phone", { width: 360, height: 740 }],
+] as const) {
+  test(`has the photos before they are reached, on ${device}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect(
+      page.locator('[data-reveal-state="waiting"]').first(),
+    ).toBeAttached();
+    for (const selector of [
+      'ol[aria-label="Pasos"] li:nth-child(3) img',
+      'ol[aria-label="Pasos"] li:nth-child(4) img',
+      'ul[aria-label="Fotos"] li:last-child img',
+    ]) {
+      const photo = page.locator(selector);
+      // Just below the screen.
+      await photo.evaluate((element) => {
+        const row = element.closest(".step-shots, .marquee")!;
+        const top = row.getBoundingClientRect().top + window.scrollY;
+        window.scrollTo({
+          top: top - window.innerHeight - 50,
+          behavior: "instant",
+        });
+      });
+      await expect
+        .poll(
+          () =>
+            photo.evaluate(
+              (element: HTMLImageElement) =>
+                element.complete && element.naturalWidth > 0,
+            ),
+          { timeout: 15_000, message: selector },
+        )
+        .toBe(true);
+    }
+  });
+}
+
+test("keeps the photos going under the pointer", async ({ page }) => {
+  await page.goto("/");
+  const track = (strip: string) => page.locator(`${strip} .marquee-track`);
+  const stateOf = (element: Element) =>
+    getComputedStyle(element).animationPlayState;
+
+  await page.locator(".marquee:has(.tile)").hover();
+  expect(await track(".marquee:has(.tile)").evaluate(stateOf)).toBe("running");
+  await page.locator(".marquee-pauses").hover();
+  expect(await track(".marquee-pauses").evaluate(stateOf)).toBe("paused");
+});
+
 /** Nothing on the page is hidden waiting for a scroll or a script. */
 const expectAllVisible = async (page: Page) => {
   await expect(page.locator("[data-reveal-state]")).toHaveCount(0);
@@ -223,9 +277,9 @@ test.describe("with JavaScript off", () => {
   test("shows the whole landing page", async ({ page }) => {
     await page.goto("/");
     await expectAllVisible(page);
-    // The buttons that need a script are not offered.
-    await expect(
-      page.getByRole("button", { name: "Ver las siguientes" }),
-    ).toBeHidden();
+    // The example chat changes with no script.
+    const figure = page.getByRole("figure");
+    await figure.locator("label", { hasText: "Florería" }).click();
+    await expect(figure.getByText("Ramos")).toBeVisible();
   });
 });

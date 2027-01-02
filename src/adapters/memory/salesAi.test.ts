@@ -15,6 +15,7 @@ const tools = () => ({
   saveBusinessData: vi.fn(async () => ""),
   renderPreview: vi.fn(async () => ""),
   createPaymentLink: vi.fn(async () => ""),
+  quoteService: vi.fn(async () => ""),
   markOptOut: vi.fn(async () => ""),
   handoff: vi.fn(async () => ""),
 });
@@ -26,6 +27,8 @@ async function reply(text: string, overrides: Partial<Business> = {}) {
     history: [{ ...inbound("b1", NOW), body: text }],
     priceArs: 1,
     findings: [],
+    clientWroteFirst: false,
+    style: "balanced" as const,
     tools: agentTools,
   });
   return { answer, tools: agentTools };
@@ -74,7 +77,9 @@ describe("fake sales AI", () => {
     });
     expect(called.createPaymentLink).toHaveBeenCalled();
     expect(called.renderPreview).not.toHaveBeenCalled();
-    expect(answer).toBe("¡Excelente! Te paso el enlace de pago. Zoe, de Impulza");
+    expect(answer).toBe(
+      "¡Excelente! Te paso el enlace de pago. Zoe, de Impulza",
+    );
   });
 
   it.each(["ana@example.com", "sin mail"])(
@@ -89,6 +94,8 @@ describe("fake sales AI", () => {
         ],
         priceArs: 1,
         findings: [],
+        clientWroteFirst: false,
+        style: "balanced" as const,
         tools: called,
       });
       expect(called.createPaymentLink).toHaveBeenCalled();
@@ -100,7 +107,9 @@ describe("fake sales AI", () => {
       state: "PREVIEW_SENT",
     });
     expect(called.createPaymentLink).not.toHaveBeenCalled();
-    expect(answer).toBe("¿Qué te gustaría cambiar de la muestra? Zoe, de Impulza");
+    expect(answer).toBe(
+      "¿Qué te gustaría cambiar de la muestra? Zoe, de Impulza",
+    );
   });
 });
 
@@ -112,6 +121,8 @@ describe("fake sales AI with invented listings", () => {
       history: [],
       priceArs: null,
       findings: [],
+      clientWroteFirst: false,
+      style: "balanced" as const,
       tools: agentTools,
     });
     expect(agentTools.saveBusinessData).toHaveBeenCalledWith(

@@ -10,6 +10,7 @@ import {
   SECONDARY_BUTTON,
   SECTION,
 } from "@/src/ui/site/styles";
+import { whatsappHref } from "@/src/ui/site/WhatsApp";
 
 /** A round seal that keeps turning. It repeats what the page says below. */
 function Seal() {
@@ -73,6 +74,16 @@ export function Hero({ contact }: { contact: PublicContact }) {
           className="hero-follow mt-7 flex flex-wrap items-center gap-3"
           style={order(1)}
         >
+          {contact.whatsapp && (
+            <a
+              href={whatsappHref(contact.whatsapp)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={SECONDARY_BUTTON}
+            >
+              Escribile a Zoe por WhatsApp
+            </a>
+          )}
           <a href="#how-it-works" className={PRIMARY_BUTTON}>
             Ver cómo funciona
             <span className={PRIMARY_KNOB}>

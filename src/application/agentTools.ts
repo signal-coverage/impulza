@@ -18,6 +18,7 @@ import type { Clock } from "@/src/ports/clock";
 import type { Payments } from "@/src/ports/payments";
 import type { AgentTools } from "@/src/ports/salesAi";
 import type { Store } from "@/src/ports/store";
+import { isInbound, UNKNOWN_CATEGORY } from "@/src/domain/inbound";
 
 interface Deps {
   store: Store;
@@ -37,6 +38,8 @@ export interface ToolsResult {
   optedOut: boolean;
   /** The reply must be our question for the client's email, and no link. */
   askEmail: boolean;
+  /** The reply must be our message about an additional service. */
+  askedQuote: boolean;
 }
 
 const TEXT_LIMITS = {
@@ -75,7 +78,8 @@ const siteDataOf = (business: Business, name: string): SiteData => ({
   whatsapp: business.phone ?? "",
   ...business.siteData,
   name,
-  category: business.category,
+  // The placeholder of a client who has not said it is not site copy.
+  category: business.category === UNKNOWN_CATEGORY ? "" : business.category,
 });
 
 export function createAgentTools(
@@ -89,6 +93,7 @@ export function createAgentTools(
     handedOff: false,
     optedOut: false,
     askEmail: false,
+    askedQuote: false,
   };
 
   const current = async () => {
@@ -122,8 +127,14 @@ export function createAgentTools(
   const tools: AgentTools = {
     async saveBusinessData(patch) {
       const business = await current();
+      // What a search knows is left alone: only a client who wrote first
+      // is the source of their own kind of business and zone.
+      const category = patch.category?.trim().slice(0, 80);
+      const zone = patch.zone?.trim().slice(0, 80);
       await store.updateBusiness(businessId, {
         siteData: { ...business.siteData, ...cleanPatch(patch) },
+        ...(isInbound(business) && category ? { category } : {}),
+        ...(isInbound(business) && zone ? { zone } : {}),
       });
       return "Saved.";
     },
@@ -197,6 +208,12 @@ export function createAgentTools(
     },
 
     handoff,
+
+    // The handoff waits until our message has gone out.
+    async quoteService() {
+      made.askedQuote = true;
+      return "We are telling the client it is quoted separately, in our own message, and passing the chat to the owner. Do not answer.";
+    },
   };
 
   return { tools, result: () => ({ ...made }) };

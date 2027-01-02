@@ -1,3 +1,4 @@
+import { SERVICE_QUOTE_REPLY } from "@/src/domain/services";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFakeAuditor,
@@ -104,6 +105,8 @@ describe("access", () => {
       () => api.business.remove({ id: "a", confirm: true }),
       () => api.settings.get(),
       () => api.settings.update({ paused: false }),
+      () => api.zoe.get(),
+      () => api.zoe.update({ replyStyle: "direct" }),
       () => api.keys.save({ name: "ANTHROPIC_API_KEY", value: "sk" }),
       () => api.keys.remove({ name: "ANTHROPIC_API_KEY" }),
       () => api.targets.list(),
@@ -475,6 +478,8 @@ describe("settings", () => {
       followUpEnabled: false,
       templates: {},
       aiProvider: "anthropic",
+      quoteMessage: null,
+      replyStyle: "balanced",
     });
     await api.settings.update({ testRecipient: null, priceLandingArs: null });
     expect((await api.settings.get()).settings).toMatchObject({
@@ -954,6 +959,14 @@ describe("templates of a number everyone shares", () => {
     expect((await guest.templates.get()).available).toEqual(before);
   });
 
+  it("leave Zoe's message and style to the owner", async () => {
+    const guest = as("guest");
+    expect(await guest.zoe.get()).toMatchObject({ editable: false });
+    await expect(
+      guest.zoe.update({ replyStyle: "direct" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   it("are chosen by any user", async () => {
     const guest = as("guest");
     const short = { name: "impulza_presentacion_corta", language: "es_AR" };
@@ -1197,5 +1210,53 @@ describe("without the keys something needs", () => {
     await api.settings.update({ dailyCap: 5, aiProvider: "openai" });
     await api.templates.choose({ purpose: "FIRST", template: null });
     expect((await store.getSettings()).dailyCap).toBe(5);
+  });
+});
+
+describe("zoe", () => {
+  it("starts with our message and the balanced style", async () => {
+    const { api } = setup();
+    expect(await api.zoe.get()).toEqual({
+      quoteMessage: SERVICE_QUOTE_REPLY,
+      defaultMessage: SERVICE_QUOTE_REPLY,
+      replyStyle: "balanced",
+      editable: true,
+    });
+  });
+
+  it("keeps the owner's message and style", async () => {
+    const { api, store } = setup();
+    await api.zoe.update({
+      quoteMessage: "  Eso va aparte. ",
+      replyStyle: "direct",
+    });
+    expect(await api.zoe.get()).toMatchObject({
+      quoteMessage: "Eso va aparte.",
+      replyStyle: "direct",
+    });
+    // Our own text is not stored, so a later change to it applies.
+    await api.zoe.update({ quoteMessage: SERVICE_QUOTE_REPLY });
+    expect((await store.getSettings()).quoteMessage).toBeNull();
+    await api.zoe.update({ quoteMessage: "Otro." });
+    await api.zoe.update({ quoteMessage: null });
+    expect((await store.getSettings()).quoteMessage).toBeNull();
+  });
+
+  it.each(["", "   ", "a".repeat(601)])(
+    "rejects a message of %j",
+    async (quoteMessage) => {
+      const { api } = setup();
+      await expect(api.zoe.update({ quoteMessage })).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+    },
+  );
+
+  it("cannot be changed through the general settings", async () => {
+    const { api, store } = setup();
+    await api.settings.update({
+      quoteMessage: "x",
+    } as Parameters<typeof api.settings.update>[0]);
+    expect((await store.getSettings()).quoteMessage).toBeNull();
   });
 });

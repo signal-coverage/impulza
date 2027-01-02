@@ -1,0 +1,122 @@
+[
+  {
+    "id": "column.public.Settings.quoteMessage",
+    "label": "Add column \"quoteMessage\" to \"Settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "quoteMessage",
+        "table": "Settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"quoteMessage\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "quoteMessage"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"quoteMessage\" on \"Settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"quoteMessage\"",
+        "sql": "ALTER TABLE \"public\".\"Settings\" ADD COLUMN \"quoteMessage\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"quoteMessage\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "quoteMessage"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"quoteMessage\" on \"Settings\""
+        }
+      },
+      {
+        "description": "verify column \"quoteMessage\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "quoteMessage",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Settings.replyStyle",
+    "label": "Add column \"replyStyle\" to \"Settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "replyStyle",
+        "table": "Settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"replyStyle\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "replyStyle"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"replyStyle\" on \"Settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"replyStyle\"",
+        "sql": "ALTER TABLE \"public\".\"Settings\" ADD COLUMN \"replyStyle\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"replyStyle\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "replyStyle"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"replyStyle\" on \"Settings\""
+        }
+      },
+      {
+        "description": "verify column \"replyStyle\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Settings",
+          "replyStyle",
+          "text"
+        ]
+      }
+    ]
+  }
+]

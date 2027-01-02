@@ -23,6 +23,12 @@ import { DESIGN_IDS } from "@/src/domain/design";
 import { normalizeArPhone } from "@/src/domain/phone";
 import { NO_FILTERS, PAGE_SIZE, SHOWS, SORT_IDS } from "@/src/domain/pipeline";
 import { assertTransition } from "@/src/domain/state";
+import { REPLY_STYLES } from "@/src/domain/replyStyle";
+import {
+  MAX_QUOTE_MESSAGE,
+  quoteReply,
+  SERVICE_QUOTE_REPLY,
+} from "@/src/domain/services";
 import { TEMPLATE_CATEGORIES } from "@/src/domain/template";
 import { OWNER_USER_ID } from "@/src/domain/user";
 import { keyProblem, SERVICE_KEYS } from "@/src/domain/serviceKey";
@@ -75,6 +81,22 @@ const keyValue = z
     const problem = keyProblem(name, value);
     if (problem) ctx.addIssue({ code: "custom", message: problem });
   });
+
+const zoePatch = z
+  .object({
+    /** Null goes back to our own text. */
+    quoteMessage: z
+      .string()
+      .trim()
+      .min(1, "Enter a message")
+      .max(
+        MAX_QUOTE_MESSAGE,
+        `The message cannot exceed ${MAX_QUOTE_MESSAGE} characters`,
+      )
+      .nullable(),
+    replyStyle: z.enum(REPLY_STYLES),
+  })
+  .partial();
 
 const templateChoice = z.object({
   purpose: z.enum(["FIRST", "FOLLOW_UP", "RESUME"]),
@@ -348,6 +370,35 @@ export const appRouter = router({
         }
         return ctx.container.store.updateSettings(input);
       }),
+  }),
+
+  /** What Zoe writes, on the one number everyone shares. */
+  zoe: router({
+    get: ownerProcedure.query(async ({ ctx }) => {
+      const { store, userId } = ctx.container;
+      const { quoteMessage, replyStyle } = await store.getSettings();
+      return {
+        quoteMessage: quoteReply(quoteMessage),
+        defaultMessage: SERVICE_QUOTE_REPLY,
+        replyStyle,
+        editable: userId === OWNER_USER_ID,
+      };
+    }),
+    update: ownerProcedure.input(zoePatch).mutation(async ({ ctx, input }) => {
+      if (ctx.container.userId !== OWNER_USER_ID) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message:
+            "Only the owner can change how Zoe writes: every user writes from the same WhatsApp number.",
+        });
+      }
+      const { quoteMessage } = input;
+      await ctx.container.store.updateSettings({
+        ...input,
+        // Our own text is not stored, so a later change to it applies.
+        ...(quoteMessage === SERVICE_QUOTE_REPLY ? { quoteMessage: null } : {}),
+      });
+    }),
   }),
 
   /** Write only: nothing here or elsewhere sends a value back. */

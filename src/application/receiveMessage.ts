@@ -1,6 +1,11 @@
 import type { OwnerAlerts } from "@/src/application/ownerAlerts";
 import { DAY_MS } from "@/src/domain/aiLimits";
 import { asksForDeletion, asksToStop } from "@/src/domain/deletionRequest";
+import {
+  inboundPlaceId,
+  UNKNOWN_CATEGORY,
+  UNKNOWN_ZONE,
+} from "@/src/domain/inbound";
 import { isOptOutText } from "@/src/domain/optOut";
 import { answersNoToEmail } from "@/src/domain/payerEmail";
 import { senderPhone } from "@/src/domain/sender";
@@ -31,6 +36,31 @@ async function lastMessaged(store: Store): Promise<Business | null> {
   const outbound = await store.listMessages({ direction: "OUT" });
   const last = outbound.filter((m) => m.status !== "FAILED").at(-1);
   return last ? store.getBusiness(last.businessId) : null;
+}
+
+/**
+ * A lead for a number we never wrote to. Its placeId comes from the number, so
+ * simultaneous first messages end in one.
+ */
+async function leadFor(
+  store: Store,
+  phone: string,
+  now: Date,
+): Promise<Business | null> {
+  const placeId = inboundPlaceId(phone);
+  const created = await store.insertBusiness({
+    placeId,
+    state: "REPLIED",
+    offer: "LANDING",
+    category: UNKNOWN_CATEGORY,
+    zone: UNKNOWN_ZONE,
+    phone,
+    siteData: null,
+    handoff: false,
+    contactedAt: null,
+    createdAt: now,
+  });
+  return created ?? store.findBusinessByPlaceId(placeId);
 }
 
 /** A bare "no" to our email question is an answer, not an opt-out. */
@@ -98,8 +128,9 @@ async function flagDeletion(
 }
 
 /**
- * Records a client message. Returns null when it was already recorded or does
- * not belong to a business. It never sends anything.
+ * Records a client message, adding whoever writes for the first time. Returns
+ * null when it was already recorded, or when a number we do not know asks to be
+ * left alone or opted out before. It never sends anything.
  */
 export async function receiveMessage(
   deps: { store: Store; clock: Clock; alerts?: OwnerAlerts },
@@ -113,7 +144,7 @@ export async function receiveMessage(
   const phone = senderPhone(inbound.from);
   const deletion = asksForDeletion(body);
   const { testRecipient } = await store.getSettings();
-  const business =
+  const known =
     phone === testRecipient
       ? await lastMessaged(store)
       : await store.findBusinessByPhone(phone);
@@ -121,16 +152,19 @@ export async function receiveMessage(
   const optOut =
     (kind === "TEXT" &&
       isOptOutText(body) &&
-      !(await answersOurQuestion(store, business, body))) ||
+      !(await answersOurQuestion(store, known, body))) ||
     (deletion && asksToStop(body));
 
   // Recorded first and idempotent: a redelivery cannot lose an opt-out.
   if (optOut) {
     await store.addOptOut({
-      phone: business?.phone ?? phone,
+      phone: known?.phone ?? phone,
       createdAt: now,
     });
   }
+  const mayJoin =
+    !known && !optOut && !deletion && !(await store.isOptedOut(phone));
+  const business = known ?? (mayJoin ? await leadFor(store, phone, now) : null);
   if (!business) return null;
   await applyState(store, business, optOut);
 

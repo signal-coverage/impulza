@@ -23,8 +23,9 @@ Meta's business verification expects the site to show who is behind it. Set thes
 | `PUBLIC_LEGAL_NAME` | The responsible party. Use the name Meta will check against your documents |
 | `PUBLIC_CONTACT_EMAIL` | The contact address, also for privacy requests |
 | `PUBLIC_ADDRESS` | The postal address |
+| `PUBLIC_WHATSAPP_NUMBER` | The "Escribile a Zoe" button. The number clients dial, with country code, such as `+54 9 381 000-0000`. It is the shared number, not its `WHATSAPP_PHONE_NUMBER_ID` |
 
-All three are optional. Without them the pages still read completely, and the way to get in touch is to reply to one of our WhatsApp messages, so nobody we have not messaged can reach us. The pages are prerendered: **the values are read at build time**, so rebuild or redeploy after changing them.
+All are optional. Without them the pages still read completely, and the way to get in touch is to reply to one of our WhatsApp messages. Without a valid `PUBLIC_WHATSAPP_NUMBER` there is no button. The pages are prerendered: **the values are read at build time**, so rebuild or redeploy after changing them.
 
 The privacy policy (`src/ui/site/PrivacyPolicy.tsx`) describes what the code does. When you change what is collected, which provider receives it or how opting out works, update the policy and its date. It has not been reviewed by a lawyer.
 
@@ -129,7 +130,7 @@ Where keys can be saved, the panel opens on a [setup page](docs/multi-user-desig
 | `RESEND_API_KEY` | [Email alerts](#email-alerts) | Optional. Needs both, or no email is sent |
 | `OWNER_NOTIFICATION_EMAIL` | Where alerts go | Optional, see above |
 | `NOTIFICATION_FROM_EMAIL` | Sender of the alerts | Optional, default `onboarding@resend.dev` |
-| `PUBLIC_LEGAL_NAME`, `PUBLIC_CONTACT_EMAIL`, `PUBLIC_ADDRESS` | Contact details on the public website | Optional, read at build time, see [Public website](#public-website) |
+| `PUBLIC_LEGAL_NAME`, `PUBLIC_CONTACT_EMAIL`, `PUBLIC_ADDRESS`, `PUBLIC_WHATSAPP_NUMBER` | Contact details on the public website | Optional, read at build time, see [Public website](#public-website) |
 
 In production a missing service fails loudly; it is never replaced by a fake.
 
@@ -346,7 +347,8 @@ Mercado Pago's documentation lists a notification for chargebacks (`order.charge
 ## Behaviors to know
 
 - **The agent is Zoe**, Impulza's virtual assistant. She signs as "Zoe, de Impulza", never claims to be human and says she is a virtual assistant when asked.
-- **The agent only works on this business's website.** Anything else gets one fixed line, twice a day at most; a third time the chat waits for you. It only answers businesses that got our first message.
+- **The agent only works on this business's website.** Anything else gets one fixed line, twice a day at most; a third time the chat waits for you. It answers any number that writes: one we do not know becomes a lead of the owner, with no daily limit on new ones, so its AI cost has no ceiling. Each chat keeps its own limits. While a test recipient is set, replies go to that number and not to the client.
+- **Zoe's tone and the message for additional services** are the owner's, in Settings > Zoe.
 - **The agent has a ceiling per chat.** Over 80 messages in an hour or 200 in a day from the client, or 30 replies in an hour or 80 in a day, the chat waits for you. Opting out still works. Very long messages and histories are cut before the model reads them (`src/domain/aiLimits.ts`). There is no overall spending limit here: set one in the AI provider's console.
 - **A payment link can stop working.** It lasts 7 days, and Mercado Pago may close it after a rejected payment. When the client says so, the agent asks for a link again and gets a new one for the same order.
 

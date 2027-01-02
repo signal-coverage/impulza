@@ -15,6 +15,8 @@ const siteData = z.object({
   hours: z.string().optional().describe("Opening hours"),
   address: z.string().optional(),
   whatsapp: z.string().optional().describe("Contact number for the site"),
+  category: z.string().optional().describe("Kind of business (rubro)"),
+  zone: z.string().optional().describe("Neighbourhood or city"),
 });
 
 const nothing = z.object({});
@@ -46,6 +48,11 @@ function toolSet(tools: AgentTools) {
       inputSchema: z.object({ reason: z.string() }),
       execute: ({ reason }) => tools.handoff(reason),
     }),
+    quoteService: tool({
+      description: "The client asks for or about an additional service.",
+      inputSchema: nothing,
+      execute: () => tools.quoteService(),
+    }),
   };
 }
 
@@ -55,11 +62,16 @@ export function createSalesReply(model: LanguageModel) {
     history,
     priceArs,
     findings,
+    clientWroteFirst,
+    style,
     tools,
   }: ReplyInput): Promise<string> => {
     const { text, finishReason } = await generateText({
       model,
-      instructions: buildSystemPrompt(business, priceArs, findings),
+      instructions: buildSystemPrompt(business, priceArs, findings, {
+        clientWroteFirst,
+        style,
+      }),
       messages: buildMessages(history, business),
       tools: toolSet(tools),
       stopWhen: isStepCount(MAX_STEPS),

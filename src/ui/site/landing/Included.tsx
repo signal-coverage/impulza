@@ -1,6 +1,11 @@
+import {
+  CardContent,
+  CardDescription,
+  CardRoot,
+  CardTitle,
+} from "@heroui/react";
 import { MAX_PHOTOS } from "@/src/application/clientPhotos";
 import { Display, order } from "@/src/ui/site/landing/Display";
-import { Strip } from "@/src/ui/site/landing/Strip";
 import { SECTION } from "@/src/ui/site/styles";
 
 const COLLECTED = [
@@ -114,21 +119,12 @@ function ZipArt() {
   );
 }
 
+// In the order a client goes through them: the cards are numbered.
 const CARDS = [
   {
-    title: "Lo que hacés, a la vista",
-    text: "Tu nombre, tus servicios, tus horarios, tu dirección y tus fotos.",
-    Art: PageArt,
-  },
-  {
-    title: "Un botón para escribirte",
-    text: "Quien entra a tu página te manda un WhatsApp de un toque.",
-    Art: ButtonArt,
-  },
-  {
-    title: "Se ve bien en el celular",
-    text: "Letras que se leen y botones que se pueden tocar.",
-    Art: PhoneArt,
+    title: "Sin formularios",
+    text: "Se lo contás a Zoe por WhatsApp.",
+    Art: GatheredArt,
   },
   {
     title: "Con tus fotos",
@@ -136,9 +132,19 @@ const CARDS = [
     Art: PhotosArt,
   },
   {
-    title: "Sin formularios",
-    text: "Se lo contás a Zoe por WhatsApp.",
-    Art: GatheredArt,
+    title: "Lo que hacés, a la vista",
+    text: "Tu nombre, tus servicios, tus horarios, tu dirección y tus fotos.",
+    Art: PageArt,
+  },
+  {
+    title: "Se ve bien en el celular",
+    text: "Letras que se leen y botones que se pueden tocar.",
+    Art: PhoneArt,
+  },
+  {
+    title: "Un botón para escribirte",
+    text: "Quien entra a tu página te manda un WhatsApp de un toque.",
+    Art: ButtonArt,
   },
   {
     title: "Los archivos son tuyos",
@@ -156,26 +162,29 @@ export function Included() {
           Una página para mostrar lo que hacés y que te contacten.
         </p>
       </div>
-      <div className="mt-12">
-        <Strip label="Qué incluye tu página">
-          {CARDS.map(({ title, text, Art }, index) => (
-            <li
-              key={title}
-              data-reveal="right"
-              style={order(index)}
-              className="strip-item"
-            >
-              <article className="lift">
-                <Art />
-                <h3 className="display mt-4 border-t border-ink/25 pt-4 text-3xl">
-                  {title}
-                </h3>
-                <p className="mt-2 text-sm text-soft">{text}</p>
-              </article>
-            </li>
-          ))}
-        </Strip>
-      </div>
+      <ol
+        aria-label="Qué incluye tu página"
+        className={`${SECTION} mt-14 grid gap-x-5 gap-y-10 sm:grid-cols-2 lg:grid-cols-3`}
+      >
+        {CARDS.map(({ title, text, Art }, index) => (
+          <li key={title} data-step data-reveal="up" style={order(index % 3)}>
+            <CardRoot variant="transparent" className="lift h-full gap-0 p-0">
+              <Art />
+              <CardContent className="mt-4 border-t border-ink/25 pt-4">
+                <div className="flex items-center gap-3">
+                  <span aria-hidden data-number className="card-number">
+                    {index + 1}
+                  </span>
+                  <CardTitle className="display text-3xl">{title}</CardTitle>
+                </div>
+                <CardDescription className="mt-2 text-sm text-soft">
+                  {text}
+                </CardDescription>
+              </CardContent>
+            </CardRoot>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

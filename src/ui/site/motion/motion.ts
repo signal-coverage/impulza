@@ -43,6 +43,26 @@ export function startReveals<T extends Revealable>(
   };
 }
 
+type Group = {
+  querySelectorAll: (selector: "img") => Iterable<{ loading: string }>;
+};
+
+/**
+ * Asks for each group's photos when the group gets near. The browser would not
+ * do it by itself for those off to the side of a moving strip.
+ */
+export function loadAhead<T extends Group>(
+  groups: T[],
+  watch: Watch<T>,
+): () => void {
+  const watcher = watch((group) => {
+    for (const photo of group.querySelectorAll("img")) photo.loading = "eager";
+    watcher.unobserve(group);
+  });
+  for (const group of groups) watcher.observe(group);
+  return () => watcher.disconnect();
+}
+
 /**
  * How far to move a photo inside its frame: 0 with the frame in the middle of
  * the screen, `travel` pixels either way at the edges.

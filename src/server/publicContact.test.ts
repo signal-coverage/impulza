@@ -20,6 +20,25 @@ describe("publicContact", () => {
     });
   });
 
+  it.each([
+    ["+54 9 381 361-9752", "5493813619752"],
+    ["5493813619752", "5493813619752"],
+  ])("gives the WhatsApp number %j as wa.me takes it", (value, whatsapp) => {
+    const env = readEnv({ PUBLIC_WHATSAPP_NUMBER: value });
+    expect(publicContact(env)).toEqual({ whatsapp });
+  });
+
+  it.each([
+    "",
+    "3813619752",
+    "not a number",
+    "+54 9 381 call me",
+    "1".repeat(16),
+  ])("has no WhatsApp number for %j", (value) => {
+    const env = readEnv({ PUBLIC_WHATSAPP_NUMBER: value });
+    expect(publicContact(env)).toEqual({});
+  });
+
   it("treats blank values as unset and trims the rest", () => {
     const env = readEnv({
       PUBLIC_LEGAL_NAME: "   ",

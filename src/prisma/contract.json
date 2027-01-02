@@ -898,6 +898,20 @@
                   "kind": "scalar"
                 }
               },
+              "quoteMessage": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "replyStyle": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "templates": {
                 "nullable": true,
                 "type": {
@@ -940,6 +954,12 @@
                 },
                 "priceRedesignArs": {
                   "column": "priceRedesignArs"
+                },
+                "quoteMessage": {
+                  "column": "quoteMessage"
+                },
+                "replyStyle": {
+                  "column": "replyStyle"
                 },
                 "templates": {
                   "column": "templates"
@@ -1753,6 +1773,16 @@
                   "dataType": "pg/int8",
                   "nullable": true
                 },
+                "quoteMessage": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "replyStyle": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "templates": {
                   "codecId": "pg/jsonb@1",
                   "dataType": "pg/jsonb",
@@ -1893,7 +1923,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "8fe4339f0fa10f7659183ebf614853095b65ab33a8be44814e5606e6ec86e368"
+    "storageHash": "2034c5025abab6860fa55f1016092b2b5840634c8ad291f0f049dc6567bdd415"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

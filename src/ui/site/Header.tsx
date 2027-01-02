@@ -42,7 +42,7 @@ export function Header() {
     >
       {/* Without scripts the bar cannot tell that it left the top. */}
       <noscript>
-        <style>{`.site-header{background:var(--color-paper)!important}.js-only{display:none!important}`}</style>
+        <style>{`.site-header{background:var(--color-paper)!important}`}</style>
       </noscript>
       <div className="mx-auto grid h-16 max-w-[90rem] grid-cols-[1fr_auto] items-center gap-3 px-4 md:grid-cols-[1fr_auto_1fr] md:px-8">
         <div className="md:order-2">

@@ -7,7 +7,7 @@ import {
 import type { BusinessState } from "@/src/domain/types";
 
 const allowed: Record<BusinessState, BusinessState[]> = {
-  NEW: ["CONTACTED", "UNREACHABLE", "LOST", "OPTED_OUT"],
+  NEW: ["CONTACTED", "UNREACHABLE", "REPLIED", "LOST", "OPTED_OUT"],
   CONTACTED: ["REPLIED", "UNREACHABLE", "LOST", "OPTED_OUT"],
   REPLIED: ["PREVIEW_SENT", "LOST", "OPTED_OUT"],
   PREVIEW_SENT: ["PAID", "LOST", "OPTED_OUT"],

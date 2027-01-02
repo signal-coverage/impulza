@@ -1,5 +1,6 @@
 import type { AiProvider } from "@/src/domain/aiProvider";
 import type { DesignId } from "@/src/domain/design";
+import type { ReplyStyle } from "@/src/domain/replyStyle";
 
 export type BusinessState =
   | "NEW"
@@ -60,11 +61,7 @@ export type MessageDirection = "IN" | "OUT";
 export type MessageAuthor = "CLIENT" | "AGENT" | "OWNER" | "SYSTEM";
 export type MessageKind = "TEMPLATE" | "TEXT" | "IMAGE";
 export type MessageStatus =
-  | "SENDING"
-  | "SENT"
-  | "FAILED"
-  | "RECEIVED"
-  | "HANDLED";
+  "SENDING" | "SENT" | "FAILED" | "RECEIVED" | "HANDLED";
 /** What an approved template is used for. */
 export type TemplatePurpose = "FIRST" | "FOLLOW_UP" | "RESUME";
 
@@ -162,4 +159,7 @@ export interface Settings {
   templates: Partial<Record<TemplatePurpose, TemplateChoice>>;
   /** Who writes Zoe's replies, with the key typed for them. */
   aiProvider: AiProvider;
+  /** The owner's words for a service quoted apart. Null is our own text. */
+  quoteMessage: string | null;
+  replyStyle: ReplyStyle;
 }

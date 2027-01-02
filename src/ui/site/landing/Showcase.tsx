@@ -29,7 +29,8 @@ export function Showcase() {
         <div>
           <Display lines={["Lo tuyo,", "en su", "celular"]} />
           <p data-reveal="up" className="mt-6 max-w-sm text-lg text-white/90">
-            Elegí un rubro y mirá cómo puede quedar la página.
+            Tu cliente entra a tu página, toca el botón y te escribe. Elegí un
+            rubro y mirá un ejemplo.
           </p>
           <p data-reveal="up" className="mt-7">
             <a

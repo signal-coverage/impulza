@@ -56,7 +56,9 @@ export function describeStoreContract(
         expect(saved?.id).toBeTruthy();
         expect(await store.getBusiness(saved!.id)).toEqual(saved);
         expect(await store.findBusinessByPlaceId("p1")).toEqual(saved);
-        expect(await store.findBusinessByPhone("+5491123456789")).toEqual(saved);
+        expect(await store.findBusinessByPhone("+5491123456789")).toEqual(
+          saved,
+        );
       });
 
       it("returns null for a duplicate placeId", async () => {
@@ -158,7 +160,9 @@ export function describeStoreContract(
 
     describe("messages", () => {
       it("returns null for a duplicate externalId", async () => {
-        expect(await store.insertMessage(message("b1", "wamid.1"))).toBeTruthy();
+        expect(
+          await store.insertMessage(message("b1", "wamid.1")),
+        ).toBeTruthy();
         expect(await store.insertMessage(message("b2", "wamid.1"))).toBeNull();
         expect(await store.listMessages()).toHaveLength(1);
       });
@@ -167,7 +171,9 @@ export function describeStoreContract(
         const claimed = await store.insertMessage(message("b1", "claim:b1"));
         await store.updateMessage(claimed!.id, { externalId: null });
         expect(await store.findMessageByExternalId("claim:b1")).toBeNull();
-        expect(await store.insertMessage(message("b1", "claim:b1"))).toBeTruthy();
+        expect(
+          await store.insertMessage(message("b1", "claim:b1")),
+        ).toBeTruthy();
       });
 
       it("keeps the media id of an image", async () => {
@@ -500,6 +506,23 @@ export function describeStoreContract(
         await expect(store.updateBusiness(gone, {})).rejects.toThrow();
       });
 
+      // Their placeId is made of their number, which has to be forgotten.
+      it("keeps nothing of the number of a removed client who wrote first", async () => {
+        const input = business("whatsapp:+5491155550000");
+        const gone = (await store.insertBusiness(input))!;
+        await store.removeBusiness(gone.id);
+        expect(await store.insertBusiness(input)).not.toBeNull();
+      });
+
+      it("keeps what a client who wrote first says about the business", async () => {
+        const [id] = await twoBusinesses();
+        await store.updateBusiness(id, { category: "gym", zone: "Lanús" });
+        expect(await store.getBusiness(id)).toMatchObject({
+          category: "gym",
+          zone: "Lanús",
+        });
+      });
+
       // Otherwise the next search would find it and contact it again.
       it("keeps the placeId of a removed business taken", async () => {
         const [gone] = await twoBusinesses();
@@ -519,7 +542,23 @@ export function describeStoreContract(
           followUpEnabled: false,
           templates: {},
           aiProvider: "anthropic",
+          quoteMessage: null,
+          replyStyle: "balanced",
         });
+      });
+
+      it("keeps the quote message and the reply style", async () => {
+        await store.updateSettings({
+          quoteMessage: "Lo vemos aparte.",
+          replyStyle: "chatty",
+        });
+        await store.updateSettings({ dailyCap: 7 });
+        expect(await store.getSettings()).toMatchObject({
+          quoteMessage: "Lo vemos aparte.",
+          replyStyle: "chatty",
+        });
+        await store.updateSettings({ quoteMessage: null });
+        expect((await store.getSettings()).quoteMessage).toBeNull();
       });
 
       it("keeps the AI provider through later changes", async () => {

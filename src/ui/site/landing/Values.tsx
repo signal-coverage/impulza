@@ -9,7 +9,7 @@ const VALUES = [
   ],
   [
     "Las cosas claras",
-    "Te decimos qué incluye y qué no. Es un solo pago y ves el monto antes de hacerlo.",
+    "Te decimos qué incluye la página y qué se cotiza aparte. Por la página es un solo pago y ves el monto antes de hacerlo.",
   ],
   [
     "En tu página no hay inventos",

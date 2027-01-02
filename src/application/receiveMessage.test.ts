@@ -118,12 +118,15 @@ describe("receiveMessage", () => {
     expect(await deps.store.listMessages()).toHaveLength(1);
   });
 
-  it("ignores a number that is not a business", async () => {
+  it("adds a number it does not know as a client who wrote first", async () => {
     const deps = setup();
-    expect(
-      await receiveMessage(deps, { ...text("Hola"), from: "5491100000009" }),
-    ).toBeNull();
-    expect(await deps.store.listMessages()).toEqual([]);
+    const result = await receiveMessage(deps, {
+      ...text("Hola"),
+      from: "5491100000009",
+    });
+    expect(result).toMatchObject({ reply: true });
+    expect(result?.businessId).not.toBe("b1");
+    expect(await deps.store.listBusinesses()).toHaveLength(2);
   });
 
   it("opts out on an opt-out phrase and asks for no reply", async () => {
@@ -201,9 +204,7 @@ describe("receiveMessage", () => {
   it("records the contact of a reply to a send that never confirmed", async () => {
     const deps = outreach({
       businesses: [business("b1")],
-      messages: [
-        message("b1", { status: "SENDING", createdAt: hoursAgo(2) }),
-      ],
+      messages: [message("b1", { status: "SENDING", createdAt: hoursAgo(2) })],
     });
     await receiveMessage(deps, text("Hola"));
     expect(await deps.store.getBusiness("b1")).toMatchObject({
@@ -308,7 +309,10 @@ describe("a request to delete personal data", () => {
     await receiveMessage(deps, text("borrá mis datos", "b"));
     expect(raised).toEqual([alert]);
 
-    const later = { ...deps, clock: fixedClock(new Date(+NOW + 25 * 3_600_000)) };
+    const later = {
+      ...deps,
+      clock: fixedClock(new Date(+NOW + 25 * 3_600_000)),
+    };
     await receiveMessage(later, text(ASKS, "c"));
     expect(raised).toEqual([alert, alert]);
   });

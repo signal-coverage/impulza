@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import {
   heroShift,
+  loadAhead,
   parallaxShift,
   progressThrough,
   startReveals,
@@ -12,24 +13,32 @@ const all = (selector: string) => [
   ...document.querySelectorAll<HTMLElement>(selector),
 ];
 
-/** Shows each `data-reveal` element as it scrolls into view. */
-function reveals() {
-  if (!("IntersectionObserver" in window)) return () => {};
-  return startReveals(all("[data-reveal]"), window.innerHeight, (onEnter) => {
+/** IntersectionObserver, in the shape motion.ts asks for. */
+const watching =
+  (rootMargin: string) => (onEnter: (target: HTMLElement) => void) => {
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) onEnter(entry.target as HTMLElement);
         }
       },
-      { rootMargin: "0px 0px -5% 0px" },
+      { rootMargin },
     );
     return {
-      observe: (target) => observer.observe(target),
-      unobserve: (target) => observer.unobserve(target),
+      observe: (target: HTMLElement) => observer.observe(target),
+      unobserve: (target: HTMLElement) => observer.unobserve(target),
       disconnect: () => observer.disconnect(),
     };
-  });
+  };
+
+/** Shows each `data-reveal` element as it scrolls into view. */
+function reveals() {
+  if (!("IntersectionObserver" in window)) return () => {};
+  return startReveals(
+    all("[data-reveal]"),
+    window.innerHeight,
+    watching("0px 0px -5% 0px"),
+  );
 }
 
 /**
@@ -84,6 +93,12 @@ function scrolling() {
  * for less of it.
  */
 export function ScrollMotion() {
+  // Not motion: wanted also by a visitor who asked for less of it.
+  useEffect(() => {
+    if (!("IntersectionObserver" in window)) return;
+    return loadAhead(all("[data-load-ahead]"), watching("150% 0px"));
+  }, []);
+
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
     let stop = () => {};

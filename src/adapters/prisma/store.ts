@@ -1,3 +1,5 @@
+import { isInbound, removedPlaceId } from "@/src/domain/inbound";
+import { replyStyleOf } from "@/src/domain/replyStyle";
 import { optionalFilters } from "@prisma/orm-postgres/orm-client";
 import { hasSqlState } from "@/src/adapters/prisma/sqlState";
 import { aiProviderOf } from "@/src/domain/aiProvider";
@@ -152,7 +154,7 @@ function toTarget(row: SearchTarget & Owned): SearchTarget {
 const UNDEFINED_COLUMN = "42703";
 
 /** The columns of Settings before the migration that added the AI provider. */
-const EARLIER_SETTINGS = [
+const BEFORE_PROVIDER = [
   "userId",
   "paused",
   "dailyCap",
@@ -163,8 +165,12 @@ const EARLIER_SETTINGS = [
   "templates",
 ] as const;
 
-/** What such a row cannot say. */
-const UNMIGRATED = { aiProvider: null } as const;
+/** And before the one that added Zoe's message and style. */
+const BEFORE_MESSAGES = [...BEFORE_PROVIDER, "aiProvider"] as const;
+
+/** What such rows cannot say. */
+const NO_MESSAGES = { quoteMessage: null, replyStyle: null } as const;
+const NO_PROVIDER = { ...NO_MESSAGES, aiProvider: null } as const;
 
 /** Runs `query`, or `earlier` where the columns it names are not there yet. */
 async function untilMigrated<T>(
@@ -181,12 +187,13 @@ async function untilMigrated<T>(
 
 interface SettingsRow extends Omit<
   Settings,
-  "followUpEnabled" | "templates" | "aiProvider"
+  "followUpEnabled" | "templates" | "aiProvider" | "replyStyle"
 > {
   userId: string;
   followUpEnabled: boolean | null;
   templates: unknown;
   aiProvider: string | null;
+  replyStyle: string | null;
 }
 
 function toSettings(row: SettingsRow): Settings {
@@ -195,6 +202,7 @@ function toSettings(row: SettingsRow): Settings {
     followUpEnabled: row.followUpEnabled ?? false,
     templates: (row.templates ?? {}) as Settings["templates"],
     aiProvider: aiProviderOf(row.aiProvider),
+    replyStyle: replyStyleOf(row.replyStyle),
   };
 }
 
@@ -333,13 +341,16 @@ export function createPrismaStore(db: Db, userId: string): Store {
       await Business.where({ id }).updateAll({ payerEmail: null });
     },
     async removeBusiness(id) {
-      const phone = (await Business.where({ id }).first())?.phone;
+      const row = await Business.where({ id }).first();
+      const phone = row?.phone;
       // A deleted business's number is kept only on the opt-out list, which
       // already stops everyone from writing to it.
       if (phone && (await OptOut.where({ phone }).first())) {
         await ContactedPhone.where({ phone, userId }).deleteAll();
       }
       await Business.where({ id }).updateAll({
+        // The placeId of a client who wrote first is their number.
+        ...(row && isInbound(row) ? { placeId: removedPlaceId(id) } : {}),
         state: REMOVED,
         category: "",
         zone: "",
@@ -543,22 +554,29 @@ export function createPrismaStore(db: Db, userId: string): Store {
     },
 
     async getSettings() {
+      const defaults = () => ({ ...DEFAULT_SETTINGS });
       return untilMigrated(
         async () => {
           const row = await Settings.first();
-          return row ? toSettings(row) : { ...DEFAULT_SETTINGS };
+          return row ? toSettings(row) : defaults();
         },
-        async () => {
-          const row = await Settings.select(...EARLIER_SETTINGS).first();
-          return row
-            ? toSettings({ ...row, ...UNMIGRATED })
-            : { ...DEFAULT_SETTINGS };
-        },
+        () =>
+          untilMigrated(
+            async () => {
+              const row = await Settings.select(...BEFORE_MESSAGES).first();
+              return row ? toSettings({ ...row, ...NO_MESSAGES }) : defaults();
+            },
+            async () => {
+              const row = await Settings.select(...BEFORE_PROVIDER).first();
+              return row ? toSettings({ ...row, ...NO_PROVIDER }) : defaults();
+            },
+          ),
       );
     },
     async updateSettings(patch) {
       const data = defined(patch);
-      // Conflicts on the primary key, userId: one row per user.
+      // A patch naming a column that is not there yet still fails: there is
+      // nowhere to keep it. Conflicts on the primary key, one row per user.
       return untilMigrated(
         async () =>
           toSettings(
@@ -567,15 +585,35 @@ export function createPrismaStore(db: Db, userId: string): Store {
               update: toRow(data),
             }),
           ),
-        async () => {
-          // A patch with the provider still fails: there is nowhere to keep it.
-          const defaults = omit(DEFAULT_SETTINGS, "aiProvider");
-          const row = await tables.Settings.select(...EARLIER_SETTINGS).upsert({
-            create: { ...toRow({ ...defaults, ...data }), userId },
-            update: toRow(data),
-          });
-          return toSettings({ ...row, ...UNMIGRATED });
-        },
+        () =>
+          untilMigrated(
+            async () => {
+              const known = omit(
+                omit(DEFAULT_SETTINGS, "quoteMessage"),
+                "replyStyle",
+              );
+              const row = await tables.Settings.select(
+                ...BEFORE_MESSAGES,
+              ).upsert({
+                create: { ...toRow({ ...known, ...data }), userId },
+                update: toRow(data),
+              });
+              return toSettings({ ...row, ...NO_MESSAGES });
+            },
+            async () => {
+              const known = omit(
+                omit(omit(DEFAULT_SETTINGS, "quoteMessage"), "replyStyle"),
+                "aiProvider",
+              );
+              const row = await tables.Settings.select(
+                ...BEFORE_PROVIDER,
+              ).upsert({
+                create: { ...toRow({ ...known, ...data }), userId },
+                update: toRow(data),
+              });
+              return toSettings({ ...row, ...NO_PROVIDER });
+            },
+          ),
       );
     },
   };

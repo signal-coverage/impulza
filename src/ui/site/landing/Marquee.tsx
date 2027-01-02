@@ -5,17 +5,20 @@
 export function Marquee({
   label,
   seconds,
+  pauses = false,
   className = "",
   children,
 }: {
   label: string;
   seconds: number;
+  /** Whether it stops under the pointer, to be read. */
+  pauses?: boolean;
   className?: string;
   children: (copy: boolean) => React.ReactNode;
 }) {
   return (
     <div
-      className={`marquee ${className}`}
+      className={`marquee ${pauses ? "marquee-pauses" : ""} ${className}`}
       style={{ "--seconds": `${seconds}s` } as React.CSSProperties}
     >
       <div className="marquee-track">

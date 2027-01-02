@@ -3,10 +3,10 @@ import { PREVIEW_DAYS } from "@/src/application/createPreview";
 import { Display, order } from "@/src/ui/site/landing/Display";
 import { LineIcon, type IconName } from "@/src/ui/site/landing/Icons";
 import cafe from "@/src/ui/site/photos/cafe-phone-call.jpg";
-import terrace from "@/src/ui/site/photos/coffee-terrace.jpg";
+import baker from "@/src/ui/site/photos/baker-at-counter.jpg";
 import goodNews from "@/src/ui/site/photos/good-news-on-phone.jpg";
 import laptop from "@/src/ui/site/photos/laptop-at-bar.jpg";
-import phoneAndCoffee from "@/src/ui/site/photos/phone-and-coffee.jpg";
+import paying from "@/src/ui/site/photos/paying-by-phone.jpg";
 import { SECTION } from "@/src/ui/site/styles";
 
 /* The small drawings beside each step's photo. */
@@ -78,8 +78,8 @@ const STEPS: {
     title: "Le contás de tu negocio",
     text: "El nombre, lo que hacés, los horarios, la dirección y, si querés, algunas fotos.",
     icon: "notes",
-    photo: terrace,
-    alt: "A person smiling with a cup of coffee in a café full of plants",
+    photo: baker,
+    alt: "A smiling person in an apron behind a bakery counter full of bread",
     Mock: ListMock,
   },
   {
@@ -94,8 +94,8 @@ const STEPS: {
     title: "Si te gusta, pagás",
     text: "Un solo pago, por Mercado Pago. Ves el monto antes de pagar.",
     icon: "card",
-    photo: phoneAndCoffee,
-    alt: "A person holding a phone and a cup of coffee next to a laptop",
+    photo: paying,
+    alt: "A smiling person in a striped sweater paying with a phone at a shop counter",
     Mock: PayMock,
   },
   {
@@ -108,18 +108,29 @@ const STEPS: {
   },
 ];
 
-export function HowItWorks() {
+/** The first step when the page has a button to write to Zoe. */
+const EITHER_WAY = {
+  title: "Empezamos por WhatsApp",
+  text: "Escribile a Zoe desde esta página. O, si encontramos tu negocio en la ficha pública de Google Maps, te escribe ella y te pregunta si querés ver una primera idea.",
+};
+
+export function HowItWorks({ clientsWrite }: { clientsWrite: boolean }) {
+  const steps = clientsWrite
+    ? [{ ...STEPS[0], ...EITHER_WAY }, ...STEPS.slice(1)]
+    : STEPS;
   return (
     <section id="how-it-works" className={`anchor ${SECTION} py-24 md:py-32`}>
       <div className="text-center">
         <Display lines={["Cómo funciona"]} />
         <p data-reveal="up" className="mx-auto mt-5 max-w-md text-soft">
-          Del primer mensaje de Zoe a tu sitio, en cinco pasos.
+          {clientsWrite
+            ? "Del primer mensaje a tu sitio, en cinco pasos."
+            : "Del primer mensaje de Zoe a tu sitio, en cinco pasos."}
         </p>
       </div>
 
       <ol aria-label="Pasos" data-progress className="steps mt-16">
-        {STEPS.map(({ title, text, icon, photo, alt, Mock }, index) => (
+        {steps.map(({ title, text, icon, photo, alt, Mock }, index) => (
           <li key={title} className="step">
             <span aria-hidden data-reveal="pop" className="step-number">
               {index + 1}

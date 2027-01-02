@@ -9,7 +9,7 @@ import type { PublicContact } from "@/src/server/publicContact";
 import { MailLink } from "@/src/ui/site/SiteFrame";
 import { TEXT_LINK } from "@/src/ui/site/styles";
 
-const LAST_UPDATED = "31 de diciembre de 2026";
+const LAST_UPDATED = "1 de enero de 2027";
 
 /** Whole messages that opt a number out: see src/domain/optOut.ts. */
 export const OPT_OUT_EXAMPLES = ["BAJA", "STOP", "NO GRACIAS", "NO"];
@@ -140,6 +140,11 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
             se guardan en nuestra base: se los volvemos a consultar a Google
             cuando hacen falta.
           </Item>
+          <Item term="Si nos escribís vos primero">
+            Guardamos tu número, los mensajes y lo que nos cuentes de tu
+            negocio, como el rubro y la zona. En ese caso no buscamos tu ficha
+            en Google Maps.
+          </Item>
           <Item term="De tu sitio web actual, si tenés uno">
             Lo analizamos con una herramienta de Google (velocidad, cómo se ve
             en el celular, si la conexión es segura) y guardamos el puntaje y
@@ -218,12 +223,13 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           según cómo esté configurada) y no es una persona.
         </p>
         <p>
-          El primer mensaje es un texto fijo que la presenta, igual que los de
-          seguimiento y los que retoman la charla. Las respuestas en la
-          conversación las puede escribir Zoe, que también interpreta si pedís
-          la baja o querés hablar con una persona, arma la muestra de tu página
-          y genera el enlace de pago. Algunos avisos, como el de la entrega, son
-          textos fijos. A veces contesta una persona.
+          Cuando te escribimos nosotros, el primer mensaje es un texto fijo que
+          la presenta, igual que los de seguimiento y los que retoman la charla.
+          Si nos escribís vos primero, te contesta ella desde el comienzo. Las
+          respuestas en la conversación las puede escribir Zoe, que también
+          interpreta si pedís la baja o querés hablar con una persona, arma la
+          muestra de tu página y genera el enlace de pago. Algunos avisos, como
+          el de la entrega, son textos fijos. A veces contesta una persona.
         </p>
         <p>
           Zoe deja de contestar y la conversación queda para una persona cuando:

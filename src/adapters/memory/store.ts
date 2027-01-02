@@ -1,3 +1,4 @@
+import { isInbound } from "@/src/domain/inbound";
 import { isNews } from "@/src/domain/reversal";
 import type {
   Audit,
@@ -117,7 +118,8 @@ export function createMemoryStore(initial: MemoryData = {}): Store {
     async removeBusiness(id) {
       const business = businesses.find((b) => b.id === id);
       if (!business) return;
-      removedPlaces.add(business.placeId);
+      // The placeId of a client who wrote first is their number: not kept.
+      if (!isInbound(business)) removedPlaces.add(business.placeId);
       drop(businesses, (b) => b.id === id);
     },
 
@@ -178,9 +180,7 @@ export function createMemoryStore(initial: MemoryData = {}): Store {
       return copyOrNull(orders.find((o) => o.id === id));
     },
     async findOrderByDownloadToken(downloadToken) {
-      return copyOrNull(
-        orders.find((o) => o.downloadToken === downloadToken),
-      );
+      return copyOrNull(orders.find((o) => o.downloadToken === downloadToken));
     },
     async findOrderByPaymentId(paymentId) {
       return copyOrNull(orders.find((o) => o.paymentId === paymentId));

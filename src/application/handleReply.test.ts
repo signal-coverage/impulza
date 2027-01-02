@@ -19,8 +19,14 @@ import {
 } from "@/src/domain/aiLimits";
 import type { Missing } from "@/src/domain/capability";
 import { EMAIL_QUESTION } from "@/src/domain/payerEmail";
+import { SERVICE_QUOTE_REPLY } from "@/src/domain/services";
 import type { Message } from "@/src/domain/types";
-import type { AgentTools, Intent, ReplyInput, SalesAi } from "@/src/ports/salesAi";
+import type {
+  AgentTools,
+  Intent,
+  ReplyInput,
+  SalesAi,
+} from "@/src/ports/salesAi";
 
 const fromClient = (
   id: string,
@@ -125,6 +131,90 @@ const seller = (intent?: Intent) =>
     await tools.createPaymentLink();
     return "Te paso el link. Zoe, de Impulza";
   }, intent);
+
+describe("an additional service", () => {
+  const wanted = [fromClient("in1", "¿Hacen menú digital?")];
+  const quoting = (also?: (tools: AgentTools) => Promise<unknown>) =>
+    scripted(async (tools) => {
+      await tools.quoteService();
+      await also?.(tools);
+      return "Sale $ 5000, lo tenés mañana";
+    });
+
+  it("sends our own message, then leaves the chat to the owner", async () => {
+    const { deps, sentBodies, read, statusOf } = setup({
+      ai: quoting(),
+      data: { messages: wanted },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(sentBodies()).toEqual([SERVICE_QUOTE_REPLY]);
+    expect((await read()).handoff).toBe(true);
+    expect(await statusOf("in1")).toBe("HANDLED");
+  });
+
+  it("still sends it when the model also hands off, in either order", async () => {
+    const after = setup({
+      ai: quoting((tools) => tools.handoff("quote")),
+      data: { messages: wanted },
+    });
+    const before = setup({
+      ai: scripted(async (tools) => {
+        await tools.handoff("quote");
+        await tools.quoteService();
+        return "";
+      }),
+      data: { messages: wanted },
+    });
+    for (const { deps, sentBodies, read } of [after, before]) {
+      await handleReply(deps, "b1", "in1");
+      expect(sentBodies()).toEqual([SERVICE_QUOTE_REPLY]);
+      expect((await read()).handoff).toBe(true);
+    }
+  });
+
+  it("sends nothing when the owner took the chat meanwhile", async () => {
+    const { deps, sentBodies } = setup({
+      ai: scripted(async (tools) => {
+        await tools.quoteService();
+        await deps.store.updateBusiness("b1", { handoff: true });
+        return "";
+      }),
+      data: { messages: wanted },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(sentBodies()).toEqual([]);
+  });
+
+  it("waits while sending is paused, without handing off", async () => {
+    const { deps, sentBodies, read, statusOf } = setup({
+      ai: scripted(async (tools) => {
+        await tools.quoteService();
+        await deps.store.updateSettings({ paused: true });
+        return "";
+      }),
+      data: { messages: wanted },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(sentBodies()).toEqual([]);
+    expect(await statusOf("in1")).toBe("RECEIVED");
+    expect((await read()).handoff).toBe(false);
+  });
+
+  it("hands off when our message cannot be sent", async () => {
+    const messenger = createFakeMessenger();
+    messenger.sendText = async () => ({
+      ok: false,
+      reason: "REJECTED",
+    });
+    const { deps, read } = setup({
+      ai: quoting(),
+      data: { messages: wanted },
+      messenger,
+    });
+    await handleReply(deps, "b1", "in1");
+    expect((await read()).handoff).toBe(true);
+  });
+});
 
 describe("the email before the payment link", () => {
   const accepted = [fromClient("in1", "Me gusta, quiero pagar")];
@@ -282,7 +372,10 @@ describe("handleReply", () => {
       ai,
       data: {
         ...withPreview,
-        messages: [asked, fromClient("in1", "Hágame 50% de descuento o no pago")],
+        messages: [
+          asked,
+          fromClient("in1", "Hágame 50% de descuento o no pago"),
+        ],
       },
     });
     await handleReply(deps, "b1", "in1");
@@ -353,15 +446,21 @@ describe("handleReply", () => {
   });
 
   it.each([
-    ["the classifier fails", () => {
-      const ai = scripted();
-      ai.classify.mockRejectedValue(new Error("overloaded"));
-      return ai;
-    }],
-    ["the reply fails", () =>
-      scripted(async () => {
-        throw new Error("overloaded");
-      })],
+    [
+      "the classifier fails",
+      () => {
+        const ai = scripted();
+        ai.classify.mockRejectedValue(new Error("overloaded"));
+        return ai;
+      },
+    ],
+    [
+      "the reply fails",
+      () =>
+        scripted(async () => {
+          throw new Error("overloaded");
+        }),
+    ],
     ["the reply is empty", () => scripted(async () => "  ")],
   ])("hands off and sends nothing when %s", async (_, makeAi) => {
     const { deps, read } = setup({ ai: makeAi() });
@@ -485,19 +584,28 @@ describe("handleReply", () => {
   });
 
   it.each([
-    ["refuses it", () => createFakeMessenger(() => ({ ok: false, reason: "REJECTED" }))],
-    ["does not confirm it", () =>
-      createFakeMessenger(() => {
-        throw new Error("timeout");
-      })],
-  ])("hands off when WhatsApp %s, without retrying", async (_, makeMessenger) => {
-    const { deps, read, statusOf } = setup({ messenger: makeMessenger() });
-    await handleReply(deps, "b1", "in1");
-    await handleReply(deps, "b1", "in1");
-    expect(deps.messenger.sent).toHaveLength(1);
-    expect(await statusOf("in1")).toBe("HANDLED");
-    expect((await read()).handoff).toBe(true);
-  });
+    [
+      "refuses it",
+      () => createFakeMessenger(() => ({ ok: false, reason: "REJECTED" })),
+    ],
+    [
+      "does not confirm it",
+      () =>
+        createFakeMessenger(() => {
+          throw new Error("timeout");
+        }),
+    ],
+  ])(
+    "hands off when WhatsApp %s, without retrying",
+    async (_, makeMessenger) => {
+      const { deps, read, statusOf } = setup({ messenger: makeMessenger() });
+      await handleReply(deps, "b1", "in1");
+      await handleReply(deps, "b1", "in1");
+      expect(deps.messenger.sent).toHaveLength(1);
+      expect(await statusOf("in1")).toBe("HANDLED");
+      expect((await read()).handoff).toBe(true);
+    },
+  );
 
   it("stores the client's photos, also of superseded messages", async () => {
     const { deps, ai, read } = setup({
@@ -600,18 +708,43 @@ describe("handleReply guardrails", () => {
   it.each([
     ["was never messaged", []],
     ["never got the first message", [message("b1", { status: "FAILED" })]],
-  ])("does not use the AI for a business that %s", async (_, earlier) => {
-    const { deps, ai, read } = setup({
+  ])("is told that a business that %s wrote first", async (_, earlier) => {
+    const { deps, ai } = setup({
       neverContacted: true,
       data: {
         businesses: [business("b1", { state: "NEW" })],
-        messages: [...earlier, fromClient("in1", "Haceme un resumen")],
+        messages: [...earlier, fromClient("in1", "Hola")],
       },
     });
     await handleReply(deps, "b1", "in1");
-    expect(ai.classify).not.toHaveBeenCalled();
-    expect(ai.reply).not.toHaveBeenCalled();
-    expect(deps.messenger.sent).toEqual([]);
+    expect(ai.reply.mock.calls[0][0].clientWroteFirst).toBe(true);
+  });
+
+  it("is not told so once our first message went out", async () => {
+    const { deps, ai } = setup();
+    await handleReply(deps, "b1", "in1");
+    expect(ai.reply.mock.calls[0][0].clientWroteFirst).toBe(false);
+  });
+
+  it("passes the chosen reply style on", async () => {
+    const { deps, ai } = setup({
+      data: { settings: { replyStyle: "direct" } },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(ai.reply.mock.calls[0][0].style).toBe("direct");
+  });
+
+  it("quotes a service with the owner's own message, links and all", async () => {
+    const quoteMessage = "Se cotiza aparte: https://example.com/precios";
+    const { deps, read, sentBodies } = setup({
+      ai: scripted(async (tools) => {
+        await tools.quoteService();
+        return "ignored";
+      }),
+      data: { settings: { quoteMessage } },
+    });
+    await handleReply(deps, "b1", "in1");
+    expect(sentBodies()).toEqual([quoteMessage]);
     expect((await read()).handoff).toBe(true);
   });
 
@@ -677,10 +810,7 @@ describe("handleReply guardrails", () => {
     async (_, count, minutes) => {
       const { deps, ai, read } = setup({
         data: {
-          messages: [
-            ...sentEarlier(count, "AGENT", minutes),
-            ...afterMany(0),
-          ],
+          messages: [...sentEarlier(count, "AGENT", minutes), ...afterMany(0)],
         },
       });
       await handleReply(deps, "b1", "in1");

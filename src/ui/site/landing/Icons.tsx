@@ -12,6 +12,9 @@ const PATHS = {
   globe:
     "M24 5a19 19 0 1 0 0 38 19 19 0 0 0 0-38zM5 24h38M24 5c-13 12-13 26 0 38M24 5c13 12 13 26 0 38",
   bag: "M11 16h26l3 26H8zM17 20v-8a7 7 0 0 1 14 0v8",
+  menu: "M12 6h24v36H12zM18 15h12M18 23h12M18 31h12",
+  qr: "M7 7h13v13H7zM28 7h13v13H28zM7 28h13v13H7zM28 28h5v5h-5zM36 36h5v5h-5zM36 28h5M28 41v-3",
+  pencil: "M8 40l2-10 22-22 8 8-22 22zM28 12l8 8",
 };
 
 export type IconName = keyof typeof PATHS;
