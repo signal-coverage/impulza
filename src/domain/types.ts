@@ -142,9 +142,14 @@ export interface OptOut {
 export interface SearchTarget {
   id: string;
   category: string;
+  /** The owner's words for it, also kept on the businesses found. */
   zone: string;
   active: boolean;
   lastRunAt: Date | null;
+  /** The Google place the search is limited to. Null is free text. */
+  zonePlaceId: string | null;
+  /** Strict distance from that place. Null is the place itself. */
+  radiusKm: number | null;
 }
 
 export interface Settings {

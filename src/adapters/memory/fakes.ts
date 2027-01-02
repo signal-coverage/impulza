@@ -3,7 +3,12 @@ import type { TemplateContent } from "@/src/domain/template";
 import type { SiteAuditor } from "@/src/ports/auditor";
 import type { Clock } from "@/src/ports/clock";
 import type { Messenger, SendResult } from "@/src/ports/messenger";
-import type { PlacesClient, PlaceSummary } from "@/src/ports/places";
+import type {
+  PlacesClient,
+  PlaceSummary,
+  SearchArea,
+  Zone,
+} from "@/src/ports/places";
 import {
   TemplateWriteError,
   type MessageTemplate,
@@ -14,15 +19,65 @@ export function fixedClock(now: Date): Clock {
   return { now: () => new Date(now) };
 }
 
+const fakeZone = (
+  id: string,
+  label: string,
+  latitude: number,
+  longitude: number,
+): Zone => ({
+  placeId: `demo-zone-${id}`,
+  label,
+  center: { latitude, longitude },
+  viewport: {
+    low: { latitude: latitude - 0.02, longitude: longitude - 0.02 },
+    high: { latitude: latitude + 0.02, longitude: longitude + 0.02 },
+  },
+});
+
+/** Approximate positions, with namesakes in different provinces. */
+export const FAKE_ZONES: Zone[] = [
+  fakeZone("palermo", "Palermo, CABA, Argentina", -34.58, -58.42),
+  fakeZone("caballito", "Caballito, CABA, Argentina", -34.62, -58.44),
+  fakeZone("belgrano", "Belgrano, CABA, Argentina", -34.56, -58.46),
+  fakeZone("lanus", "Lanús, Buenos Aires, Argentina", -34.7, -58.39),
+  fakeZone("sm-ba", "San Martín, Buenos Aires, Argentina", -34.58, -58.54),
+  fakeZone("sm-mza", "San Martín, Mendoza, Argentina", -33.08, -68.47),
+  fakeZone("sm-andes", "San Martín de los Andes, Neuquén", -40.16, -71.35),
+];
+
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
 /** Serves `known` places and whatever `search` produced earlier. */
 export function createFakePlaces(
-  search: (category: string, zone: string) => PlaceSummary[] = () => [],
+  search: (
+    category: string,
+    zone: string,
+    area?: SearchArea,
+  ) => PlaceSummary[] = () => [],
   known: PlaceSummary[] = [],
+  zones: Zone[] = FAKE_ZONES,
 ): PlacesClient {
   const byId = new Map(known.map((place) => [place.placeId, place]));
   return {
-    async search(category, zone) {
-      const results = search(category, zone);
+    async suggestZones(input) {
+      return zones
+        .filter((zone) => plain(zone.label).includes(plain(input)))
+        .map(({ placeId, label }) => {
+          const [name, ...rest] = label.split(", ");
+          return { placeId, name, detail: rest.join(", ") };
+        });
+    },
+    async zone(placeId) {
+      return zones.find((zone) => zone.placeId === placeId) ?? null;
+    },
+    async search(category, zone, area) {
+      const results = area
+        ? search(category, zone, area)
+        : search(category, zone);
       for (const place of results) byId.set(place.placeId, place);
       return results;
     },

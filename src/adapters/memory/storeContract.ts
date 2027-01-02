@@ -403,6 +403,25 @@ export function describeStoreContract(
         await store.removeTarget(target.id);
         expect(await store.listTargets()).toHaveLength(0);
       });
+
+      it("keeps the location and radius a target was given", async () => {
+        const plain = await store.insertTarget({
+          category: "bakery",
+          zone: "Palermo",
+        });
+        expect(plain).toMatchObject({ zonePlaceId: null, radiusKm: null });
+        const located = await store.insertTarget({
+          category: "bakery",
+          zone: "Palermo",
+          zonePlaceId: "zone-1",
+          radiusKm: 5,
+        });
+        await store.updateTarget(located.id, { active: false });
+        expect(await store.getTarget(located.id)).toMatchObject({
+          zonePlaceId: "zone-1",
+          radiusKm: 5,
+        });
+      });
     });
 
     describe("deletion", () => {

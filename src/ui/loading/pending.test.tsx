@@ -15,7 +15,7 @@ import { ReplyForm } from "@/src/ui/business/ReplyForm";
 import { ResumeChat } from "@/src/ui/business/ResumeChat";
 import { SiteDesign } from "@/src/ui/business/SiteDesign";
 import { NO_FILTERS } from "@/src/domain/pipeline";
-import { BusinessToolbar } from "@/src/ui/pipeline/BusinessToolbar";
+import { SearchQueue } from "@/src/ui/pipeline/SearchQueue";
 import { OutreachSection } from "@/src/ui/settings/OutreachSection";
 import { RunNow } from "@/src/ui/settings/RunNow";
 import { TRPCProvider, type Outputs } from "@/src/ui/trpc";
@@ -100,17 +100,12 @@ const targets = [
     zone: "Palermo",
     active: true,
     lastRunAt: null,
+    zonePlaceId: null,
+    radiusKm: null,
   },
 ];
 
-const toolbar = (
-  <BusinessToolbar
-    options={{ categories: [], zones: [] }}
-    loading={false}
-    filters={NO_FILTERS}
-    onFilters={() => {}}
-  />
-);
+const toolbar = <SearchQueue filters={NO_FILTERS} onFilters={() => {}} />;
 
 const seeded = () =>
   render(toolbar, (queryClient, trpc) => {

@@ -19,12 +19,20 @@ async function addTarget(page: Page, category: string, zone: string) {
     await page.getByRole("button", { name: "New target" }).click();
   }
   await form.getByLabel("Category").fill(category);
-  await form.getByLabel("Zone").fill(zone);
-  await form.getByRole("button", { name: "Add target" }).click();
+  await form.getByRole("combobox", { name: "Zone" }).fill(zone);
+  // As a person does: with the list of places still open. It hides the rest of
+  // the page from queries by role, so the button is found by its markup.
+  await form.locator('button[type="submit"]').click();
   await expect(
     page.getByText(`${category} · ${zone}`, { exact: true }),
   ).toBeVisible();
 }
+
+/** Where to keep screenshots, when asked to. */
+const screenshot = (name: string) =>
+  process.env.E2E_SCREENSHOTS
+    ? `${process.env.E2E_SCREENSHOTS}/${name}.png`
+    : test.info().outputPath(`${name}.png`);
 
 /** Chooses in one of HeroUI's selects: a button that opens a list. */
 async function pick(page: Page, select: Locator, option: string) {
@@ -66,9 +74,7 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
     await expect(
       page.getByRole("heading", { name: "Outreach & prices", level: 1 }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Search queue" }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Targets" })).toHaveCount(0);
     await page.getByText("Paused", { exact: true }).click();
     await expect(page.getByText("Sending enabled")).toBeVisible();
     await page.getByRole("button", { name: "Send today's messages" }).click();
@@ -99,13 +105,12 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
     const rows = page
       .getByRole("list", { name: "Businesses" })
       .getByRole("listitem");
-    const toolbar = page.getByRole("region", {
-      name: "Search queue and filters",
-    });
+    const toolbar = page.getByRole("toolbar", { name: "Filters" });
+    const targets = page.getByRole("region", { name: "Targets" });
     const category = toolbar.getByRole("button", { name: /Category$/ });
     const zone = toolbar.getByRole("button", { name: /Zone$/ });
     const clear = toolbar.getByRole("button", { name: "Clear filters" });
-    const target = toolbar.getByRole("button", {
+    const target = targets.getByRole("button", {
       name: /^florería · Almagro/,
     });
     await expect(clear).toBeDisabled();
@@ -269,6 +274,121 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("opens a business from anywhere on its row", async ({ page }) => {
+  await page.goto("/businesses");
+  const row = page
+    .getByRole("list", { name: "Businesses" })
+    .getByRole("listitem")
+    .first();
+  const link = row.getByRole("link");
+  const href = (await link.getAttribute("href"))!;
+  expect(href).toMatch(/^\/businesses\/.+/);
+
+  // The controls of the row do their own thing.
+  await row.locator('[data-slot="checkbox-control"]').click();
+  await expect(row.getByRole("checkbox")).toBeChecked();
+  await row.getByRole("button", { name: /^Actions for / }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(page).toHaveURL(/\/businesses$/);
+
+  const [tab] = await Promise.all([
+    page.context().waitForEvent("page"),
+    row.click({ modifiers: ["ControlOrMeta"] }),
+  ]);
+  await expect(tab).toHaveURL(new RegExp(`${href}$`));
+  await tab.close();
+  await expect(page).toHaveURL(/\/businesses$/);
+
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
+
+  // The middle of the row is away from its name.
+  await page.goto("/businesses");
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
+});
+
+test("marks the focused search without a dark border", async ({ page }) => {
+  await page.goto("/businesses");
+  await expect(
+    page.getByRole("list", { name: "Search targets" }),
+  ).toBeVisible();
+  const search = page.getByRole("searchbox", {
+    name: "Search by business name",
+  });
+  await search.click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveCSS("outline-style", "none");
+  // A grey ring around the whole field, never the near-black one.
+  const group = page.locator('[data-slot="search-field-group"]');
+  await expect(group).toHaveCSS("box-shadow", /rgb\(143, 143, 138\)/);
+  await expect(group).not.toHaveCSS("box-shadow", /rgb\(27, 27, 27\)/);
+});
+
+test("adds a target tied to a place, with a radius", async ({ page }) => {
+  await page.goto("/businesses");
+  await page.getByRole("button", { name: "New target" }).click();
+  const form = page.getByRole("form", { name: "Add a search target" });
+  const category = form.getByRole("textbox", { name: "Category" });
+  const zone = form.getByRole("combobox", { name: "Zone" });
+
+  // Neither field shows the browser's or the theme's black outline.
+  for (const field of [category, zone]) {
+    await field.click();
+    await expect(field).toHaveCSS("outline-style", "none");
+    await expect(field).toHaveCSS("box-shadow", /rgb\(143, 143, 138\)/);
+    await expect(field).not.toHaveCSS("box-shadow", /rgb\(27, 27, 27\)/);
+  }
+
+  await category.fill("ferretería");
+  await zone.pressSequentially("san mar");
+  // Namesakes are told apart by their province.
+  const places = page.getByRole("listbox", { name: "Places" });
+  await expect(places.getByRole("option")).toHaveCount(3);
+  await expect(places).toContainText("Buenos Aires, Argentina");
+  await expect(places).toContainText("Mendoza, Argentina");
+  await page.screenshot({ path: screenshot("zone-suggestions") });
+
+  await places.getByRole("option", { name: /Mendoza/ }).click();
+  await expect(zone).toHaveValue("San Martín, Mendoza, Argentina");
+  const name = form.getByRole("textbox", { name: "Zone name" });
+  await expect(name).toHaveValue("San mar");
+
+  // Typing over it unties the place.
+  await zone.fill("san martin");
+  await expect(name).toHaveCount(0);
+  await places.getByRole("option", { name: /Mendoza/ }).click();
+  await expect(zone).toHaveValue("San Martín, Mendoza, Argentina");
+  await name.fill("San Martín");
+  await pick(
+    page,
+    form.getByRole("button", { name: /Search radius$/ }),
+    "Within 5 km",
+  );
+  // The menu has faded out.
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await form.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  await page.screenshot({ path: screenshot("target-form") });
+  await form.getByRole("button", { name: "Add target" }).click();
+
+  const targets = page.getByRole("list", { name: "Search targets" });
+  await expect(targets).toContainText("ferretería · San Martín · 5 km");
+  await expect(targets).toContainText("San Martín, Mendoza, Argentina");
+  await expect(zone).toHaveValue("");
+  await expect(name).toHaveCount(0);
+  await page.screenshot({ path: screenshot("target-with-radius") });
+
+  await page
+    .getByRole("button", {
+      name: "Remove ferretería in San Martín within 5 km",
+    })
+    .click();
+  await expect(targets).not.toContainText("ferretería");
+});
+
 test("fits the businesses page on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/businesses");
@@ -391,7 +511,7 @@ test("chooses templates, follows up and resumes in demo mode", async ({
 
   await test.step("write a new template", async () => {
     await page.getByRole("button", { name: "New template" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog", { name: "New template" });
     // Playwright's name match would also take "Example business name".
     const name = dialog.getByRole("textbox", { name: "Name", exact: true });
     const body = dialog.getByRole("textbox", { name: "Body" });

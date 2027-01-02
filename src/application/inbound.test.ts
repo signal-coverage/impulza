@@ -1,4 +1,5 @@
 /** A client who writes first, from the button on the public page. */
+import { createFakePlaces } from "@/src/adapters/memory/fakes";
 import { describe, expect, it, vi } from "vitest";
 import { fixedClock } from "@/src/adapters/memory/fakes";
 import { createMemoryFiles } from "@/src/adapters/memory/files";
@@ -204,6 +205,7 @@ describe("a client who writes first", () => {
       zone: "Palermo",
     });
     const places = {
+      ...createFakePlaces(),
       search: async () => [
         {
           placeId: "p1",
@@ -223,7 +225,7 @@ describe("a client who writes first", () => {
     await receiveMessage(deps, said("Hola"));
     const details = vi.fn(async () => null);
     const directory = createPlaceDirectory(
-      { search: async () => [], details },
+      { ...createFakePlaces(), details },
       fixedClock(NOW),
     );
     const { placeId } = await lead();

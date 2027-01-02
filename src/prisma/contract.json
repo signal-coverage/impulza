@@ -803,6 +803,13 @@
                   }
                 }
               },
+              "radiusKm": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "seq": {
                 "nullable": false,
                 "type": {
@@ -819,6 +826,13 @@
               },
               "zone": {
                 "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "zonePlaceId": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -840,6 +854,9 @@
                 "lastRunAt": {
                   "column": "lastRunAt"
                 },
+                "radiusKm": {
+                  "column": "radiusKm"
+                },
                 "seq": {
                   "column": "seq"
                 },
@@ -848,6 +865,9 @@
                 },
                 "zone": {
                   "column": "zone"
+                },
+                "zonePlaceId": {
+                  "column": "zonePlaceId"
                 }
               },
               "namespaceId": "public",
@@ -1703,6 +1723,11 @@
                     "precision": 3
                   }
                 },
+                "radiusKm": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
                 "seq": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -1721,6 +1746,11 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "zonePlaceId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 }
               },
               "foreignKeys": [],
@@ -1923,7 +1953,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "2034c5025abab6860fa55f1016092b2b5840634c8ad291f0f049dc6567bdd415"
+    "storageHash": "05ed34d1ea5577741bd6acf09c4f5021ea1aebbfa184b5a427b75af3fbad4a24"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

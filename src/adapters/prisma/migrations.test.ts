@@ -596,6 +596,55 @@ describe("the migration for Zoe's message and reply style", () => {
   }, 120_000);
 });
 
+describe("the migration for the location of a target", () => {
+  /** The schema production runs before a target could have one. */
+  const MESSAGES_SCHEMA = "20270101T2221_zoe_message_and_style";
+
+  async function withoutLocations() {
+    const postgres = await production();
+    await migrate(postgres.url, "--to", EXPAND);
+    await linkOwner(newClient(postgres.url), "user_owner");
+    await migrate(postgres.url, "--to", MESSAGES_SCHEMA);
+    return postgres;
+  }
+
+  it("lets the new code run before it, with nowhere to keep one", async () => {
+    const postgres = await withoutLocations();
+    const store = createPrismaStore(newClient(postgres.url), OWNER_USER_ID);
+    const none = { zonePlaceId: null, radiusKm: null };
+
+    expect(await store.listTargets()).toMatchObject([{ id: "s1", ...none }]);
+    expect(await store.getTarget("s1")).toMatchObject(none);
+    expect(await store.updateTarget("s1", { active: false })).toMatchObject({
+      active: false,
+      ...none,
+    });
+    const added = await store.insertTarget({ category: "a", zone: "b" });
+    expect(added).toMatchObject({ zone: "b", ...none });
+    await expect(
+      store.insertTarget({ category: "a", zone: "b", zonePlaceId: "z" }),
+    ).rejects.toThrow(/zonePlaceId/);
+  }, 120_000);
+
+  it("keeps the targets there were, and the location of new ones", async () => {
+    const postgres = await withoutLocations();
+    await migrate(postgres.url);
+    const store = createPrismaStore(newClient(postgres.url), OWNER_USER_ID);
+
+    await store.insertTarget({
+      category: "a",
+      zone: "b",
+      zonePlaceId: "z",
+      radiusKm: 2,
+    });
+    expect(await store.listTargets()).toMatchObject([
+      { id: "s1", zonePlaceId: null, radiusKm: null },
+      { zonePlaceId: "z", radiusKm: 2 },
+    ]);
+    await prisma(postgres.url, "db", "verify");
+  }, 120_000);
+});
+
 describe("the earlier migrations", () => {
   it("upgrade a database with data without losing or inventing any", async () => {
     const postgres = await database();

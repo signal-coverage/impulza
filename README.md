@@ -91,7 +91,7 @@ Refunds and chargebacks cannot be simulated in the panel; the tests cover them.
 
 **Settings > Templates** lists a made-up set of [templates](#whatsapp-templates), where creating and editing stays in memory, and a chat the client left over 24 hours ago offers **Resume chat**.
 
-To see the start of the pipeline, open **Businesses**, add a search target with **New target** (for example `florería` in `Almagro`), press **Find businesses** (it never sends), then **Send today's messages** in Settings.
+To see the start of the pipeline, open **Businesses**, add a search target with **New target** (for example `florería` in `Almagro`; picking a suggested place [limits the search to it](docs/target-location-design.md)), press **Find businesses** (it never sends), then **Send today's messages** in Settings.
 
 ## Environment variables
 

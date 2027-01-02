@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'2034c5025abab6860fa55f1016092b2b5840634c8ad291f0f049dc6567bdd415'>;
+  StorageHashBase<'05ed34d1ea5577741bd6acf09c4f5021ea1aebbfa184b5a427b75af3fbad4a24'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
@@ -410,9 +410,11 @@ export namespace Models {
     category: FieldOutputTypes['public']['SearchTarget']['category'];
     id: FieldOutputTypes['public']['SearchTarget']['id'];
     lastRunAt: FieldOutputTypes['public']['SearchTarget']['lastRunAt'];
+    radiusKm: FieldOutputTypes['public']['SearchTarget']['radiusKm'];
     seq: FieldOutputTypes['public']['SearchTarget']['seq'];
     userId: FieldOutputTypes['public']['SearchTarget']['userId'];
     zone: FieldOutputTypes['public']['SearchTarget']['zone'];
+    zonePlaceId: FieldOutputTypes['public']['SearchTarget']['zonePlaceId'];
     readonly [RelationKeys]?: never;
   };
   export type public_Settings = {
@@ -1018,6 +1020,12 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
+                readonly radiusKm: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly seq: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -1038,6 +1046,12 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly zonePlaceId: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
               };
@@ -1703,6 +1717,10 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly radiusKm: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly seq: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -1715,6 +1733,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly zonePlaceId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
             };
             readonly relations: Record<string, never>;
             readonly storage: {
@@ -1725,9 +1747,11 @@ type ContractBase = Omit<
                 readonly category: { readonly column: 'category' };
                 readonly id: { readonly column: 'id' };
                 readonly lastRunAt: { readonly column: 'lastRunAt' };
+                readonly radiusKm: { readonly column: 'radiusKm' };
                 readonly seq: { readonly column: 'seq' };
                 readonly userId: { readonly column: 'userId' };
                 readonly zone: { readonly column: 'zone' };
+                readonly zonePlaceId: { readonly column: 'zonePlaceId' };
               };
             };
           };

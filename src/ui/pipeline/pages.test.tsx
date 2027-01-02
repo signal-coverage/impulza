@@ -51,13 +51,14 @@ describe("the dashboard pages", () => {
 describe("the businesses page", () => {
   const html = () => render(<BusinessList />);
 
-  it("has the search queue and the filters above the list", () => {
+  it("has the filters, then the targets, above the list", () => {
     const page = html();
-    expect(page).toContain('aria-label="Search queue and filters"');
     expect(page).toContain('aria-label="Search by business name"');
-    expect(page.indexOf("Search queue and filters")).toBeLessThan(
-      page.indexOf("Loading businesses"),
-    );
+    const toolbar = page.indexOf('role="toolbar"');
+    const targets = page.indexOf('aria-label="Targets"');
+    expect(toolbar).toBeGreaterThan(-1);
+    expect(targets).toBeGreaterThan(toolbar);
+    expect(targets).toBeLessThan(page.indexOf("Loading businesses"));
   });
 
   it("filters in one place only, unlike the board", () => {

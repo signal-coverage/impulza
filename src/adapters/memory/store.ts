@@ -222,6 +222,8 @@ export function createMemoryStore(initial: MemoryData = {}): Store {
     async insertTarget(input) {
       return insert(targets, {
         ...withId(input),
+        zonePlaceId: input.zonePlaceId ?? null,
+        radiusKm: input.radiusKm ?? null,
         active: true,
         lastRunAt: null,
       });
