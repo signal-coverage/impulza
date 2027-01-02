@@ -20,12 +20,17 @@ export const { TRPCProvider, useTRPC, useTRPCClient } =
   createTRPCContext<AppRouter>();
 export type Outputs = inferRouterOutputs<AppRouter>;
 
-function createQueryClient() {
+export function createQueryClient() {
   const client: QueryClient = new QueryClient({
     defaultOptions: { queries: { retry: 1, staleTime: 15_000 } },
     // The panel is small: any change refreshes everything on screen.
     mutationCache: new MutationCache({
-      onSettled: () => client.invalidateQueries(),
+      // A first load still in flight predates the change, and invalidating
+      // alone would wait for it instead of asking again.
+      onSettled: async () => {
+        await client.cancelQueries();
+        await client.invalidateQueries();
+      },
     }),
   });
   return client;
