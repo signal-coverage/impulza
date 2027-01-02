@@ -62,7 +62,10 @@ function setup(data: MemoryData = {}) {
 describe("saveBusinessData", () => {
   it("merges trimmed client data", async () => {
     const { tools, read } = setup();
-    await tools.saveBusinessData({ name: "  La Espiga ", services: ["pan", " "] });
+    await tools.saveBusinessData({
+      name: "  La Espiga ",
+      services: ["pan", " "],
+    });
     await tools.saveBusinessData({ hours: "9 a 18" });
     expect((await read()).siteData).toEqual({
       name: "La Espiga",
@@ -247,6 +250,16 @@ describe("markOptOut and handoff", () => {
     await tools.handoff("asks for a person");
     expect((await read()).handoff).toBe(true);
     expect(result().handedOff).toBe(true);
+  });
+});
+
+describe("quoteService", () => {
+  it("only records the request: the chat is not handed off yet", async () => {
+    const { tools, result, read, deps } = setup();
+    expect(await tools.quoteService()).toMatch(/do not answer/i);
+    expect(result()).toMatchObject({ askedQuote: true, handedOff: false });
+    expect((await read()).handoff).toBe(false);
+    expect(deps.messenger.sent).toEqual([]);
   });
 });
 

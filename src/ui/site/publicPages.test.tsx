@@ -36,6 +36,7 @@ const privacy = () => render(<PrivacyPage />);
 const textOf = (html: string) => html.replace(/<[^>]*>/g, " ");
 
 const NO_CONTACT = {
+  PUBLIC_WHATSAPP_NUMBER: "",
   PUBLIC_LEGAL_NAME: "",
   PUBLIC_CONTACT_EMAIL: "",
   PUBLIC_ADDRESS: "",
@@ -50,6 +51,37 @@ const stub = (values: Record<string, string>) => {
 };
 
 afterEach(() => vi.unstubAllEnvs());
+
+describe("the WhatsApp button", () => {
+  const link = /href="https:\/\/wa\.me\/5493813619752\?text=Hola[^"]*"/;
+
+  it("starts a chat with Zoe when the number is set", () => {
+    stub({ ...NO_CONTACT, PUBLIC_WHATSAPP_NUMBER: "+54 9 381 361-9752" });
+    const html = landing();
+    expect(html).toMatch(link);
+    // Floating: the logo alone, round and green, named for screen readers.
+    const floating = html.match(
+      /<a[^>]*aria-label="Escribile a Zoe por WhatsApp"[^>]*>(.*?)<\/a>/,
+    );
+    expect(floating?.[0]).toMatch(/fixed[^"]*size-14[^"]*rounded-full/);
+    expect(floating?.[0]).toContain("bg-[#25d366]");
+    expect(textOf(floating?.[1] ?? "x").trim()).toBe("");
+    expect(textOf(html)).toContain("Empezamos por WhatsApp");
+    expect(privacy()).toMatch(link);
+  });
+
+  it.each(["", "12"])("is not there for %j", (value) => {
+    stub({ ...NO_CONTACT, PUBLIC_WHATSAPP_NUMBER: value });
+    const html = landing();
+    expect(html).not.toContain("wa.me");
+    expect(textOf(html)).not.toContain("Escribile a Zoe");
+  });
+
+  it("is explained by the privacy policy", () => {
+    const text = textOf(privacy()).replace(/\s+/g, " ");
+    expect(text).toContain("Si nos escribís vos primero");
+  });
+});
 
 describe.each([
   ["landing", landing],
@@ -224,10 +256,23 @@ describe("the privacy policy", () => {
 });
 
 describe("the landing page", () => {
-  it("shows a sample that is labelled as one", () => {
-    const html = landing();
-    expect(html).toContain("Tu negocio");
-    expect(html).toContain("Ejemplo");
+  // A customer writing to the business, which is what the page's button does.
+  it("shows an example chat between a customer and an invented business", () => {
+    const [, figure] = landing().split(/<figure[^>]*>/);
+    const sample = figure.split("</figure>")[0];
+    const chats = sample.split(/data-trade="/).slice(1);
+    expect(chats.length).toBe(4);
+    for (const chat of chats) {
+      expect(chat).toMatch(/aria-label="Conversación con [^"]+"/);
+      expect(textOf(chat)).toContain("Cliente:");
+      expect(textOf(chat)).toContain("Negocio:");
+      // Nothing quotes a price.
+      expect(textOf(chat)).not.toMatch(/\$|ARS|pesos/);
+    }
+    const text = textOf(sample);
+    expect(text).toContain("Conversación de ejemplo");
+    expect(text).toContain("negocio es inventado");
+    expect(text).not.toContain("Zoe");
   });
 
   it("introduces Impulza and Zoe, its virtual assistant", () => {
@@ -290,12 +335,82 @@ describe("the landing page", () => {
     }
   });
 
+  // A moving strip's second list is the loop, not a second showing.
+  it("shows no photo twice", () => {
+    const html = landing().replace(
+      /<ul[^>]*data-copy[^>]*>[\s\S]*?<\/ul>/g,
+      "",
+    );
+    const sources = imagesOf(html).map(
+      (photo) => photo.match(/ src="([^"]*)"/)?.[1],
+    );
+    expect(sources).not.toContain(undefined);
+    const repeated = sources.filter((src, i) => sources.indexOf(src) !== i);
+    expect(repeated).toEqual([]);
+  });
+
   // Only the opening photo is on screen when the page arrives.
   it("loads the opening photo first and the rest as they are reached", () => {
     const [opening = "", ...rest] = imagesOf(landing());
     expect(opening.toLowerCase()).toContain('fetchpriority="high"');
     expect(opening).not.toContain('loading="lazy"');
     for (const photo of rest) expect(photo).toContain('loading="lazy"');
+  });
+
+  // The cards are all on the page, side by side, in the order they happen.
+  it("numbers what is included, with no carousel", () => {
+    const html = landing();
+    const [, list] = html.split(
+      /<ol[^>]*aria-label="Qué incluye tu página"[^>]*>/,
+    );
+    const cards = list.split(/<li[^>]*data-step/).slice(1);
+    expect(
+      cards.map((card) => card.match(/data-number[^>]*>(\d+)</)?.[1]),
+    ).toEqual(["1", "2", "3", "4", "5", "6"]);
+    expect(html).not.toMatch(/Ver las (anteriores|siguientes)/);
+  });
+
+  it("offers the extras as additional services, quoted apart", () => {
+    const html = landing();
+    const text = textOf(html).replace(/\s+/g, " ");
+    expect(text).toContain("Servicios adicionales");
+    expect(text).toContain("Se cotizan aparte");
+    for (const service of [
+      "Tienda online",
+      "Alojamiento",
+      "Dominio propio",
+      "Menú digital",
+      "Código QR",
+      "Cambios en tu página",
+    ]) {
+      expect(html).toMatch(new RegExp(`<h3[^>]*>${service}</h3>`));
+    }
+    expect(text).not.toMatch(/no (está )?inclu(ye|id)/i);
+  });
+
+  // The photos beside it are off to the side, where the browser will not
+  // fetch them by itself before they slide in.
+  it("fetches the photo strip ahead, at the size of its tiles", () => {
+    const html = landing();
+    const [before, strip] = html.split(/<ul[^>]*aria-label="Fotos"[^>]*>/);
+    expect(before.slice(before.lastIndexOf("data-load-ahead"))).toContain(
+      'class="marquee-track"',
+    );
+    for (const photo of imagesOf(strip.split("</ul>")[0])) {
+      expect(photo).toContain('sizes="min(70vw, 19rem)"');
+    }
+  });
+
+  it("keeps the photo strip moving and offers no pause button", () => {
+    const html = landing();
+    expect(html).not.toContain("pause-motion");
+    expect(textOf(html)).not.toContain("Pausar");
+    const marquees = [...html.matchAll(/<div[^>]*class="(marquee[ "][^"]*)"/g)];
+    const pausing = marquees.map((match) =>
+      match[1].includes("marquee-pauses"),
+    );
+    // The words pause under the pointer, the photos do not.
+    expect(pausing).toEqual([true, false]);
   });
 
   // A strip that goes round needs a second copy, which is not read out again.
@@ -320,10 +435,7 @@ describe("the landing page", () => {
     const text = textOf(landing()).replace(/\s+/g, " ");
     for (const words of [
       "Los archivos son tuyos",
-      "Qué no incluye",
-      "El alojamiento",
-      "El dominio",
-      "Una tienda online",
+      "Servicios adicionales",
       "¿Te llegó un mensaje nuestro?",
       "BAJA",
       "Qué hacemos con tus datos",

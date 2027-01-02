@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'8fe4339f0fa10f7659183ebf614853095b65ab33a8be44814e5606e6ec86e368'>;
+  StorageHashBase<'2034c5025abab6860fa55f1016092b2b5840634c8ad291f0f049dc6567bdd415'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
@@ -422,6 +422,8 @@ export namespace Models {
     paused: FieldOutputTypes['public']['Settings']['paused'];
     priceLandingArs: FieldOutputTypes['public']['Settings']['priceLandingArs'];
     priceRedesignArs: FieldOutputTypes['public']['Settings']['priceRedesignArs'];
+    quoteMessage: FieldOutputTypes['public']['Settings']['quoteMessage'];
+    replyStyle: FieldOutputTypes['public']['Settings']['replyStyle'];
     templates: FieldOutputTypes['public']['Settings']['templates'];
     testRecipient: FieldOutputTypes['public']['Settings']['testRecipient'];
     userId: FieldOutputTypes['public']['Settings']['userId'];
@@ -1089,6 +1091,18 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly quoteMessage: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly replyStyle: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly templates: {
                   readonly dataType: 'pg/jsonb';
                   readonly codecId: 'pg/jsonb@1';
@@ -1743,6 +1757,14 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8number@1' };
               };
+              readonly quoteMessage: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly replyStyle: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly templates: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
@@ -1767,6 +1789,8 @@ type ContractBase = Omit<
                 readonly paused: { readonly column: 'paused' };
                 readonly priceLandingArs: { readonly column: 'priceLandingArs' };
                 readonly priceRedesignArs: { readonly column: 'priceRedesignArs' };
+                readonly quoteMessage: { readonly column: 'quoteMessage' };
+                readonly replyStyle: { readonly column: 'replyStyle' };
                 readonly templates: { readonly column: 'templates' };
                 readonly testRecipient: { readonly column: 'testRecipient' };
                 readonly userId: { readonly column: 'userId' };

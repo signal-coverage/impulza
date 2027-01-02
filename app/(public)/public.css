@@ -261,8 +261,9 @@
     grid-area: 6 / 10 / 12 / 13;
   }
 
+  /* Under the wide photo, ending level with the side one. */
   .collage-low {
-    grid-area: 9 / 6 / 13 / 9;
+    grid-area: 8 / 4 / 12 / 10;
   }
 }
 
@@ -287,21 +288,6 @@
 
 /* --- Cards -------------------------------------------------------------- */
 
-.strip {
-  display: flex;
-  gap: 1.25rem;
-  overflow-x: auto;
-  padding: 0.75rem max(1.25rem, (100% - 86rem) / 2) 0.75rem;
-  scroll-padding-inline: max(1.25rem, (100% - 86rem) / 2);
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-}
-
-.strip-item {
-  flex: 0 0 min(78vw, 20rem);
-  scroll-snap-align: start;
-}
-
 /* `.card` belongs to HeroUI's styles. */
 .lift {
   overflow: clip;
@@ -317,7 +303,7 @@
 
 .art {
   display: grid;
-  aspect-ratio: 4 / 5;
+  height: 18rem;
   align-content: end;
   justify-items: center;
   overflow: clip;
@@ -337,6 +323,19 @@
 .lift:hover .art-object {
   scale: 1.1;
   rotate: -2deg;
+}
+
+/* The order of the cards, beside each title. */
+.card-number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--color-ink);
+  color: #fff;
+  font-weight: 600;
 }
 
 /* --- Full-width photo --------------------------------------------------- */
@@ -366,7 +365,12 @@
   }
 }
 
-/* The example page: one screen per trade, the chosen one shown. */
+/* The example chats: one per trade, the chosen one shown. */
+.chat-paper {
+  background: radial-gradient(rgb(27 27 27 / 0.08) 1px, transparent 1px) 0 0 /
+    14px 14px #efe6da;
+}
+
 .trade-sample [data-trade] {
   display: none;
 }
@@ -621,14 +625,18 @@
     animation: marquee var(--seconds) linear infinite;
   }
 
-  .marquee:hover .marquee-track,
-  .public-site:has(#pause-motion:checked)
-    :is(.marquee-track, .seal-ring, .ping) {
+  .marquee-pauses:hover .marquee-track {
     animation-play-state: paused;
   }
 
   .trade-sample [data-trade] {
     animation: screen-in 450ms var(--ease-out);
+  }
+
+  /* The messages arrive one after another. */
+  .trade-sample .bubble {
+    animation: rise-little 500ms var(--ease-out) both;
+    animation-delay: calc(var(--i) * 350ms);
   }
 
   /* Reveals. Nothing below applies until the script marks an element. */
@@ -657,8 +665,10 @@
     translate: 0 2.5rem;
   }
 
+  /* A pixel is left showing: a photo clipped away entirely is not fetched
+     until the curtain opens. */
   [data-reveal="curtain"][data-reveal-state="waiting"] > * {
-    clip-path: inset(100% 0 0 0);
+    clip-path: inset(calc(100% - 1px) 0 0 0);
   }
 
   [data-reveal="curtain"][data-reveal-state="waiting"] img {
@@ -806,6 +816,13 @@
 @keyframes marquee {
   to {
     translate: -50% 0;
+  }
+}
+
+@keyframes rise-little {
+  from {
+    opacity: 0;
+    translate: 0 0.75rem;
   }
 }
 

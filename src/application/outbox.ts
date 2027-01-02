@@ -1,7 +1,5 @@
-import {
-  createTemplates,
-  type Templates,
-} from "@/src/application/templates";
+import { createTemplates, type Templates } from "@/src/application/templates";
+import { isInbound } from "@/src/domain/inbound";
 import { renderTemplate } from "@/src/domain/messages";
 import {
   countSentToday,
@@ -64,14 +62,15 @@ function templateRefusal(
   now: Date,
 ): Refusal | null {
   const context = { now, testRecipient: settings.testRecipient };
+  // Outreach is for businesses we found, not for those who came to us.
+  if (isInbound(business)) return "NOT_DUE";
   if (purpose === "FIRST") {
     return templatesFor(messages, "FIRST").some(mayHaveLeft)
       ? "ALREADY_SENT"
       : null;
   }
   if (purpose === "FOLLOW_UP") {
-    return settings.followUpEnabled &&
-      followUpDue(business, messages, context)
+    return settings.followUpEnabled && followUpDue(business, messages, context)
       ? null
       : "NOT_DUE";
   }
@@ -184,8 +183,7 @@ export async function sendToBusiness(
       return refused("CAP_REACHED");
     }
 
-    const templates =
-      deps.templates ?? createTemplates({ clock: deps.clock });
+    const templates = deps.templates ?? createTemplates({ clock: deps.clock });
     const { name, language, text } = await templates.forSending(
       settings,
       purpose,

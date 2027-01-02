@@ -23,9 +23,10 @@ describe("SiteDesign", () => {
   it("offers the automatic pick, by name, and every design", () => {
     const html = render({ chosen: null, automatic: "EDITORIAL", sent: null });
     expect(text(html)).toContain(
-      "Website design Automatic (Editorial) Classic Editorial Bold",
+      "Automatic (Editorial) Classic Editorial Bold",
     );
-    expect(html).toMatch(/<option value="" selected="">/);
+    expect(html).toContain('data-slot="select-trigger"');
+    expect(html).toMatch(/<option value="AUTOMATIC" selected="">/);
     expect(text(html)).not.toContain("Latest link");
   });
 

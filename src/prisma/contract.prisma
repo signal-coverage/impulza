@@ -161,4 +161,7 @@ model Settings {
   templates        Json(storage: jsonb)?
   // Nullable for the same reason: see domain/aiProvider.ts.
   aiProvider       String?
+  // Zoe's message for a service quoted apart, and her tone. Null is the default.
+  quoteMessage     String?
+  replyStyle       String?
 }

@@ -4,6 +4,7 @@ import { Brand } from "@/src/ui/site/Brand";
 import { Header } from "@/src/ui/site/Header";
 import { SECTIONS } from "@/src/ui/site/sections";
 import { TEXT_LINK } from "@/src/ui/site/styles";
+import { WhatsAppButton, whatsappHref } from "@/src/ui/site/WhatsApp";
 
 export function MailLink({ email }: { email: string }) {
   return (
@@ -51,15 +52,34 @@ function Wordmark() {
 
 function Footer({ contact }: { contact: PublicContact }) {
   return (
-    <footer className="site-footer overflow-clip bg-ink text-sm text-white">
+    <footer
+      className={`site-footer overflow-clip bg-ink text-sm text-white ${contact.whatsapp ? "pb-20" : ""}`}
+    >
       <div className="mx-auto grid max-w-[90rem] gap-10 px-5 py-14 md:grid-cols-[1.4fr_1fr_1fr] md:px-8">
         <div className="grid content-start justify-items-start gap-4">
           <Brand />
           <ContactDetails contact={contact} />
           {!contact.email && (
             <p className="max-w-md text-white/65">
-              Para hablar con nosotros, respondé cualquiera de nuestros mensajes
-              de WhatsApp.
+              {contact.whatsapp ? (
+                <>
+                  Para hablar con nosotros,{" "}
+                  <a
+                    href={whatsappHref(contact.whatsapp)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={TEXT_LINK}
+                  >
+                    escribinos por WhatsApp
+                  </a>
+                  .
+                </>
+              ) : (
+                <>
+                  Para hablar con nosotros, respondé cualquiera de nuestros
+                  mensajes de WhatsApp.
+                </>
+              )}
             </p>
           )}
         </div>
@@ -107,6 +127,7 @@ export function SiteFrame({
         {children}
       </main>
       <Footer contact={contact} />
+      {contact.whatsapp && <WhatsAppButton number={contact.whatsapp} />}
     </div>
   );
 }

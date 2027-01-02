@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
+import { LocatorSetup } from "@/src/application/locator-setup";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -21,8 +22,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       // Next turns smooth scrolling off while it changes routes.
       data-scroll-behavior="smooth"
       className={`${geistSans.variable} light h-full antialiased`}
+      // Browser extensions add attributes here before React loads.
+      suppressHydrationWarning
     >
-      <body className="min-h-full font-sans">{children}</body>
+      <body className="min-h-full font-sans">
+        {children}
+        <LocatorSetup />
+      </body>
     </html>
   );
 }

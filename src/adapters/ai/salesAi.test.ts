@@ -66,6 +66,7 @@ describe("createSalesAi", () => {
         saveBusinessData: async () => "",
         renderPreview: async () => "",
         createPaymentLink: async () => "",
+        quoteService: async () => "",
         markOptOut: async () => "",
         handoff: async () => "",
       };
@@ -75,6 +76,8 @@ describe("createSalesAi", () => {
           history: [inbound("a", NOW)],
           priceArs: null,
           findings: [],
+          clientWroteFirst: false,
+          style: "balanced" as const,
           tools,
         }),
       ).rejects.toThrow();

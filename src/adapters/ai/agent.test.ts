@@ -40,6 +40,7 @@ const tools = () =>
     createPaymentLink: vi.fn(async () => "https://x/pay"),
     markOptOut: vi.fn(async () => "Opted out."),
     handoff: vi.fn(async () => "Handed off."),
+    quoteService: vi.fn(async () => "Noted."),
   }) satisfies AgentTools;
 
 const input = (agentTools: AgentTools) => ({
@@ -47,6 +48,8 @@ const input = (agentTools: AgentTools) => ({
   history: [{ ...inbound("b1", NOW), body: "Soy La Espiga" }],
   priceArs: null,
   findings: ["No usa HTTPS"],
+  clientWroteFirst: false,
+  style: "balanced" as const,
   tools: agentTools,
 });
 
@@ -81,7 +84,18 @@ describe("createSalesReply", () => {
       "createPaymentLink",
       "markOptOut",
       "handoff",
+      "quoteService",
     ]);
+  });
+
+  it("lets the model ask for the quote of an additional service", async () => {
+    const results = [calls("quoteService"), says("Listo")];
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => results.shift()!,
+    });
+    const agentTools = tools();
+    await createSalesReply(model)(input(agentTools));
+    expect(agentTools.quoteService).toHaveBeenCalledOnce();
   });
 
   it("caps the output of every step", async () => {
@@ -96,7 +110,9 @@ describe("createSalesReply", () => {
   });
 
   it("gives the saved data to the model outside its instructions", async () => {
-    const model = new MockLanguageModelV4({ doGenerate: async () => says("ok") });
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => says("ok"),
+    });
     await createSalesReply(model)({
       ...input(tools()),
       business: business("b1", { siteData: { name: "La Espiga" } }),
@@ -108,7 +124,9 @@ describe("createSalesReply", () => {
   });
 
   it("offers no way to set a price or an order status", async () => {
-    const model = new MockLanguageModelV4({ doGenerate: async () => says("ok") });
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => says("ok"),
+    });
     await createSalesReply(model)(input(tools()));
     const schemas = JSON.stringify(model.doGenerateCalls[0].tools);
     expect(schemas).not.toMatch(/amount|price"|status|photos/i);

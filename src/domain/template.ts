@@ -7,6 +7,60 @@
 export const TEMPLATE_CATEGORIES = ["MARKETING", "UTILITY"] as const;
 export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 
+/** What the account's templates made here start with. */
+const PREFIX = "impulza";
+
+/** A template's name as the panel shows it. The name itself is the identifier. */
+export function templateLabel(name: string): string {
+  const words = name.split("_").filter(Boolean);
+  if (words[0] === PREFIX && words.length > 1) words.shift();
+  const label = words.join(" ");
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/**
+ * The name sent to Meta for one typed in plain words, which allows lowercase
+ * letters, digits and underscores only. Empty when no word is left.
+ */
+export function templateName(typed: string): string {
+  const words = typed
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  // Typed anyway, it is not written twice.
+  while (words[0] === PREFIX) words.shift();
+  return words.length > 0 ? [PREFIX, ...words].join("_") : "";
+}
+
+/** The languages a new template can be written in, by Meta's codes. */
+export const TEMPLATE_LANGUAGES = [
+  "es_AR",
+  "es_MX",
+  "es_ES",
+  "es",
+  "en_US",
+  "en_GB",
+  "en",
+  "pt_BR",
+  "pt_PT",
+] as const;
+
+/** A language code as the panel shows it, such as "Español AR" for es_AR. */
+export function languageLabel(code: string): string {
+  const [language, ...region] = code.split("_");
+  try {
+    const names = new Intl.DisplayNames([language], { type: "language" });
+    // Each language by its own name, which it may write in lowercase.
+    const own = names.of(language) ?? language;
+    return [own.charAt(0).toUpperCase() + own.slice(1), ...region].join(" ");
+  } catch {
+    // Not a code at all.
+    return code;
+  }
+}
+
 export const TEMPLATE_LIMITS = {
   name: 512,
   header: 60,

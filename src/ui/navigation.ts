@@ -22,6 +22,7 @@ export const SECTIONS = [
     pages: [
       { href: "/settings", label: "Outreach & prices" },
       { href: "/settings/templates", label: "Templates" },
+      { href: "/settings/zoe", label: "Zoe" },
       { href: "/settings/services", label: "Services" },
     ],
   },

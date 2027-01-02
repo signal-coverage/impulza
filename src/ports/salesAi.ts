@@ -1,12 +1,18 @@
+import type { ReplyStyle } from "@/src/domain/replyStyle";
 import type { Business, Message, SiteData } from "@/src/domain/types";
 
 /** Everything the sales agent can do. No tool changes prices or order status. */
 export interface AgentTools {
-  saveBusinessData(patch: Partial<SiteData>): Promise<string>;
+  saveBusinessData(
+    /** The zone is kept only for a client who wrote first. */
+    patch: Partial<SiteData> & { zone?: string },
+  ): Promise<string>;
   renderPreview(): Promise<string>;
   createPaymentLink(): Promise<string>;
   markOptOut(): Promise<string>;
   handoff(reason: string): Promise<string>;
+  /** An additional service was asked for: we answer it in our own words. */
+  quoteService(): Promise<string>;
 }
 
 export type Intent = "OPT_OUT" | "HUMAN" | "OFF_TOPIC" | "OTHER";
@@ -18,6 +24,9 @@ export interface ReplyInput {
   priceArs: number | null;
   /** Problems the audit found in the client's current website. */
   findings: string[];
+  /** We never messaged them: they started the chat. */
+  clientWroteFirst: boolean;
+  style: ReplyStyle;
   tools: AgentTools;
 }
 

@@ -8,6 +8,8 @@ import {
   contentProblems,
   draftProblems,
   editProblem,
+  languageLabel,
+  templateLabel,
   trimmedContent,
   type TemplateCategory,
   type TemplateContent,
@@ -218,7 +220,7 @@ export function createTemplates({
         text:
           live?.text ??
           text ??
-          `[Template "${name}" (${language}): its text could not be read]`,
+          `[Template "${templateLabel(name)}" (${languageLabel(language)}): its text could not be read]`,
       };
     },
 

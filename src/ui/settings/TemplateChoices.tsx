@@ -1,7 +1,11 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
+import { Button } from "@heroui/react";
+import { useState } from "react";
+import { languageLabel, templateLabel } from "@/src/domain/template";
 import { Notices } from "@/src/ui/Notices";
+import { SelectField } from "@/src/ui/SelectField";
+import { TemplatePreviewDialog } from "@/src/ui/settings/TemplatePreviewDialog";
 import type { Outputs } from "@/src/ui/trpc";
 
 type Overview = Outputs["templates"]["get"];
@@ -9,7 +13,7 @@ type Current = Overview["current"][number];
 export type Purpose = Current["purpose"];
 type Ref = { name: string; language: string };
 
-const PURPOSES: Record<Purpose, string> = {
+export const PURPOSES: Record<Purpose, string> = {
   FIRST: "First message",
   FOLLOW_UP: "Follow-up",
   RESUME: "Resume a chat",
@@ -17,7 +21,10 @@ const PURPOSES: Record<Purpose, string> = {
 
 // Meta allows no "|" in a template name or language.
 const keyOf = ({ name, language }: Ref) => `${name}|${language}`;
-const labelOf = ({ name, language }: Ref) => `${name} (${language})`;
+const labelOf = ({ name, language }: Ref) =>
+  `${templateLabel(name)} (${languageLabel(language)})`;
+// A key always has its "|", so this is no template.
+const FALLBACK = "default";
 
 const choosable = (template: { status: string; problem: string | null }) =>
   template.status === "APPROVED" && !template.problem;
@@ -48,7 +55,7 @@ function Choice({
   saving: boolean;
   onChoose: (purpose: Purpose, template: Ref | null) => void;
 }) {
-  const { purpose, source, text } = current;
+  const { purpose, source } = current;
   const options: Ref[] = (available ?? []).filter(choosable);
   const chosen = source === "SETTINGS" ? current : null;
   // The choice stays visible even if it can no longer be chosen.
@@ -57,46 +64,49 @@ function Choice({
   }
   const note = warning(current, available !== null);
 
+  const [previewing, setPreviewing] = useState(false);
+
   return (
-    <div className="grid gap-1">
-      <label className="grid gap-1 text-xs text-soft">
-        <span className="flex items-center gap-2">
-          {PURPOSES[purpose]}
-          {saving && <Spinner size="sm" color="current" className="size-3" />}
-        </span>
-        <select
-          value={chosen ? keyOf(chosen) : ""}
-          disabled={disabled}
-          onChange={(event) => {
-            const picked = options.find(
-              (o) => keyOf(o) === event.target.value,
-            );
-            onChoose(
-              purpose,
-              picked
-                ? { name: picked.name, language: picked.language }
-                : null,
-            );
-          }}
-          // Its longest option must not widen a phone.
-          className="w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink disabled:bg-paper disabled:text-soft"
+    <div className="grid min-w-0 grid-cols-1 gap-1">
+      <div className="flex items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <SelectField
+            label={PURPOSES[purpose]}
+            saving={saving}
+            value={chosen ? keyOf(chosen) : FALLBACK}
+            options={[
+              [FALLBACK, fallbackLabel(current)],
+              ...options.map((o): [string, string] => [keyOf(o), labelOf(o)]),
+            ]}
+            isDisabled={disabled}
+            onChange={(next) => {
+              const picked = options.find((o) => keyOf(o) === next);
+              onChoose(
+                purpose,
+                picked
+                  ? { name: picked.name, language: picked.language }
+                  : null,
+              );
+            }}
+            className="disabled:bg-paper disabled:text-soft"
+          />
+        </div>
+        <Button
+          variant="outline"
+          className="rounded-lg"
+          aria-label={`Preview ${PURPOSES[purpose]}`}
+          onPress={() => setPreviewing(true)}
         >
-          <option value="">{fallbackLabel(current)}</option>
-          {options.map((option) => (
-            <option key={keyOf(option)} value={keyOf(option)}>
-              {labelOf(option)}
-            </option>
-          ))}
-        </select>
-      </label>
+          Preview
+        </Button>
+      </div>
       {note && <p className="text-xs font-medium">{note}</p>}
-      {text && (
-        <details className="text-xs text-soft">
-          <summary className="cursor-pointer">Message text</summary>
-          <p lang="es" className="pt-1 wrap-anywhere whitespace-pre-wrap">
-            {text}
-          </p>
-        </details>
+      {previewing && (
+        <TemplatePreviewDialog
+          current={current}
+          available={available}
+          onClose={() => setPreviewing(false)}
+        />
       )}
     </div>
   );

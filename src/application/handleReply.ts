@@ -33,6 +33,7 @@ import {
   declinesEmail,
   EMAIL_QUESTION,
 } from "@/src/domain/payerEmail";
+import { quoteReply } from "@/src/domain/services";
 import { priceFor } from "@/src/domain/price";
 import type { Business, Message, Settings } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
@@ -71,7 +72,7 @@ async function pendingOf(store: Store, businessId: string) {
   return inbound.filter(isPending);
 }
 
-/** Anyone else writing to us could use the AI for whatever they like. */
+/** Whether our first message reached them, or they started the chat. */
 async function wasContacted(store: Store, businessId: string) {
   const templates = await store.listMessages({
     businessId,
@@ -92,11 +93,7 @@ function exhausted(messages: Message[], now: Date): boolean {
       INBOUND_LIMITS,
     ) ||
     // Counting the reply about to be written.
-    overLimit(
-      [...replied.map((m) => m.createdAt), now],
-      now,
-      REPLY_LIMITS,
-    )
+    overLimit([...replied.map((m) => m.createdAt), now], now, REPLY_LIMITS)
   );
 }
 
@@ -154,7 +151,6 @@ export async function handleReply(
   };
   const handOff = () => handOffToOwner(deps, businessId);
 
-  if (!(await wasContacted(store, businessId))) return handOff();
   // Without a key the chat is theirs from the start: nothing failed.
   const missing = deps.missing?.(settings);
   if (missing?.reply.length) return handOff();
@@ -209,6 +205,8 @@ export async function handleReply(
         history: recentWithin([...earlier, ...pending].map(shown)),
         priceArs: priceFor(business.offer, settings),
         findings: (await store.getAudit(businessId))?.findings ?? [],
+        clientWroteFirst: !(await wasContacted(store, businessId)),
+        style: settings.replyStyle,
         tools,
       });
     }
@@ -219,18 +217,30 @@ export async function handleReply(
 
   const made = result();
   if (made.optedOut) return markPending("HANDLED");
-  if (made.handedOff) return;
+  // A quoted service is told to the client even when the chat was handed off.
+  if (made.handedOff && !made.askedQuote) return;
   // Things may have changed while the agent was thinking.
   const fresh = await store.getBusiness(businessId);
-  if (!fresh || !(await mayAnswer(store, fresh))) return;
+  if (!fresh) return;
+  // A handoff of this very turn does not silence the quote message.
+  const current = made.handedOff ? { ...fresh, handoff: false } : fresh;
+  if (!(await mayAnswer(store, current))) return;
   if ((await pendingOf(store, businessId)).at(-1)?.id !== messageId) return;
 
   // Our own words: the model does not get to ask for personal data its way.
-  let body = made.askEmail ? EMAIL_QUESTION : text.trim();
+  const ours = made.askedQuote
+    ? quoteReply((await store.getSettings()).quoteMessage)
+    : made.askEmail
+      ? EMAIL_QUESTION
+      : null;
+  let body = ours ?? text.trim();
   if (!body || body.length > MAX_REPLY_CHARS) return handOff();
   // A link written by the model could point anywhere.
   const known = await knownLinks(deps, businessId);
-  if (linksIn(body).some((link) => !known.includes(link))) return handOff();
+  // Our own words may carry the owner's links.
+  if (!ours && linksIn(body).some((link) => !known.includes(link))) {
+    return handOff();
+  }
   for (const link of [made.previewUrl, made.paymentUrl]) {
     if (link && !body.includes(link)) body = `${body}\n${link}`;
   }
@@ -247,6 +257,7 @@ export async function handleReply(
     if (made.previewUrl) {
       await advanceBusiness(store, businessId, "PREVIEW_SENT");
     }
+    if (made.askedQuote) await handOff();
     return;
   }
   if (outcome.reason === "PAUSED") return markPending("RECEIVED");

@@ -9,6 +9,17 @@ export interface PublicContact {
   legalName?: string;
   email?: string;
   address?: string;
+  /** Digits only, country code first, as wa.me takes it. */
+  whatsapp?: string;
+}
+
+/** Anything else, such as a local number, would open a chat with a stranger. */
+function whatsappNumber(value = ""): string | undefined {
+  const digits = value.replace(/\D/g, "");
+  const written = /^\+?[\d\s()-]+$/.test(value);
+  return written && digits.length >= 11 && digits.length <= 15
+    ? digits
+    : undefined;
 }
 
 export function publicContact(env: Env): PublicContact {
@@ -16,5 +27,6 @@ export function publicContact(env: Env): PublicContact {
     legalName: env.publicLegalName,
     email: env.publicContactEmail,
     address: env.publicAddress,
+    whatsapp: whatsappNumber(env.publicWhatsappNumber),
   };
 }

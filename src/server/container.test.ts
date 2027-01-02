@@ -128,11 +128,9 @@ describe("messenger", () => {
     );
     vi.stubGlobal("fetch", fetchFn);
     const { messenger } = createContainer(readEnv(source));
-    const result = await messenger.sendTemplate(
-      "+5491123456789",
-      template,
-      ["a"],
-    );
+    const result = await messenger.sendTemplate("+5491123456789", template, [
+      "a",
+    ]);
     return { fetchFn, result };
   }
 
@@ -162,9 +160,9 @@ describe("messenger", () => {
     const { templates } = createContainer(
       readEnv({ NODE_ENV: "development", ...extra }),
     );
-    expect(
-      await templates.forSending(DEFAULT_SETTINGS, "FIRST"),
-    ).toMatchObject({ name });
+    expect(await templates.forSending(DEFAULT_SETTINGS, "FIRST")).toMatchObject(
+      { name },
+    );
   });
 
   it.each([
@@ -444,12 +442,15 @@ describe("the demo agent", () => {
       history: [],
       priceArs: null,
       findings: [],
+      clientWroteFirst: false,
+      style: "balanced" as const,
       tools: {
         saveBusinessData,
         renderPreview: nothing,
         createPaymentLink: nothing,
         markOptOut: nothing,
         handoff: nothing,
+        quoteService: nothing,
       },
     });
     const [[patch]] = saveBusinessData.mock.calls as unknown as [[object]];
@@ -535,9 +536,7 @@ describe("email alerts to the owner", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   async function sentWith(variables: Record<string, string>) {
-    const fetchFn = vi.fn<typeof fetch>(
-      async () => new Response('{"id":"1"}'),
-    );
+    const fetchFn = vi.fn<typeof fetch>(async () => new Response('{"id":"1"}'));
     vi.stubGlobal("fetch", fetchFn);
     const { alerts } = createContainer(
       readEnv({ NODE_ENV: "production", ...variables }),
@@ -876,17 +875,14 @@ describe("what a missing key turns off", () => {
       DATABASE_URL: "postgresql://db",
       GOOGLE_PLACES_API_KEY: "key",
     });
-    expect(real.send).toEqual([
-      "WHATSAPP_TOKEN",
-      "WHATSAPP_PHONE_NUMBER_ID",
-    ]);
+    expect(real.send).toEqual(["WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID"]);
     expect(real.templates).toEqual([
       "WHATSAPP_TOKEN",
       "WHATSAPP_BUSINESS_ACCOUNT_ID",
     ]);
-    expect(
-      missing({ NODE_ENV: "development", ...EVERY_KEY }).send,
-    ).toEqual(["DATABASE_URL"]);
+    expect(missing({ NODE_ENV: "development", ...EVERY_KEY }).send).toEqual([
+      "DATABASE_URL",
+    ]);
   });
 
   it("is nothing for what was put in its place", () => {

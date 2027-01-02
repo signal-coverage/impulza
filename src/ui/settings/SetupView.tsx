@@ -2,7 +2,6 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { keyLabel } from "@/src/domain/serviceKey";
 import { requiredKeys } from "@/src/domain/setup";
 import { PANEL_HOME } from "@/src/server/access";
 import { SignOutNow } from "@/src/ui/auth/SignOutNow";
@@ -28,6 +27,12 @@ export function SetupView() {
   const [leaving, setLeaving] = useState(false);
   const toSetUp = data?.toSetUp ?? [];
   const blocked = Boolean(data?.keys.blocked);
+  // By service, once each, whichever of its keys is missing.
+  const missing = (data?.services ?? [])
+    .filter(({ variables }) =>
+      variables.some(({ name }) => toSetUp.some((key) => key === name)),
+    )
+    .map(({ name }) => name);
 
   return (
     <div className="mx-auto grid max-w-4xl content-start gap-5 px-5 py-8 md:px-8">
@@ -68,7 +73,7 @@ export function SetupView() {
       <div className="grid justify-items-end gap-2">
         {toSetUp.length > 0 && (
           <p role="status" className="text-right text-xs wrap-anywhere">
-            Still missing: {toSetUp.map(keyLabel).join(", ")}
+            Still missing: {missing.join(", ")}
           </p>
         )}
         <PendingButton

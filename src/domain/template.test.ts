@@ -3,6 +3,10 @@ import { DEFAULT_TEMPLATES } from "@/src/domain/messages";
 import {
   draftProblems,
   editProblem,
+  languageLabel,
+  TEMPLATE_LANGUAGES,
+  templateLabel,
+  templateName,
   type TemplateDraft,
 } from "@/src/domain/template";
 
@@ -91,5 +95,57 @@ describe("editProblem", () => {
     expect(
       editProblem({ ...template, status: "REJECTED" }, "UTILITY"),
     ).toBeNull();
+  });
+});
+
+describe("templateLabel", () => {
+  it.each([
+    ["impulza_presentacion_zoe", "Presentacion zoe"],
+    ["otra_cosa", "Otra cosa"],
+    ["impulzando_ventas", "Impulzando ventas"],
+    ["impulza_2027", "2027"],
+    // Nothing left to say: the name as it is beats an empty one.
+    ["impulza", "Impulza"],
+  ])("reads %s as %s", (name, label) => {
+    expect(templateLabel(name)).toBe(label);
+  });
+});
+
+describe("templateName", () => {
+  it.each([
+    ["Spring promo", "impulza_spring_promo"],
+    ["  Presentación   de Zoé! ", "impulza_presentacion_de_zoe"],
+    ["Año 2027 - 2x1", "impulza_ano_2027_2x1"],
+    ["Impulza spring", "impulza_spring"],
+    ["impulza_impulza_spring", "impulza_spring"],
+    ["Impulzando ventas", "impulza_impulzando_ventas"],
+    ["", ""],
+    [" ¡! ", ""],
+    ["Impulza", ""],
+  ])("writes %j as %j", (typed, name) => {
+    expect(templateName(typed)).toBe(name);
+  });
+});
+
+describe("languageLabel", () => {
+  it.each([
+    ["es_AR", "Español AR"],
+    ["es_MX", "Español MX"],
+    ["es", "Español"],
+    ["en_US", "English US"],
+    ["pt_BR", "Português BR"],
+    // Not offered here, but an account's template may have it.
+    ["fr_FR", "Français FR"],
+    // Not a code: shown as it is.
+    ["", ""],
+  ])("reads %j as %j", (code, label) => {
+    expect(languageLabel(code)).toBe(label);
+  });
+
+  it("offers Spanish first, then English and Portuguese", () => {
+    expect(TEMPLATE_LANGUAGES.map((code) => code.slice(0, 2)).join()).toMatch(
+      /^(es,)+(en,)+pt(,pt)*$/,
+    );
+    expect(TEMPLATE_LANGUAGES[0]).toBe("es_AR");
   });
 });

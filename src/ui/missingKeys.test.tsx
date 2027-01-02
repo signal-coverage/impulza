@@ -228,6 +228,8 @@ describe("Settings > Outreach", () => {
 });
 
 describe("Settings > Templates", () => {
+  const selects = /<button[^>]*data-slot="select-trigger"[^>]*>/g;
+
   const off = {
     templates: ["WHATSAPP_TOKEN", "WHATSAPP_BUSINESS_ACCOUNT_ID"],
   };
@@ -235,8 +237,7 @@ describe("Settings > Templates", () => {
   it("has nothing to choose or create without the account", () => {
     const html = render(<TemplatesView />, off);
     expect(disabled(button(html, "New template"))).toBe(true);
-    const selects = html.match(/<select[^>]*>/g)!;
-    expect(selects.every(disabled)).toBe(true);
+    expect(html.match(selects)!.every(disabled)).toBe(true);
     expect(textOf(html)).toContain(
       "Templates cannot be listed or edited: WhatsApp is not set up in this deployment.",
     );
@@ -249,7 +250,7 @@ describe("Settings > Templates", () => {
   it("is as before with it", () => {
     const html = render(<TemplatesView />);
     expect(disabled(button(html, "New template"))).toBe(false);
-    expect(html.match(/<select[^>]*>/g)!.some(disabled)).toBe(false);
+    expect(html.match(selects)!.some(disabled)).toBe(false);
     expect(html).toContain('aria-label="Edit ');
   });
 
@@ -257,7 +258,7 @@ describe("Settings > Templates", () => {
     const html = render(<TemplatesView />, {}, false);
     expect(textOf(html)).not.toContain("New template");
     expect(html).not.toContain('aria-label="Edit ');
-    expect(html.match(/<select[^>]*>/g)!.some(disabled)).toBe(false);
+    expect(html.match(selects)!.some(disabled)).toBe(false);
     expect(textOf(html)).toContain("On the account");
     expect(textOf(html)).toContain("Only the owner can create and edit");
   });

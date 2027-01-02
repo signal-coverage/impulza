@@ -15,12 +15,20 @@ import type {
 } from "@/src/domain/types";
 import { DEFAULT_AI_PROVIDER } from "@/src/domain/aiProvider";
 import type { DesignId } from "@/src/domain/design";
+import { DEFAULT_REPLY_STYLE } from "@/src/domain/replyStyle";
 
 export type NewBusiness = Omit<Business, "id">;
 export type BusinessPatch = Partial<
   Pick<
     Business,
-    "state" | "offer" | "phone" | "siteData" | "handoff" | "contactedAt"
+    | "state"
+    | "offer"
+    | "category"
+    | "zone"
+    | "phone"
+    | "siteData"
+    | "handoff"
+    | "contactedAt"
   >
 > & {
   /** Null forgets them. */
@@ -123,4 +131,6 @@ export const DEFAULT_SETTINGS: Settings = {
   followUpEnabled: false,
   templates: {},
   aiProvider: DEFAULT_AI_PROVIDER,
+  quoteMessage: null,
+  replyStyle: DEFAULT_REPLY_STYLE,
 };

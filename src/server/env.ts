@@ -41,6 +41,8 @@ const VARIABLES = {
   publicLegalName: "PUBLIC_LEGAL_NAME",
   publicContactEmail: "PUBLIC_CONTACT_EMAIL",
   publicAddress: "PUBLIC_ADDRESS",
+  /** The number clients dial, which the phone number id is not. */
+  publicWhatsappNumber: "PUBLIC_WHATSAPP_NUMBER",
   /** Set by Vercel: "production", "preview" or "development". */
   vercelEnv: "VERCEL_ENV",
 } as const;

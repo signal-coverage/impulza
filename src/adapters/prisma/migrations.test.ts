@@ -556,6 +556,46 @@ describe("the migration for the AI provider and the setup", () => {
   }, 120_000);
 });
 
+describe("the migration for Zoe's message and reply style", () => {
+  /** The schema production runs before they could be set. */
+  const PROVIDER_SCHEMA = "20261231T1006_ai_provider";
+
+  async function withProvider() {
+    const postgres = await production();
+    await migrate(postgres.url, "--to", EXPAND);
+    await linkOwner(newClient(postgres.url), "user_owner");
+    await migrate(postgres.url, "--to", PROVIDER_SCHEMA);
+    return postgres;
+  }
+
+  it("lets the new code run before it, keeping the chosen provider", async () => {
+    const postgres = await withProvider();
+    const store = createPrismaStore(newClient(postgres.url), OWNER_USER_ID);
+
+    await store.updateSettings({ aiProvider: "openai" });
+    expect(await store.getSettings()).toMatchObject({
+      dailyCap: 7,
+      aiProvider: "openai",
+      quoteMessage: null,
+      replyStyle: "balanced",
+    });
+    await expect(
+      store.updateSettings({ replyStyle: "direct" }),
+    ).rejects.toThrow(/replyStyle/);
+  }, 120_000);
+
+  it("keeps both once applied", async () => {
+    const postgres = await withProvider();
+    await migrate(postgres.url);
+    const store = createPrismaStore(newClient(postgres.url), OWNER_USER_ID);
+    const chosen = { quoteMessage: "Aparte.", replyStyle: "chatty" as const };
+
+    await store.updateSettings(chosen);
+    expect(await store.getSettings()).toMatchObject(chosen);
+    await prisma(postgres.url, "db", "verify");
+  }, 120_000);
+});
+
 describe("the earlier migrations", () => {
   it("upgrade a database with data without losing or inventing any", async () => {
     const postgres = await database();

@@ -4,8 +4,8 @@ import { Hero } from "@/src/ui/site/landing/Hero";
 import { HowItWorks } from "@/src/ui/site/landing/HowItWorks";
 import { Included } from "@/src/ui/site/landing/Included";
 import { Messaged } from "@/src/ui/site/landing/Messaged";
-import { NotIncluded } from "@/src/ui/site/landing/NotIncluded";
 import { Problems } from "@/src/ui/site/landing/Problems";
+import { Services } from "@/src/ui/site/landing/Services";
 import { Showcase } from "@/src/ui/site/landing/Showcase";
 import { Ticker } from "@/src/ui/site/landing/Ticker";
 import { Values } from "@/src/ui/site/landing/Values";
@@ -20,8 +20,8 @@ export function Landing({ contact }: { contact: PublicContact }) {
       <Included />
       <Showcase />
       <Ticker />
-      <NotIncluded />
-      <HowItWorks />
+      <Services />
+      <HowItWorks clientsWrite={Boolean(contact.whatsapp)} />
       <Gallery />
       <Values />
       <Messaged />

@@ -67,7 +67,11 @@ const textOf = (html: string) =>
 
 /** The select under this label. */
 const select = (html: string, label: string) =>
-  html.match(new RegExp(`>${label}<select[\\s\\S]*?</select>`))?.[0] ?? "";
+  html
+    .split('data-slot="select"')
+    .slice(1)
+    .find((found) => found.includes(`>${label}</span>`))
+    ?.match(/^[\s\S]*?<\/select>/)?.[0] ?? "";
 
 const button = (html: string, text: string) =>
   html

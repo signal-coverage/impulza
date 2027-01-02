@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   currentSection,
   heroShift,
+  loadAhead,
   parallaxShift,
   progressThrough,
   startReveals,
@@ -114,5 +115,27 @@ describe("the section being read", () => {
 
   it("is none between sections that the menu does not list", () => {
     expect(currentSection(sections, 1000)).toBeNull();
+  });
+});
+
+describe("photos loaded ahead", () => {
+  it("asks for a group's photos once it gets near, and only then", () => {
+    const photos = [{ loading: "lazy" }, { loading: "lazy" }];
+    const group = { querySelectorAll: () => photos };
+    const watched = new Set<typeof group>();
+    let enter: (target: typeof group) => void = () => {};
+    const stop = loadAhead([group], (onEnter) => {
+      enter = onEnter;
+      return {
+        observe: (target) => void watched.add(target),
+        unobserve: (target) => void watched.delete(target),
+        disconnect: () => watched.clear(),
+      };
+    });
+    expect(photos.map((photo) => photo.loading)).toEqual(["lazy", "lazy"]);
+    enter(group);
+    expect(photos.map((photo) => photo.loading)).toEqual(["eager", "eager"]);
+    expect(watched.size).toBe(0);
+    stop();
   });
 });

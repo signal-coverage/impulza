@@ -126,7 +126,7 @@ describe("the text kept in the history", () => {
     const templates = createTemplates({ clock: clock(), env, catalog });
     const { text } = await templates.forSending(DEFAULT_SETTINGS, "FIRST");
     expect(text).toBe(
-      '[Template "del_entorno" (es_AR): its text could not be read]',
+      '[Template "Del entorno" (Español AR): its text could not be read]',
     );
   });
 

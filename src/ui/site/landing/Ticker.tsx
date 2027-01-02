@@ -14,7 +14,12 @@ const ITEMS = [
 
 export function Ticker() {
   return (
-    <Marquee label="En tu página" seconds={28} className="bg-impulse py-4">
+    <Marquee
+      label="En tu página"
+      seconds={28}
+      pauses
+      className="bg-impulse py-4"
+    >
       {() =>
         ITEMS.map((item) => (
           <li key={item} className="display flex items-center gap-4 text-2xl">

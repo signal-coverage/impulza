@@ -1,3 +1,4 @@
+import { isInboundPlaceId } from "@/src/domain/inbound";
 import type { Clock } from "@/src/ports/clock";
 import { NotConfiguredError } from "@/src/ports/errors";
 import type { PlacesClient, PlaceSummary } from "@/src/ports/places";
@@ -54,6 +55,8 @@ export function createPlaceDirectory(
     remember,
     peek,
     async get(placeId) {
+      // There is no listing to ask for, and asking is billed.
+      if (isInboundPlaceId(placeId)) return null;
       const cached = peek(placeId);
       if (cached) return cached;
       let lookup = pending.get(placeId);

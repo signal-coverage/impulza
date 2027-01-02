@@ -9,8 +9,8 @@ import { MissingKeys } from "@/src/ui/MissingKeys";
 import { Notices } from "@/src/ui/Notices";
 import { Panel } from "@/src/ui/Panel";
 import { SettingsPage } from "@/src/ui/settings/SettingsPage";
-import { TemplateChoices } from "@/src/ui/settings/TemplateChoices";
-import { TemplateForm } from "@/src/ui/settings/TemplateForm";
+import { PURPOSES, TemplateChoices } from "@/src/ui/settings/TemplateChoices";
+import { TemplateDialog } from "@/src/ui/settings/TemplateDialog";
 import {
   templateKey,
   TemplateList,
@@ -33,22 +33,15 @@ export function TemplatesView() {
     setSaved(null);
     setOpen(next);
   };
-  const form = (template?: AccountTemplate) => (
-    <TemplateForm
-      key={template ? templateKey(template) : "new"}
-      template={template}
-      onSaved={(message) => {
-        setOpen(null);
-        setSaved(message);
-      }}
-      onCancel={() => setOpen(null)}
-    />
-  );
   const available = overview?.available;
   const missing = useMissing()("templates");
   const off = missing.length > 0;
   // Not ruled out until read: the button is off meanwhile anyway.
   const editable = overview?.editable !== false;
+  const inUse: Record<string, string[]> = {};
+  for (const item of overview?.current ?? []) {
+    (inUse[templateKey(item)] ??= []).push(PURPOSES[item.purpose]);
+  }
 
   return (
     <SettingsPage
@@ -61,7 +54,7 @@ export function TemplatesView() {
             className="rounded-lg"
             pending={false}
             icon={<PlusIcon />}
-            isDisabled={off || !available || open === "new"}
+            isDisabled={off || !available}
             onPress={() => show("new")}
           >
             New template
@@ -77,9 +70,18 @@ export function TemplatesView() {
           the same WhatsApp number.
         </p>
       )}
-      {open === "new" && form()}
+      {open && (
+        <TemplateDialog
+          template={open === "new" ? undefined : open}
+          onSaved={(message) => {
+            setOpen(null);
+            setSaved(message);
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
       {overview ? (
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <div className="grid items-start gap-5 xl:grid-cols-2">
           <Panel
             title="In use"
             description="Which template each message uses. Only approved ones whose body has one parameter, the business name, can be chosen."
@@ -105,12 +107,8 @@ export function TemplatesView() {
             >
               <TemplateList
                 templates={available}
+                inUse={inUse}
                 onEdit={editable ? show : undefined}
-                editor={
-                  open && open !== "new"
-                    ? { key: templateKey(open), node: form(open) }
-                    : undefined
-                }
               />
             </Panel>
           )}

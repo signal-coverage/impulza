@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildMessages, buildSystemPrompt } from "@/src/adapters/ai/prompt";
-import { business, inbound, message, NOW } from "@/src/application/testFixtures";
+import { ADDITIONAL_SERVICES } from "@/src/domain/services";
+import {
+  business,
+  inbound,
+  message,
+  NOW,
+} from "@/src/application/testFixtures";
 
 const lead = business("b1", { state: "REPLIED", zone: "Palermo" });
 
@@ -34,7 +40,9 @@ describe("buildSystemPrompt", () => {
   it("says how the email question works and that it never blocks", () => {
     const prompt = buildSystemPrompt(lead, 1);
     expect(prompt).toMatch(/do not ask for it yourself/i);
-    expect(prompt).toMatch(/call createPaymentLink again whatever they answer/i);
+    expect(prompt).toMatch(
+      /call createPaymentLink again whatever they answer/i,
+    );
     expect(prompt).toMatch(/is not an opt-out/i);
   });
 
@@ -48,11 +56,9 @@ describe("buildSystemPrompt", () => {
   });
 
   it("tells the agent what the audit found, which no message said", () => {
-    const prompt = buildSystemPrompt(
-      { ...lead, offer: "REDESIGN" },
-      null,
-      ["No usa HTTPS"],
-    );
+    const prompt = buildSystemPrompt({ ...lead, offer: "REDESIGN" }, null, [
+      "No usa HTTPS",
+    ]);
     expect(prompt).toContain('"websiteProblems":["No usa HTTPS"]');
     expect(prompt).toContain("a new version of their current website");
   });
@@ -84,6 +90,27 @@ describe("buildSystemPrompt", () => {
   });
 });
 
+describe("buildSystemPrompt: additional services", () => {
+  const prompt = buildSystemPrompt(lead, 150_000);
+
+  it("names each one and says it is quoted apart", () => {
+    for (const service of ADDITIONAL_SERVICES) {
+      expect(prompt).toContain(service);
+    }
+    expect(prompt).toMatch(/additional services[^.]*quoted separately/i);
+  });
+
+  it("asks for the quote tool instead of a handoff, with no price", () => {
+    expect(prompt).toMatch(/call quoteService[^.]*not handoff/i);
+    expect(prompt).toMatch(/never state or estimate[^.]*price/i);
+    expect(prompt).toMatch(/never promise or include them/i);
+  });
+
+  it("does not take a change to the preview for a paid service", () => {
+    expect(prompt).toMatch(/changes to the preview before paying[^.]*not/i);
+  });
+});
+
 describe("buildSystemPrompt: who is talking", () => {
   const prompt = buildSystemPrompt(lead, null);
 
@@ -95,9 +122,7 @@ describe("buildSystemPrompt: who is talking", () => {
 
   it("never passes for a person, and says what she is when asked", () => {
     expect(prompt).toMatch(/never claim or imply[^.]*human/i);
-    expect(prompt).toMatch(
-      /asks[^.]*person or a bot[^.]*virtual assistant/i,
-    );
+    expect(prompt).toMatch(/asks[^.]*person or a bot[^.]*virtual assistant/i);
   });
 
   it("takes messages under another name as our own", () => {
@@ -155,5 +180,59 @@ describe("buildMessages", () => {
   it("adds no opening turn when the client wrote first", () => {
     const messages = buildMessages([{ ...inbound("b1", NOW), body: "Hola" }]);
     expect(messages).toEqual([{ role: "user", content: "Hola" }]);
+  });
+});
+
+describe("buildSystemPrompt: reply style", () => {
+  const styled = (style?: "direct" | "balanced" | "chatty") =>
+    buildSystemPrompt(lead, 150_000, [], { style });
+
+  it("says nothing extra when balanced", () => {
+    expect(styled("balanced")).toBe(styled());
+    expect(styled()).not.toMatch(/Style:/);
+  });
+
+  it.each(["direct", "chatty"] as const)(
+    "adds the %s style without touching the other rules",
+    (style) => {
+      const prompt = styled(style);
+      expect(prompt).toContain(`Style: ${style}.`);
+      expect(prompt).toMatch(/voseo/i);
+      expect(prompt).toContain("under 800 characters");
+      expect(prompt).toContain("ARS 150000");
+    },
+  );
+});
+
+describe("buildSystemPrompt: a client who wrote first", () => {
+  const inboundLead = {
+    ...lead,
+    placeId: "whatsapp:+5491155550000",
+    category: "Unknown",
+    zone: "Unknown",
+  };
+  const prompt = buildSystemPrompt(inboundLead, 150_000, [], {
+    clientWroteFirst: true,
+  });
+
+  it("never claims we wrote first", () => {
+    expect(prompt).not.toContain("received our first message");
+    expect(prompt).not.toContain("The first message already introduced you");
+    expect(prompt).toMatch(/wrote to us first/i);
+    expect(prompt).toMatch(/never say or imply that we did/i);
+  });
+
+  it("introduces herself and asks what and where", () => {
+    expect(prompt).toMatch(/introduce yourself/i);
+    expect(prompt).toMatch(/rubro[^.]*zone/i);
+    expect(prompt).not.toContain("Unknown");
+  });
+
+  it("asks nothing it already knows about a business we found", () => {
+    const known = buildSystemPrompt(lead, 150_000, [], {
+      clientWroteFirst: true,
+    });
+    expect(known).toContain('"zone":"Palermo"');
+    expect(known).not.toMatch(/rubro[^.]*zone/i);
   });
 });

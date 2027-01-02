@@ -34,6 +34,7 @@ describe("the sidebar", () => {
       ["Settings", "/settings"],
       ["Outreach & prices", "/settings"],
       ["Templates", "/settings/templates"],
+      ["Zoe", "/settings/zoe"],
       ["Services", "/settings/services"],
     ]);
   });
