@@ -5,3 +5,16 @@ allowBuilds:
   esbuild: false
 patchedDependencies:
   '@locator/babel-jsx@0.5.1': patches/@locator__babel-jsx@0.5.1.patch
+permissions:
+  '@prisma/orm-postgres':
+    skills: true
+  '@trpc/client':
+    skills: [client-setup, links, superjson]
+  '@trpc/server':
+    skills: [adapter-aws-lambda, adapter-express, adapter-fastify, adapter-fetch, adapter-standalone, auth, caching, error-handling, middlewares, non-json-content-types, server-setup, server-side-calls, service-oriented-architecture, subscriptions, trpc-router, validators]
+  '@trpc/tanstack-react-query':
+    skills: [react-query-classic-migration, react-query-setup]
+  ai:
+    skills: true
+  prisma:
+    skills: true
