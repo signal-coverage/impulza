@@ -40,6 +40,16 @@ describe("place directory", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("does not ask again for a place that does not exist until it expires", async () => {
+    const { calls, directory, advance } = setup(async () => null);
+    expect(await directory.get("p1")).toBeNull();
+    expect(await directory.get("p1")).toBeNull();
+    expect(calls).toHaveLength(1);
+    advance(1001);
+    await directory.get("p1");
+    expect(calls).toHaveLength(2);
+  });
+
   it("serves a remembered place without fetching", async () => {
     const { calls, directory } = setup(async () => null);
     directory.remember(place);

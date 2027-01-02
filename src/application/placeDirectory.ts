@@ -20,9 +20,12 @@ export function createPlaceDirectory(
   ttlMs = TEN_MINUTES,
 ): PlaceDirectory {
   const cache = new Map<string, { place: PlaceSummary; expiresAt: number }>();
+  // Places that returned nothing: asking again is billed too.
+  const unknown = new Map<string, number>();
   const pending = new Map<string, Promise<PlaceSummary | null>>();
 
   const remember = (place: PlaceSummary) => {
+    unknown.delete(place.placeId);
     cache.set(place.placeId, {
       place,
       expiresAt: clock.now().getTime() + ttlMs,
@@ -40,6 +43,7 @@ export function createPlaceDirectory(
     try {
       const place = await places.details(placeId);
       if (place) remember(place);
+      else unknown.set(placeId, clock.now().getTime() + ttlMs);
       return place;
     } catch (error) {
       // The panel still works without names; the lookup is retried later.
@@ -59,6 +63,7 @@ export function createPlaceDirectory(
       if (isInboundPlaceId(placeId)) return null;
       const cached = peek(placeId);
       if (cached) return cached;
+      if ((unknown.get(placeId) ?? 0) > clock.now().getTime()) return null;
       let lookup = pending.get(placeId);
       if (!lookup) {
         lookup = fetchPlace(placeId).finally(() => pending.delete(placeId));

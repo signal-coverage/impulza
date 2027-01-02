@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSalesAi } from "@/src/adapters/ai/salesAi";
 import { business, inbound, NOW } from "@/src/application/testFixtures";
 import type { AiProvider } from "@/src/domain/aiProvider";
+import { TransientAiError } from "@/src/ports/errors";
 
 const fetchFn = vi.fn<typeof fetch>();
 
@@ -85,4 +86,94 @@ describe("createSalesAi", () => {
       expect(`${String(url)} ${String(init.body)}`).toContain(model);
     },
   );
+});
+
+const replying = (provider: AiProvider) =>
+  createSalesAi(provider, "typed-key").reply({
+    business: business("a", { state: "REPLIED" }),
+    history: [inbound("a", NOW)],
+    priceArs: null,
+    findings: [],
+    clientWroteFirst: false,
+    style: "balanced" as const,
+    tools: {
+      saveBusinessData: async () => "",
+      renderPreview: async () => "",
+      createPaymentLink: async () => "",
+      quoteService: async () => "",
+      markOptOut: async () => "",
+      handoff: async () => "",
+    },
+  });
+
+/** The provider answering every call like this, with no wait between tries. */
+const answering = (status: number, body: object) =>
+  fetchFn.mockImplementation(
+    async () =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "retry-after-ms": "0" },
+      }),
+  );
+
+const googleError = (status: number, message: string) => ({
+  error: { code: status, message, status: "UNAVAILABLE" },
+});
+
+const failureOf = (call: Promise<unknown>) =>
+  call.then(
+    () => null,
+    (error: unknown) => error,
+  );
+
+describe("a failure that a later try may not have", () => {
+  it.each([
+    [503, "This model is currently experiencing high demand."],
+    [429, "You exceeded your current quota, please check your billing."],
+    [500, "Internal error"],
+  ])("is told apart: %i", async (status, message) => {
+    answering(status, googleError(status, message));
+    expect(await failureOf(replying("google"))).toBeInstanceOf(
+      TransientAiError,
+    );
+    expect(
+      await failureOf(createSalesAi("google", "k").classify("hola")),
+    ).toBeInstanceOf(TransientAiError);
+  });
+
+  it("covers a network that does not answer", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchFn.mockImplementation(async () => {
+        throw new TypeError("fetch failed", { cause: new Error("ECONNRESET") });
+      });
+      const failure = failureOf(replying("anthropic"));
+      await vi.runAllTimersAsync();
+      expect(await failure).toBeInstanceOf(TransientAiError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["a bad request", "google", 400, googleError(400, "Invalid argument")],
+    ["an invalid key", "anthropic", 401, {}],
+    [
+      "no credit left",
+      "openai",
+      429,
+      { error: { message: "Quota", code: "insufficient_quota" } },
+    ],
+    [
+      "prepaid credit used up",
+      "google",
+      429,
+      googleError(429, "Your prepayment credits are depleted."),
+    ],
+  ] as const)("does not cover %s", async (_, provider, status, body) => {
+    answering(status, body);
+    const failure = await failureOf(replying(provider));
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(TransientAiError);
+  });
 });

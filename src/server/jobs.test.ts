@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { inbound, NOW } from "@/src/application/testFixtures";
 import { fixedClock } from "@/src/adapters/memory/fakes";
 import { createContainer } from "@/src/server/container";
 import { readEnv } from "@/src/server/env";
+import { TransientAiError } from "@/src/ports/errors";
 import { inngestEndpoint, jobHandlers } from "@/src/server/jobs";
 
 const env = { NODE_ENV: "development" };
@@ -25,6 +26,53 @@ describe("jobHandlers", () => {
 
     expect((await container.store.getMessage(message!.id))?.status).toBe(
       "HANDLED",
+    );
+  });
+});
+
+describe("a reply while the provider is busy", () => {
+  const busy = async () => {
+    const down = async (): Promise<never> => {
+      throw new TransientAiError(new Error("high demand"));
+    };
+    const container = createContainer(readEnv(env), {
+      clock: fixedClock(NOW),
+      ai: { classify: down, reply: down },
+    });
+    const send = vi.fn(async () => {});
+    container.alerts = { send };
+    await container.store.updateSettings({ paused: false });
+    const [business] = await container.store.listBusinesses({
+      state: "CONTACTED",
+    });
+    const message = await container.store.insertMessage({
+      ...inbound(business.id, NOW),
+      externalId: "busy",
+    });
+    return { container, send, ids: [business.id, message!.id] as const };
+  };
+
+  it("is left for the queue to try again", async () => {
+    const { container, send, ids } = await busy();
+    await expect(jobHandlers(container).inboundMessage(...ids)).rejects.toThrow(
+      TransientAiError,
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("is reported at once without a queue", async () => {
+    const { container, send, ids } = await busy();
+    await container.jobs.inboundMessage(...ids);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: "AI_ERROR" }),
+    );
+  });
+
+  it("is reported when the queue gives up", async () => {
+    const { container, send, ids } = await busy();
+    await jobHandlers(container).replyFailed(...ids);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: "AI_UNAVAILABLE" }),
     );
   });
 });

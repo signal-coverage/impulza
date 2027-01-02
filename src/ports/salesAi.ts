@@ -30,7 +30,10 @@ export interface ReplyInput {
   tools: AgentTools;
 }
 
-/** Both methods throw when they have no trustworthy answer. */
+/**
+ * Both methods throw when they have no trustworthy answer: a TransientAiError
+ * when asking again later may give one.
+ */
 export interface SalesAi {
   classify(text: string): Promise<Intent>;
   reply(input: ReplyInput): Promise<string>;
