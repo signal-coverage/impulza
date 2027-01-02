@@ -181,6 +181,21 @@ describe("the privacy policy", () => {
     expect(ai).toContain("pedís que borremos tus datos");
   });
 
+  it("does not say that a failure silences the assistant", () => {
+    const [, section] = privacy().split('id="ai"');
+    const ai = textOf(section.split('id="providers"')[0]);
+    expect(ai).not.toContain("algo falla.");
+    expect(ai).toContain("Si algo falla");
+  });
+
+  it("says what an opt-out gets back, and what writing again does", () => {
+    const [, section] = privacy().split('id="opt-out"');
+    const optOut = textOf(section.split('id="data-deletion"')[0]);
+    expect(optOut).toContain("un único mensaje de despedida");
+    expect(optOut).toContain("Si más adelante nos escribís");
+    expect(optOut).not.toContain("ni siquiera uno de confirmación");
+  });
+
   it("says that Vercel runs the whole site, not only the files", () => {
     expect(textOf(privacy())).toMatch(/Aloja este sitio y el sistema/);
   });

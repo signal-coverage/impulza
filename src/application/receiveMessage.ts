@@ -1,4 +1,6 @@
 import type { OwnerAlerts } from "@/src/application/ownerAlerts";
+import { closePending } from "@/src/application/optOut";
+import { sendFarewell } from "@/src/application/outbox";
 import { DAY_MS } from "@/src/domain/aiLimits";
 import { asksForDeletion, asksToStop } from "@/src/domain/deletionRequest";
 import {
@@ -12,6 +14,7 @@ import { senderPhone } from "@/src/domain/sender";
 import { canTransition } from "@/src/domain/state";
 import type { Business } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
+import type { Messenger } from "@/src/ports/messenger";
 import type { BusinessPatch, Store } from "@/src/ports/store";
 
 export interface InboundMessage {
@@ -129,11 +132,17 @@ async function flagDeletion(
 
 /**
  * Records a client message, adding whoever writes for the first time. Returns
- * null when it was already recorded, or when a number we do not know asks to be
- * left alone or opted out before. It never sends anything.
+ * null when it was already recorded, or when a number we do not know asks for
+ * deletion or opted out before. All it sends is the farewell to an opt-out.
  */
 export async function receiveMessage(
-  deps: { store: Store; clock: Clock; alerts?: OwnerAlerts },
+  deps: {
+    store: Store;
+    clock: Clock;
+    messenger: Messenger;
+    env?: { appUrl?: string };
+    alerts?: OwnerAlerts;
+  },
   inbound: InboundMessage,
 ): Promise<Received | null> {
   const { store, clock } = deps;
@@ -155,6 +164,7 @@ export async function receiveMessage(
       !(await answersOurQuestion(store, known, body))) ||
     (deletion && asksToStop(body));
 
+  const alreadyOptedOut = await store.isOptedOut(known?.phone ?? phone);
   // Recorded first and idempotent: a redelivery cannot lose an opt-out.
   if (optOut) {
     await store.addOptOut({
@@ -162,8 +172,8 @@ export async function receiveMessage(
       createdAt: now,
     });
   }
-  const mayJoin =
-    !known && !optOut && !deletion && !(await store.isOptedOut(phone));
+  // Someone new who opts out is recorded too: they may write again.
+  const mayJoin = !known && !deletion && !alreadyOptedOut;
   const business = known ?? (mayJoin ? await leadFor(store, phone, now) : null);
   if (!business) return null;
   await applyState(store, business, optOut);
@@ -175,7 +185,8 @@ export async function receiveMessage(
     kind,
     body,
     externalId,
-    status: "RECEIVED",
+    // An opt-out is not a message waiting for an answer.
+    status: optOut ? "HANDLED" : "RECEIVED",
     createdAt: inbound.sentAt && inbound.sentAt < now ? inbound.sentAt : now,
     ...(mediaId ? { mediaId } : {}),
     // It is us playing the client: the funnel leaves it out.
@@ -190,12 +201,17 @@ export async function receiveMessage(
 
   if (deletion) await flagDeletion(deps, business.id, saved.id, now);
 
-  const optedOut =
-    business.state === "OPTED_OUT" ||
-    (business.phone !== null && (await store.isOptedOut(business.phone)));
+  if (optOut) {
+    await closePending(store, business.id);
+    if (!alreadyOptedOut) await sendFarewell(deps, business.id);
+  } else if (alreadyOptedOut) {
+    // An old opt-out left unanswered does not speak for what they write now.
+    await closePending(store, business.id, (m) => isOptOutText(m.body));
+  }
+
   return {
     businessId: business.id,
     messageId: saved.id,
-    reply: !deletion && !optedOut && !business.handoff,
+    reply: !optOut && !deletion && !business.handoff,
   };
 }

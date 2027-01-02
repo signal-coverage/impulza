@@ -142,7 +142,7 @@ In development, a few combinations behave differently from demo mode:
 | `DATABASE_URL` and a Places key, no WhatsApp | Sending fails instead of pretending to send |
 | WhatsApp without a Places key | Messages are faked: without real places the phone numbers are invented |
 | WhatsApp and a Places key, no `DATABASE_URL` | Sending fails: opt-outs and the send log would be lost on restart |
-| WhatsApp and a Places key | Real people can be reached, so no fakes stand in: without the AI provider's key chats are handed to you, and without Mercado Pago or Blob keys payments and files fail |
+| WhatsApp and a Places key | Real people can be reached, so no fakes stand in: without the AI provider's key chats wait unanswered and you are [emailed](#email-alerts), and without Mercado Pago or Blob keys payments and files fail |
 
 ## Dashboard funnel
 
@@ -166,6 +166,7 @@ There are three: **Classic**, **Editorial** and **Bold** (`src/render`). Each sh
 With [Resend](https://resend.com) set up, you get one email when:
 
 - a chat is handed to you, whatever the reason (not again while it stays yours),
+- a message to a client could not be written or sent (at most one a day per business and cause; the chat stays Zoe's),
 - a client asks to delete their data (at most one a day per business, also from a number that opted out),
 - a payment is completed,
 - a payment is flagged: wrong amount or currency, paid twice, or from a business that opted out or was deleted,
@@ -296,7 +297,7 @@ Neither happens to a number that opted out or a deleted business, and nothing is
 
 - Only for a client who had replied (or has a preview) and whose 24 hour window is closed.
 - Once until the client writes again. Not offered to a client who asked for their data to be deleted.
-- A resume that Meta later reports as undelivered hands the chat to you.
+- A resume that Meta later reports as undelivered emails you; the chat stays as it was.
 
 Turning the follow-up on for the first time: businesses contacted in a test run **before this version** are not marked as such, so those contacted 4 to 14 days ago would be told "we wrote to you" although only your number got it. Delete them or move them out of "Contacted" first. A test follow-up also uses up the business's only one.
 
@@ -354,6 +355,8 @@ Mercado Pago's documentation lists a notification for chargebacks (`order.charge
 
 - **A test run still uses up real businesses.** With a test recipient set, messages go to your number, but the businesses are marked contacted and will **never** get a real first message later.
 - **A message that is only "No" opts that number out permanently.** So do other exact phrases such as "baja", "stop" or "no gracias". The one exception is the [email question](#payer-email).
+- **An opt-out gets one fixed farewell**, with the website (`APP_URL`) when it is set. A number nobody had written to is then kept as a business. If that client writes again, Zoe answers; templates and the panel's replies stay blocked, and Zoe hands you the chat instead of making a payment link. A repeated "baja" gets silence.
+- **A technical failure does not hand the chat to you.** A missing key, an AI error, an unusable reply or a failed send emails you, and the client's messages are answered with the next one. The daily run also retries those of the last 24 hours. A send nobody confirmed is not repeated.
 - **Panel names cost money.** Places is asked, and bills, only for businesses on screen: ten per dashboard column or list page, plus ten per **Show more**. Answers are kept in memory for ten minutes, then asked again. A name the client gave needs no lookup on the Businesses list. Name search and name order only see names already in memory or given by the client; the panel says how many are missing.
 - **A send with an unknown outcome is never retried.** The message stays as sending, so the business cannot get the first message twice.
 - **A test run needs a database too.** Real WhatsApp sends, also to your own number, require `DATABASE_URL`.

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fixedClock } from "@/src/adapters/memory/fakes";
 import { receiveMessage } from "@/src/application/receiveMessage";
+import { farewellMessage } from "@/src/domain/farewell";
 import { EMAIL_QUESTION } from "@/src/domain/payerEmail";
 import {
   business,
@@ -136,7 +137,10 @@ describe("receiveMessage", () => {
     });
     expect(await deps.store.isOptedOut("+5491123456789")).toBe(true);
     expect(await stateOf(deps)).toBe("OPTED_OUT");
-    expect(deps.messenger.sent).toEqual([]);
+    // The farewell alone.
+    expect(deps.messenger.sent).toMatchObject([
+      { body: farewellMessage(undefined) },
+    ]);
   });
 
   it("remembers the opt-out of a number that is not a business", async () => {
@@ -160,12 +164,12 @@ describe("receiveMessage", () => {
     expect(await deps.store.isOptedOut("+5491123456789")).toBe(false);
   });
 
-  it("asks for no reply after an opt-out", async () => {
+  it("asks for a reply when they write again after opting out", async () => {
     const deps = setup();
     await receiveMessage(deps, text("BAJA"));
     expect(
       await receiveMessage(deps, text("Hola", "wamid.in.2")),
-    ).toMatchObject({ reply: false });
+    ).toMatchObject({ reply: true });
     expect(await stateOf(deps)).toBe("OPTED_OUT");
   });
 

@@ -5,6 +5,7 @@ import { recordDeliveryFailure } from "@/src/application/recordDeliveryFailure";
 import { pendingReply } from "@/src/application/replyQueue";
 import type { Clock } from "@/src/ports/clock";
 import type { Jobs } from "@/src/ports/jobs";
+import type { Messenger } from "@/src/ports/messenger";
 import type { Store } from "@/src/ports/store";
 import type { Env } from "@/src/server/env";
 
@@ -23,7 +24,13 @@ export function verifyWebhook(env: Env, request: Request): Response {
 
 /** A failure answers 500 so Meta delivers again; every step is idempotent. */
 export async function receiveWebhook(
-  deps: { env: Env; store: Store; clock: Clock; jobs: Jobs },
+  deps: {
+    env: Env;
+    store: Store;
+    clock: Clock;
+    jobs: Jobs;
+    messenger: Messenger;
+  },
   request: Request,
 ): Promise<Response> {
   const secret = deps.env.whatsappAppSecret;

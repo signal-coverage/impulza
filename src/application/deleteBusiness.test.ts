@@ -164,6 +164,23 @@ describe("deleteBusiness", () => {
     expect((await downloadResponse(deps, "token-paid")).status).toBe(404);
   });
 
+  it("leaves nothing waiting when it stops halfway", async () => {
+    const deps = await setup();
+    const waiting = await deps.store.insertMessage(
+      message("b1", {
+        direction: "IN",
+        author: "CLIENT",
+        kind: "TEXT",
+        status: "RECEIVED",
+      }),
+    );
+    deps.files.removeByPrefix = async () => {
+      throw new Error("storage down");
+    };
+    await expect(deleteBusiness(deps, "b1")).rejects.toThrow("storage down");
+    expect((await deps.store.getMessage(waiting!.id))?.status).toBe("HANDLED");
+  });
+
   it("answers false for a business that is not there", async () => {
     const deps = await setup();
     expect(await deleteBusiness(deps, "missing")).toBe(false);

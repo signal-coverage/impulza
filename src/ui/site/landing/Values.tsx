@@ -21,7 +21,7 @@ const VALUES = [
   ],
   [
     "Un no es un no",
-    "Respondé BAJA y no te volvemos a escribir. Sin insistir y sin vueltas.",
+    "Respondé BAJA: te saludamos y no te volvemos a escribir. Sin insistir y sin vueltas.",
   ],
   [
     "Tus datos no se venden",

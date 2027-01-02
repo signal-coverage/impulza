@@ -1,4 +1,5 @@
 import { createTemplates, type Templates } from "@/src/application/templates";
+import { farewellMessage, isFarewell } from "@/src/domain/farewell";
 import { isInbound } from "@/src/domain/inbound";
 import { renderTemplate } from "@/src/domain/messages";
 import {
@@ -26,7 +27,15 @@ import type { Store } from "@/src/ports/store";
 
 export type OutboundMessage =
   | { kind: "TEMPLATE"; purpose?: TemplatePurpose; params: [string] }
-  | { kind: "TEXT"; body: string };
+  | {
+      kind: "TEXT";
+      body: string;
+      /**
+       * The client message Zoe is answering. Only for a number that had opted
+       * out before writing it: nothing else may reach one.
+       */
+      replyTo?: string;
+    };
 
 export type SendOutcome =
   | SendResult
@@ -143,7 +152,84 @@ async function record(
   return null;
 }
 
-/** The only way a message reaches a client. */
+/**
+ * Hands a recorded message to WhatsApp and notes how it went. It throws only
+ * when nothing can be sent at all.
+ */
+async function deliver(
+  store: Store,
+  { id }: Message,
+  send: () => Promise<SendResult>,
+): Promise<SendResult> {
+  const fail = () =>
+    store.updateMessage(id, { status: "FAILED", externalId: null });
+  let result: SendResult;
+  try {
+    result = await send();
+  } catch (error) {
+    // Without credentials nothing was sent, so the number stays available.
+    if (error instanceof NotConfiguredError) {
+      await fail();
+      throw error;
+    }
+    // Unknown outcome: stays SENDING, which blocks sending it again.
+    console.warn("Send with unknown outcome", error);
+    return { ok: false, reason: "TRANSIENT" };
+  }
+
+  if (result.ok) {
+    await store.updateMessage(id, {
+      status: "SENT",
+      externalId: result.externalId,
+    });
+  } else {
+    await fail();
+  }
+  return result;
+}
+
+/**
+ * Says goodbye to a business that just opted out, once. It is the only thing we
+ * write to an opted-out number unasked, and it never breaks the caller.
+ */
+export async function sendFarewell(
+  deps: OutboxDeps & { env?: { appUrl?: string } },
+  businessId: string,
+): Promise<void> {
+  const { store, messenger, clock } = deps;
+  try {
+    const settings = await store.getSettings();
+    const business = await store.getBusiness(businessId);
+    if (settings.paused || !business?.phone) return;
+    const messages = await store.listMessages({ businessId });
+    if (!windowOpen(messages, clock.now())) return;
+    const said = messages.some(
+      (m) =>
+        m.direction === "OUT" && m.status !== "FAILED" && isFarewell(m.body),
+    );
+    if (said) return;
+
+    const body = farewellMessage(deps.env?.appUrl);
+    const saved = await record(
+      deps,
+      business,
+      {
+        author: "SYSTEM",
+        kind: "TEXT",
+        body,
+        ...(settings.testRecipient ? { test: true as const } : {}),
+      },
+      { key: `claim:farewell:${businessId}`, stillAllowed: () => true },
+    );
+    if (!saved) return;
+    const to = settings.testRecipient ?? business.phone;
+    await deliver(store, saved, () => messenger.sendText(to, body));
+  } catch (error) {
+    console.warn("Could not send the farewell", businessId, error);
+  }
+}
+
+/** The only way a conversation message or template reaches a client. */
 export async function sendToBusiness(
   deps: OutboxDeps,
   business: Business,
@@ -155,9 +241,17 @@ export async function sendToBusiness(
   if (settings.paused) return refused("PAUSED");
   const { phone } = business;
   if (!phone) return refused("REJECTED");
-  if (await store.isOptedOut(phone)) return refused("OPTED_OUT");
-
   const messages = await store.listMessages({ businessId: business.id });
+  // Zoe may answer a client who wrote again; nobody starts a conversation.
+  const answersThem =
+    msg.kind === "TEXT" &&
+    author === "AGENT" &&
+    msg.replyTo !== undefined &&
+    messages.filter((m) => m.direction === "IN").at(-1)?.id === msg.replyTo;
+  if (!answersThem && (await store.isOptedOut(phone))) {
+    return refused("OPTED_OUT");
+  }
+
   const test = settings.testRecipient ? ({ test: true } as const) : {};
   const to = settings.testRecipient ?? phone;
   let saved: Message | null;
@@ -208,30 +302,5 @@ export async function sendToBusiness(
   }
   if (!saved) return refused("ALREADY_SENT");
 
-  const { id } = saved;
-  const fail = () =>
-    store.updateMessage(id, { status: "FAILED", externalId: null });
-  let result: SendResult;
-  try {
-    result = await send();
-  } catch (error) {
-    // Without credentials nothing was sent, so the number stays available.
-    if (error instanceof NotConfiguredError) {
-      await fail();
-      throw error;
-    }
-    // Unknown outcome: stays SENDING, which blocks sending it again.
-    console.warn("Send with unknown outcome", error);
-    return refused("TRANSIENT");
-  }
-
-  if (result.ok) {
-    await store.updateMessage(id, {
-      status: "SENT",
-      externalId: result.externalId,
-    });
-  } else {
-    await fail();
-  }
-  return result;
+  return deliver(store, saved, send);
 }

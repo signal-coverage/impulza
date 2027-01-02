@@ -9,7 +9,7 @@ import type { PublicContact } from "@/src/server/publicContact";
 import { MailLink } from "@/src/ui/site/SiteFrame";
 import { TEXT_LINK } from "@/src/ui/site/styles";
 
-const LAST_UPDATED = "1 de enero de 2027";
+const LAST_UPDATED = "2 de enero de 2027";
 
 /** Whole messages that opt a number out: see src/domain/optOut.ts. */
 export const OPT_OUT_EXAMPLES = ["BAJA", "STOP", "NO GRACIAS", "NO"];
@@ -240,10 +240,13 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           <li>llegan demasiados mensajes en poco tiempo;</li>
           <li>
             se insiste con temas que no tienen que ver con tu página, después de
-            un aviso fijo;
+            un aviso fijo.
           </li>
-          <li>algo falla.</li>
         </Items>
+        <p>
+          Si algo falla y no podemos responderte, avisamos a una persona y Zoe
+          vuelve a intentarlo, por ejemplo cuando nos escribís de nuevo.
+        </p>
         <p>
           Los mensajes y las conversaciones muy largas se recortan antes de que
           los lea.
@@ -296,9 +299,10 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           </Item>
           <Item term="Resend">
             Nos avisa por correo cuando algo necesita a una persona: una
-            conversación, un pedido de borrado o un pago. Recibe un enlace al
-            panel con un identificador interno y, si es un pago, el monto y los
-            números de operación; no tus mensajes, tu número ni tu nombre.
+            conversación, una respuesta que no se pudo enviar, un pedido de
+            borrado o un pago. Recibe un enlace al panel con un identificador
+            interno y, si es un pago, el monto y los números de operación; no
+            tus mensajes, tu número ni tu nombre.
           </Item>
         </Items>
         <p>
@@ -349,9 +353,14 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           {OPT_OUT_EXAMPLES[0]}.
         </p>
         <p>
-          La baja queda registrada en el momento y no te volvemos a enviar
-          mensajes desde nuestro sistema, ni siquiera uno de confirmación. Para
+          La baja queda registrada en el momento. Te mandamos un único mensaje
+          de despedida y no te volvemos a escribir por nuestra cuenta. Para
           poder respetarlo, conservamos tu número en una lista de bajas.
+        </p>
+        <p>
+          Si más adelante nos escribís, Zoe te contesta esa conversación. La
+          baja sigue vigente: no vas a recibir de nuevo la presentación,
+          seguimientos ni mensajes para retomar la charla.
         </p>
         <p>
           Si lo decís con otras palabras, Zoe intenta entenderlo, pero para que
@@ -371,8 +380,9 @@ export function PrivacyPolicy({ contact }: { contact: PublicContact }) {
           </li>
           <li>Escribí: “Quiero que borren mis datos”.</li>
           <li>
-            Ese mensaje no recibe respuesta automática: una persona de Impulza
-            revisa el pedido y hace el borrado a mano.
+            Ese mensaje no recibe respuesta de Zoe: una persona de Impulza
+            revisa el pedido y hace el borrado a mano. Si además pedís la baja
+            en el mismo mensaje, te llega solo la despedida.
           </li>
         </ol>
         <p>

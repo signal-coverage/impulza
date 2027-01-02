@@ -113,14 +113,11 @@ describe("a client who writes first", () => {
     expect((await lead()).siteData?.photos).toHaveLength(1);
   });
 
-  it.each(["baja", "no me interesa", "borren mis datos"])(
-    "makes no lead out of %j",
-    async (body) => {
-      const { deps } = setup();
-      expect(await receiveMessage(deps, said(body))).toBeNull();
-      expect(await deps.store.listBusinesses()).toEqual([]);
-    },
-  );
+  it.each(["borren mis datos"])("makes no lead out of %j", async (body) => {
+    const { deps } = setup();
+    expect(await receiveMessage(deps, said(body))).toBeNull();
+    expect(await deps.store.listBusinesses()).toEqual([]);
+  });
 
   it("makes no lead for a number that opted out before", async () => {
     const { deps } = setup({
@@ -160,13 +157,13 @@ describe("a client who writes first", () => {
     expect(saved?.status).toBe("RECEIVED");
   });
 
-  it("goes to the owner, without AI, when a key is missing", async () => {
+  it("is reported to the owner, without AI, when a key is missing", async () => {
     const { ai, alerts, lead, answer } = setup({
       missing: { reply: ["ANTHROPIC_API_KEY"] },
     });
     await answer(said("Hola"));
     expect(ai.classify).not.toHaveBeenCalled();
-    expect((await lead()).handoff).toBe(true);
+    expect((await lead()).handoff).toBe(false);
     expect(alerts.send).toHaveBeenCalled();
   });
 

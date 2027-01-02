@@ -2,6 +2,7 @@ import {
   handOffToOwner,
   type OwnerAlerts,
 } from "@/src/application/ownerAlerts";
+import { isFarewell } from "@/src/domain/farewell";
 import { purposeOf } from "@/src/domain/recontact";
 import { senderPhone } from "@/src/domain/sender";
 import { canTransition } from "@/src/domain/state";
@@ -29,7 +30,19 @@ export async function recordDeliveryFailure(
   // A reply, a download link or a resume the owner asked for was already taken
   // as sent: someone has to know.
   if (purpose === null || purpose === "RESUME") {
-    await handOffToOwner(deps, message.businessId);
+    // They opted out: there is nothing to send again.
+    if (isFarewell(message.body)) return;
+    // Of the system's own texts that leaves the download link of a paid site,
+    // which the owner has to send.
+    if (message.author === "SYSTEM") {
+      await handOffToOwner(deps, message.businessId);
+    } else {
+      await deps.alerts?.send({
+        kind: "REPLY_FAILED",
+        businessId: message.businessId,
+        reason: "NOT_SENT",
+      });
+    }
     return;
   }
   // A failed follow-up says nothing new: the first message did arrive.

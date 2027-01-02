@@ -88,12 +88,13 @@ const preview: Preview = {
 };
 
 describe("a client's message", () => {
-  it("is left to the user, quietly, without the key of the AI", async () => {
+  it("waits, quietly, without the key of the AI", async () => {
     const { jobs, store } = app(WHATSAPP, written());
 
     await jobs.inboundMessage("b1", "in1");
 
-    expect((await store.getBusiness("b1"))?.handoff).toBe(true);
+    expect((await store.getBusiness("b1"))?.handoff).toBe(false);
+    expect((await store.getMessage("in1"))?.status).toBe("RECEIVED");
     expect(fetchFn).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });

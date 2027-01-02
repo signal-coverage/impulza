@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { recordDeliveryFailure } from "@/src/application/recordDeliveryFailure";
 import {
   business,
@@ -6,6 +6,8 @@ import {
   message,
   outreach,
 } from "@/src/application/testFixtures";
+import { farewellMessage } from "@/src/domain/farewell";
+import type { Message } from "@/src/domain/types";
 
 const setup = (testRecipient: string | null = null) =>
   outreach({
@@ -63,7 +65,7 @@ describe("recordDeliveryFailure", () => {
   });
 });
 
-describe("a reply or delivery that fails after WhatsApp accepted it", () => {
+describe("a delivery link that fails after WhatsApp accepted it", () => {
   it.each(["OTHER", "NOT_ON_WHATSAPP"] as const)(
     "puts the chat in the owner's hands (%s)",
     async (reason) => {
@@ -83,8 +85,41 @@ describe("a reply or delivery that fails after WhatsApp accepted it", () => {
   });
 });
 
-describe("a follow-up or resume that fails after WhatsApp accepted it", () => {
-  const sent = (purpose: "FOLLOW_UP" | "RESUME") =>
+describe("other messages that fail after WhatsApp accepted them", () => {
+  async function failing(overrides: Partial<Message>) {
+    const send = vi.fn(async () => {});
+    const deps = outreach({
+      businesses: [business("b1", { state: "REPLIED" })],
+      messages: [
+        message("b1", { kind: "TEXT", externalId: "wamid.1", ...overrides }),
+      ],
+    });
+    await recordDeliveryFailure({ ...deps, alerts: { send } }, failure);
+    expect((await deps.store.getBusiness("b1"))?.handoff).toBe(false);
+    return send;
+  }
+
+  it("emails the owner about Zoe's reply and keeps the chat hers", async () => {
+    expect((await failing({ author: "AGENT" })).mock.calls).toEqual([
+      [{ kind: "REPLY_FAILED", businessId: "b1", reason: "NOT_SENT" }],
+    ]);
+  });
+
+  it("does the same for a resume", async () => {
+    expect(
+      await failing({ author: "OWNER", kind: "TEMPLATE", purpose: "RESUME" }),
+    ).toHaveBeenCalledOnce();
+  });
+
+  it("raises nothing for a farewell", async () => {
+    expect(
+      await failing({ body: farewellMessage(undefined) }),
+    ).not.toHaveBeenCalled();
+  });
+});
+
+describe("a follow-up that fails after WhatsApp accepted it", () => {
+  const sent = (purpose: "FOLLOW_UP") =>
     outreach({
       businesses: [
         business("b1", { state: "CONTACTED", contactedAt: hoursAgo(99) }),
@@ -101,15 +136,6 @@ describe("a follow-up or resume that fails after WhatsApp accepted it", () => {
       state: "CONTACTED",
       contactedAt: hoursAgo(99),
       handoff: false,
-    });
-  });
-
-  it("tells the owner, who asked for the resume", async () => {
-    const deps = sent("RESUME");
-    await recordDeliveryFailure(deps, failure);
-    expect((await read(deps)).business).toMatchObject({
-      state: "CONTACTED",
-      handoff: true,
     });
   });
 });

@@ -130,7 +130,7 @@ Messages:
 - Messages are signed **Zoe, de Impulza**.
 - The first message says who is writing. On 2026-12-28 the owner decided that it carries no advertising label and no opt-out instruction, although the earlier version of this rule required both, citing Ley 25.326 art. 27 and Disposición 4/2009. Opt-out replies are still honored.
 - Text a client reads addresses them with Argentine voseo, never "usted" or "tú".
-- "No" or an opt-out stops all messages to that number, permanently.
+- "No" or an opt-out gets one farewell and stops every message we would start, permanently. If the client writes again, the agent answers (decided 2027-01-02).
 - At most one follow-up **(proposal)**.
 
 Sales agent:
