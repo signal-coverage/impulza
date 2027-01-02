@@ -144,8 +144,6 @@ export function BusinessList({ show }: { show?: string }) {
         onFilters={data.setFilters}
         sort={data.sort}
         onSort={data.setSort}
-        onFind={data.find}
-        finding={data.finding}
         updating={data.updating}
       />
       <Notices notice={data.notice} error={data.error} />
@@ -157,6 +155,8 @@ export function BusinessList({ show }: { show?: string }) {
         loading={data.list.isPending}
         filters={data.filters}
         onFilters={data.setFilters}
+        onFind={data.find}
+        finding={data.finding}
       />
 
       <SearchQueue filters={data.filters} onFilters={data.setFilters} />

@@ -11,7 +11,7 @@ import { appRouter, type AppRouter } from "@/src/server/trpc/router";
 import { BusinessDetail } from "@/src/ui/business/BusinessDetail";
 import { ReplyForm } from "@/src/ui/business/ReplyForm";
 import { ResumeChat } from "@/src/ui/business/ResumeChat";
-import { PageActions } from "@/src/ui/pipeline/PageActions";
+import { FindButton } from "@/src/ui/pipeline/PageActions";
 import { OutreachSection } from "@/src/ui/settings/OutreachSection";
 import { RunNow } from "@/src/ui/settings/RunNow";
 import { TemplatesView } from "@/src/ui/settings/TemplatesView";
@@ -112,7 +112,7 @@ const SENDING_OFF =
   "Sending messages is off: WhatsApp is not set up in this deployment.";
 
 describe("Find businesses", () => {
-  const actions = <PageActions onFind={() => {}} finding={false} />;
+  const actions = <FindButton onFind={() => {}} finding={false} />;
 
   it("is off without the Places key, saying what to add and where", () => {
     const html = render(actions, { search: ["GOOGLE_PLACES_API_KEY"] });

@@ -59,7 +59,7 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
   });
 
   await test.step("find candidates", async () => {
-    await page.goto("/dashboard/board");
+    await page.goto("/businesses");
     await page.getByRole("button", { name: "Find businesses" }).click();
     // Leaving the page before the answer would cancel the request.
     await expect(
