@@ -1,0 +1,45 @@
+name: Migrate production
+
+# Applies committed migrations to the production database after a merge to main.
+# Needs the PROD_DATABASE_URL_UNPOOLED secret in the "production" environment.
+# Vercel deploys in parallel, so keep migrations backward compatible: add first,
+# and remove or rename in a later merge.
+
+on:
+  push:
+    branches: [main]
+    paths: ["migrations/**"]
+  # To retry a failed run.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One migration at a time, and never cancel one halfway.
+concurrency:
+  group: migrate-production
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      CHECKPOINT_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # The version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm prisma migration check
+      - run: pnpm prisma db migrate --no-advance-ref
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.PROD_DATABASE_URL_UNPOOLED }}
