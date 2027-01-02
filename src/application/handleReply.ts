@@ -12,6 +12,7 @@ import { storeClientPhotos } from "@/src/application/clientPhotos";
 import {
   handOffToOwner,
   type OwnerAlerts,
+  type ReplyFailure,
 } from "@/src/application/ownerAlerts";
 import { sendToBusiness } from "@/src/application/outbox";
 import {
@@ -38,6 +39,7 @@ import { priceFor } from "@/src/domain/price";
 import type { Business, Message, Settings } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
 import type { FileStorage } from "@/src/ports/files";
+import { NotConfiguredError } from "@/src/ports/errors";
 import type { Messenger } from "@/src/ports/messenger";
 import type { Payments } from "@/src/ports/payments";
 import type { SalesAi } from "@/src/ports/salesAi";
@@ -61,9 +63,22 @@ const LINK = /(?:https?:\/\/|www\.)[^\s<>()]+/gi;
 const isPending = (m: Message) =>
   m.direction === "IN" && m.status === "RECEIVED";
 
-async function mayAnswer(store: Store, business: Business): Promise<boolean> {
-  if (business.handoff || business.state === "OPTED_OUT") return false;
-  return !business.phone || !(await store.isOptedOut(business.phone));
+async function hasOptedOut(store: Store, business: Business) {
+  if (business.state === "OPTED_OUT") return true;
+  return Boolean(business.phone && (await store.isOptedOut(business.phone)));
+}
+
+/**
+ * `wasOptedOut` is how the turn started: a client who had opted out wrote again
+ * on their own, while one who opts out meanwhile gets nothing more.
+ */
+async function mayAnswer(
+  store: Store,
+  business: Business,
+  wasOptedOut: boolean,
+): Promise<boolean> {
+  if (business.handoff) return false;
+  return wasOptedOut || !(await hasOptedOut(store, business));
 }
 
 /** Unanswered client messages, oldest first. */
@@ -119,6 +134,9 @@ async function knownLinks(deps: Deps, businessId: string): Promise<string[]> {
     deps.store.listOrders({ businessId }),
   ]);
   return [
+    // Our website, which the farewell gives.
+    base,
+    `${base}/`,
     ...previews.map((preview) => `${base}/p/${preview.token}`),
     ...orders.flatMap((order) => order.paymentUrl ?? []),
   ];
@@ -138,7 +156,9 @@ export async function handleReply(
     return;
   }
   const business = await store.getBusiness(businessId);
-  if (!business || !(await mayAnswer(store, business))) return;
+  if (!business) return;
+  const wasOptedOut = await hasOptedOut(store, business);
+  if (!(await mayAnswer(store, business, wasOptedOut))) return;
 
   const pending = await pendingOf(store, businessId);
   // A newer message answers this one too.
@@ -150,10 +170,14 @@ export async function handleReply(
     for (const { id } of pending) await store.updateMessage(id, { status });
   };
   const handOff = () => handOffToOwner(deps, businessId);
+  // A technical failure leaves the chat to Zoe and the messages waiting, so the
+  // next one is answered together with them.
+  const report = async (reason: ReplyFailure) => {
+    await deps.alerts?.send({ kind: "REPLY_FAILED", businessId, reason });
+  };
 
-  // Without a key the chat is theirs from the start: nothing failed.
   const missing = deps.missing?.(settings);
-  if (missing?.reply.length) return handOff();
+  if (missing?.reply.length) return report("NO_AI_KEY");
 
   const { tools, result } = createAgentTools(deps, businessId);
   let text: string;
@@ -182,7 +206,7 @@ export async function handleReply(
     }
 
     // Nothing could be sent, so no reply is worth writing. After opting out.
-    if (missing?.send.length) return handOff();
+    if (missing?.send.length) return report("NO_SEND_KEY");
 
     // Checked after classifying: the message over a limit can still opt out.
     const messages = await store.listMessages({ businessId });
@@ -212,19 +236,24 @@ export async function handleReply(
     }
   } catch (error) {
     console.warn("The sales agent failed", businessId, error);
-    return handOff();
+    const { askedQuote, handedOff, optedOut } = result();
+    // A quoted service is the owner's, however the turn ended.
+    if (askedQuote) return handOff();
+    if (handedOff || optedOut) return;
+    return report("AI_ERROR");
   }
 
   const made = result();
   if (made.optedOut) return markPending("HANDLED");
   // A quoted service is told to the client even when the chat was handed off.
   if (made.handedOff && !made.askedQuote) return;
+  if (made.failed && !made.askedQuote) return report("AI_ERROR");
   // Things may have changed while the agent was thinking.
   const fresh = await store.getBusiness(businessId);
   if (!fresh) return;
   // A handoff of this very turn does not silence the quote message.
   const current = made.handedOff ? { ...fresh, handoff: false } : fresh;
-  if (!(await mayAnswer(store, current))) return;
+  if (!(await mayAnswer(store, current, wasOptedOut))) return;
   if ((await pendingOf(store, businessId)).at(-1)?.id !== messageId) return;
 
   // Our own words: the model does not get to ask for personal data its way.
@@ -234,12 +263,16 @@ export async function handleReply(
       ? EMAIL_QUESTION
       : null;
   let body = ours ?? text.trim();
-  if (!body || body.length > MAX_REPLY_CHARS) return handOff();
+  const unusable = async () => {
+    if (made.askedQuote) await handOff();
+    await report("BAD_REPLY");
+  };
+  if (!body || body.length > MAX_REPLY_CHARS) return unusable();
   // A link written by the model could point anywhere.
   const known = await knownLinks(deps, businessId);
   // Our own words may carry the owner's links.
   if (!ours && linksIn(body).some((link) => !known.includes(link))) {
-    return handOff();
+    return unusable();
   }
   for (const link of [made.previewUrl, made.paymentUrl]) {
     if (link && !body.includes(link)) body = `${body}\n${link}`;
@@ -247,12 +280,18 @@ export async function handleReply(
 
   // Claimed before sending: a crash here must not end in two replies.
   await markPending("HANDLED");
-  const outcome = await sendToBusiness(
-    deps,
-    fresh,
-    { kind: "TEXT", body },
-    "AGENT",
-  );
+  let outcome;
+  try {
+    outcome = await sendToBusiness(
+      deps,
+      fresh,
+      { kind: "TEXT", body, ...(wasOptedOut && { replyTo: messageId }) },
+      "AGENT",
+    );
+  } catch (error) {
+    if (!(error instanceof NotConfiguredError)) throw error;
+    outcome = { ok: false, reason: "REJECTED" } as const;
+  }
   if (outcome.ok) {
     if (made.previewUrl) {
       await advanceBusiness(store, businessId, "PREVIEW_SENT");
@@ -261,5 +300,12 @@ export async function handleReply(
     return;
   }
   if (outcome.reason === "PAUSED") return markPending("RECEIVED");
-  if (outcome.reason !== "OPTED_OUT") await handOff();
+  if (outcome.reason === "OPTED_OUT") return;
+  // A send nobody confirmed may have left: answering again could say it twice.
+  const unconfirmed = (
+    await store.listMessages({ businessId, direction: "OUT" })
+  ).some((m) => m.status === "SENDING" && m.body === body);
+  if (!unconfirmed) await markPending("RECEIVED");
+  if (made.askedQuote) await handOff();
+  await report("NOT_SENT");
 }

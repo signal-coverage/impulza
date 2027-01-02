@@ -473,7 +473,7 @@ describe("when messages reach real people", () => {
     WHATSAPP_PHONE_NUMBER_ID: "123",
   };
 
-  it("hands a client to the owner instead of answering from a script", async () => {
+  it("leaves a client waiting instead of answering from a script", async () => {
     const messenger = createFakeMessenger();
     const container = createContainer(readEnv(live), {
       clock: fixedClock(NOW),
@@ -491,7 +491,7 @@ describe("when messages reach real people", () => {
     await handleReply(container, "b1", "in1");
 
     expect(messenger.sent).toEqual([]);
-    expect((await container.store.getBusiness("b1"))?.handoff).toBe(true);
+    expect((await container.store.getMessage("in1"))?.status).toBe("RECEIVED");
   });
 
   it("sends no invented payment link and accepts no simulated payment", async () => {

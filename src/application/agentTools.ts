@@ -6,6 +6,8 @@ import {
   handOffToOwner,
   type OwnerAlerts,
 } from "@/src/application/ownerAlerts";
+import { closePending } from "@/src/application/optOut";
+import { sendFarewell } from "@/src/application/outbox";
 import type { Missing } from "@/src/domain/capability";
 import {
   answersNoToEmail,
@@ -15,6 +17,7 @@ import {
 import { priceFor } from "@/src/domain/price";
 import type { Business, Settings, SiteData } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
+import type { Messenger } from "@/src/ports/messenger";
 import type { Payments } from "@/src/ports/payments";
 import type { AgentTools } from "@/src/ports/salesAi";
 import type { Store } from "@/src/ports/store";
@@ -24,6 +27,7 @@ interface Deps {
   store: Store;
   clock: Clock;
   payments: Payments;
+  messenger: Messenger;
   env: { production: boolean; appUrl?: string };
   alerts?: OwnerAlerts;
   /** What their missing keys turn off. */
@@ -36,6 +40,8 @@ export interface ToolsResult {
   paymentUrl: string | null;
   handedOff: boolean;
   optedOut: boolean;
+  /** A tool failed: whatever the model writes next cannot be trusted. */
+  failed: boolean;
   /** The reply must be our question for the client's email, and no link. */
   askEmail: boolean;
   /** The reply must be our message about an additional service. */
@@ -92,6 +98,7 @@ export function createAgentTools(
     paymentUrl: null,
     handedOff: false,
     optedOut: false,
+    failed: false,
     askEmail: false,
     askedQuote: false,
   };
@@ -115,12 +122,13 @@ export function createAgentTools(
   };
 
   // The model only sees a failure as text, and may tell the client it worked.
-  const orHandOff = async (action: () => Promise<string>) => {
+  const orFail = async (action: () => Promise<string>) => {
     try {
       return await action();
     } catch (error) {
       console.warn("Agent tool failed", businessId, error);
-      return handoff("a tool failed");
+      made.failed = true;
+      return "This failed. Do not answer.";
     }
   };
 
@@ -143,7 +151,7 @@ export function createAgentTools(
       const business = await current();
       const name = business.siteData?.name;
       if (!name) return "Ask the client for the business name first.";
-      return orHandOff(async () => {
+      return orFail(async () => {
         const { url } = await createPreview(
           deps,
           businessId,
@@ -167,7 +175,12 @@ export function createAgentTools(
       if (deps.missing?.(await store.getSettings()).payments.length) {
         return handoff("payments are not set up");
       }
-      return orHandOff(async () => {
+      // Nothing can be delivered to a number that opted out: the owner decides.
+      const { phone } = await current();
+      if (phone && (await store.isOptedOut(phone))) {
+        return handoff("an opted-out client wants to pay");
+      }
+      return orFail(async () => {
         // Asked once, before the first link. It never holds the sale back.
         if (!orders.some((order) => order.paymentUrl) && (await hasPrice())) {
           const messages = await store.listMessages({ businessId });
@@ -201,8 +214,11 @@ export function createAgentTools(
         return "Not opted out: they only declined to give an email. Call createPaymentLink.";
       }
       const { phone } = await current();
+      const already = phone ? await store.isOptedOut(phone) : true;
       if (phone) await store.addOptOut({ phone, createdAt: clock.now() });
       await advanceBusiness(store, businessId, "OPTED_OUT");
+      await closePending(store, businessId);
+      if (!already) await sendFarewell(deps, businessId);
       made.optedOut = true;
       return "Opted out. Do not answer.";
     },

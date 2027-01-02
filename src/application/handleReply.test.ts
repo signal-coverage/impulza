@@ -290,7 +290,8 @@ describe("the email before the payment link", () => {
       });
       await handleReply(deps, "b1", "in1");
       expect(await deps.store.listOrders()).toEqual([]);
-      expect(deps.messenger.sent).toEqual([]);
+      // Only the farewell of an opt-out.
+      expect(deps.messenger.sent).toHaveLength(intent === "OPT_OUT" ? 1 : 0);
     },
   );
 
@@ -409,7 +410,14 @@ describe("handleReply", () => {
     const { deps, read } = setup({ ai: scripted(async () => text) });
     await handleReply(deps, "b1", "in1");
     expect(deps.messenger.sent).toEqual([]);
-    expect((await read()).handoff).toBe(true);
+    expect((await read()).handoff).toBe(false);
+  });
+
+  it("may give our own website", async () => {
+    const text = "Mirá https://crm.example.com para más información";
+    const { deps, sentBodies } = setup({ ai: scripted(async () => text) });
+    await handleReply(deps, "b1", "in1");
+    expect(sentBodies()).toEqual([text]);
   });
 
   it("may repeat the links already given", async () => {
@@ -422,14 +430,14 @@ describe("handleReply", () => {
     expect(sentBodies()).toEqual([text]);
   });
 
-  it("opts out with no reply", async () => {
+  it("opts out with no reply but the farewell", async () => {
     const ai = scripted(undefined, "OPT_OUT");
     const { deps, read, statusOf } = setup({
       ai,
       data: { messages: [fromClient("in1", "no, déjenme tranquilo")] },
     });
     await handleReply(deps, "b1", "in1");
-    expect(deps.messenger.sent).toEqual([]);
+    expect(deps.messenger.sent).toHaveLength(1);
     expect(ai.reply).not.toHaveBeenCalled();
     expect(await deps.store.isOptedOut("+5491123456789")).toBe(true);
     expect((await read()).state).toBe("OPTED_OUT");
@@ -462,11 +470,11 @@ describe("handleReply", () => {
         }),
     ],
     ["the reply is empty", () => scripted(async () => "  ")],
-  ])("hands off and sends nothing when %s", async (_, makeAi) => {
+  ])("sends nothing and keeps the chat when %s", async (_, makeAi) => {
     const { deps, read } = setup({ ai: makeAi() });
     await handleReply(deps, "b1", "in1");
     expect(deps.messenger.sent).toEqual([]);
-    expect((await read()).handoff).toBe(true);
+    expect((await read()).handoff).toBe(false);
   });
 
   it("sends nothing when the agent hands off", async () => {
@@ -479,19 +487,19 @@ describe("handleReply", () => {
     expect(deps.messenger.sent).toEqual([]);
   });
 
-  it.each([
-    ["handed off", { handoff: true }],
-    ["opted out", { state: "OPTED_OUT" as const }],
-  ])("does not call the AI for a %s business", async (_, overrides) => {
-    const { deps, ai } = setup({
-      data: {
-        businesses: [business("b1", { state: "REPLIED", ...overrides })],
-      },
-    });
-    await handleReply(deps, "b1", "in1");
-    expect(ai.classify).not.toHaveBeenCalled();
-    expect(deps.messenger.sent).toEqual([]);
-  });
+  it.each([["handed off", { handoff: true }]])(
+    "does not call the AI for a %s business",
+    async (_, overrides) => {
+      const { deps, ai } = setup({
+        data: {
+          businesses: [business("b1", { state: "REPLIED", ...overrides })],
+        },
+      });
+      await handleReply(deps, "b1", "in1");
+      expect(ai.classify).not.toHaveBeenCalled();
+      expect(deps.messenger.sent).toEqual([]);
+    },
+  );
 
   it("leaves the message pending while outreach is paused", async () => {
     const { deps, ai, statusOf, read } = setup({
@@ -583,30 +591,6 @@ describe("handleReply", () => {
     expect((await read()).state).toBe("PREVIEW_SENT");
   });
 
-  it.each([
-    [
-      "refuses it",
-      () => createFakeMessenger(() => ({ ok: false, reason: "REJECTED" })),
-    ],
-    [
-      "does not confirm it",
-      () =>
-        createFakeMessenger(() => {
-          throw new Error("timeout");
-        }),
-    ],
-  ])(
-    "hands off when WhatsApp %s, without retrying",
-    async (_, makeMessenger) => {
-      const { deps, read, statusOf } = setup({ messenger: makeMessenger() });
-      await handleReply(deps, "b1", "in1");
-      await handleReply(deps, "b1", "in1");
-      expect(deps.messenger.sent).toHaveLength(1);
-      expect(await statusOf("in1")).toBe("HANDLED");
-      expect((await read()).handoff).toBe(true);
-    },
-  );
-
   it("stores the client's photos, also of superseded messages", async () => {
     const { deps, ai, read } = setup({
       data: {
@@ -640,7 +624,7 @@ describe("handleReply", () => {
     expect(deps.messenger.sent).toHaveLength(1);
   });
 
-  it("hands off when a photo cannot be downloaded", async () => {
+  it("keeps the chat when a photo cannot be downloaded", async () => {
     const messenger = createFakeMessenger();
     messenger.downloadMedia = async () => {
       throw new Error("gone");
@@ -654,7 +638,7 @@ describe("handleReply", () => {
       },
     });
     await handleReply(deps, "b1", "img");
-    expect((await read()).handoff).toBe(true);
+    expect((await read()).handoff).toBe(false);
     expect(messenger.sent).toEqual([]);
   });
 });
@@ -880,7 +864,7 @@ describe("handleReply guardrails", () => {
     const { deps, read } = setup({ ai: scripted(async () => essay) });
     await handleReply(deps, "b1", "in1");
     expect(deps.messenger.sent).toEqual([]);
-    expect((await read()).handoff).toBe(true);
+    expect((await read()).handoff).toBe(false);
   });
 
   it("classifies what a photo caption says", async () => {
@@ -910,14 +894,14 @@ describe("a reply when a key is missing", () => {
     ...keys,
   });
 
-  it("asks no AI without its key: the chat is the user's", async () => {
+  it("asks no AI without its key, and keeps the chat", async () => {
     const { deps, ai, read, sentBodies } = setup();
     await handleReply(
       { ...deps, missing: missing({ reply: ["ANTHROPIC_API_KEY"] }) },
       "b1",
       "in1",
     );
-    expect((await read()).handoff).toBe(true);
+    expect((await read()).handoff).toBe(false);
     expect(ai.classify).not.toHaveBeenCalled();
     expect(sentBodies()).toEqual([]);
   });
@@ -930,7 +914,7 @@ describe("a reply when a key is missing", () => {
       "b1",
       "in1",
     );
-    expect((await read()).handoff).toBe(true);
+    expect((await read()).handoff).toBe(false);
     expect(ai.reply).not.toHaveBeenCalled();
   });
 

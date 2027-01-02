@@ -41,11 +41,19 @@ describe("pendingReply", () => {
     });
   });
 
+  // Whatever was waiting when they opted out was closed then.
+  it("finds what an opted-out client wrote on their own", async () => {
+    const { store } = outreach({
+      businesses: [business("b1", { state: "OPTED_OUT" })],
+      messages: [waiting("b1", "in1")],
+    });
+    expect(await pendingReply(store, "wamid.in1")).not.toBeNull();
+  });
+
   it.each([
     ["unknown", {}, {}],
     ["already handled", { status: "HANDLED" as const }, {}],
     ["from a handed-off business", {}, { handoff: true }],
-    ["from an opted-out business", {}, { state: "OPTED_OUT" as const }],
   ])("returns null for a message that is %s", async (label, msg, biz) => {
     const { store } = outreach({
       businesses: [business("b1", biz)],
@@ -65,6 +73,7 @@ describe("enqueuePending", () => {
       business("b4", { state: "REPLIED" }),
       business("b5", { state: "PAID" }),
       business("b6", { state: "PAID", handoff: true }),
+      business("b7", { state: "PAID", phone: "+5491100000003" }),
     ],
     optOuts: [{ phone: "+5491100000003", createdAt: hoursAgo(1) }],
     messages: [
@@ -75,13 +84,21 @@ describe("enqueuePending", () => {
       waiting("b4", "stale", 25),
       message("b1", { id: "sent" }),
     ],
-    orders: [order("o5", "b5", "PAID"), order("o6", "b6", "PAID")],
+    orders: [
+      order("o5", "b5", "PAID"),
+      order("o6", "b6", "PAID"),
+      // Nothing is delivered to a number that opted out.
+      order("o7", "b7", "PAID"),
+    ],
   };
 
   it("queues what was left unanswered or undelivered", async () => {
     const deps = { ...outreach(data), jobs: jobs() };
     await enqueuePending(deps);
-    expect(deps.jobs.inboundMessage.mock.calls).toEqual([["b1", "new"]]);
+    expect(deps.jobs.inboundMessage.mock.calls).toEqual([
+      ["b1", "new"],
+      ["b3", "out"],
+    ]);
     expect(deps.jobs.deliverOrder.mock.calls).toEqual([["o5"]]);
   });
 

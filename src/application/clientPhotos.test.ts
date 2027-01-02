@@ -91,3 +91,24 @@ describe("inlinePhotos", () => {
     ]);
   });
 });
+
+describe("a photo from a client who opted out", () => {
+  const optOut = { phone: "+5491123456789", createdAt: new Date() };
+
+  it("is kept when they wrote again on their own", async () => {
+    const deps = setup();
+    await deps.store.addOptOut(optOut);
+    await storeClientPhotos(deps, "b1", [image("m1")]);
+    expect(await photosOf(deps)).toEqual(["stored:clients/b1/m1.jpg"]);
+  });
+
+  it("is taken back when they opt out while it downloads", async () => {
+    const deps = setup();
+    deps.messenger.downloadMedia = async () => {
+      await deps.store.addOptOut(optOut);
+      return { bytes: new Uint8Array(4), mime: "image/jpeg" };
+    };
+    await storeClientPhotos(deps, "b1", [image("m1")]);
+    expect(await deps.files.get("clients/b1/m1.jpg")).toBeNull();
+  });
+});

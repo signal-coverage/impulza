@@ -173,7 +173,7 @@ const SEND_ERRORS: Record<
   string
 > = {
   PAUSED: "Outreach is paused. Unpause it in Settings to send messages.",
-  OPTED_OUT: "This number opted out and cannot receive messages.",
+  OPTED_OUT: "This number opted out and cannot be written to from here.",
   WINDOW_CLOSED:
     "WhatsApp only allows free text within 24 hours of the client's last message.",
   ALREADY_SENT: "The first message was already sent.",

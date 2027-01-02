@@ -135,7 +135,7 @@ Each user is as autonomous as possible: apart from the shared WhatsApp number, t
 | Without | Turned off | Unattended |
 | --- | --- | --- |
 | Google Places key | Find businesses | The daily run does not search |
-| WhatsApp token or phone number id, in the deployment | Replying, resuming, turning outreach or follow-ups on, Send today's messages | The daily run does nothing; a client's message and a paid order's link are left to the user. An opt-out is still heard |
+| WhatsApp token or phone number id, in the deployment | Replying, resuming, turning outreach or follow-ups on, Send today's messages | The daily run does nothing; a client's message waits and the user is emailed, a paid order's link is left to the user. An opt-out is still heard |
 | The chosen AI provider's key | Zoe's replies | A client's message is left to the user |
 | Mercado Pago token | Payment links | The chat is handed over instead of promising a link; the notification is answered 503, so it comes again |
 | WhatsApp token or business account id, in the deployment | Listing, choosing, creating and editing templates | Sending keeps using the template in place |

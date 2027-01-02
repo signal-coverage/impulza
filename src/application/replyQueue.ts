@@ -5,14 +5,19 @@ import type { Store } from "@/src/ports/store";
 
 const WINDOW_MS = 24 * 60 * 60_000;
 
+/**
+ * A pending message of an opted-out client is one they wrote on their own, so it
+ * is answered. Nothing else is sent to them: no delivery.
+ */
 async function mayBeWorkedOn(
   store: Store,
   businessId: string,
+  work: "reply" | "delivery",
 ): Promise<boolean> {
   const business = await store.getBusiness(businessId);
-  if (!business || business.handoff || business.state === "OPTED_OUT") {
-    return false;
-  }
+  if (!business || business.handoff) return false;
+  if (work === "reply") return true;
+  if (business.state === "OPTED_OUT") return false;
   return !business.phone || !(await store.isOptedOut(business.phone));
 }
 
@@ -26,7 +31,7 @@ export async function pendingReply(
     return null;
   }
   const { businessId, id: messageId } = message;
-  const open = await mayBeWorkedOn(store, businessId);
+  const open = await mayBeWorkedOn(store, businessId, "reply");
   return open ? { businessId, messageId } : null;
 }
 
@@ -51,17 +56,19 @@ export async function enqueuePending(deps: {
   const queued = [
     ...[...latest].map(([businessId, messageId]) => ({
       businessId,
+      work: "reply" as const,
       run: () => jobs.inboundMessage(businessId, messageId),
     })),
     ...(await store.listOrders({ status: "PAID" })).map(
       ({ id, businessId }) => ({
         businessId,
+        work: "delivery" as const,
         run: () => jobs.deliverOrder(id),
       }),
     ),
   ];
-  for (const { businessId, run } of queued) {
-    if (!(await mayBeWorkedOn(store, businessId))) continue;
+  for (const { businessId, work, run } of queued) {
+    if (!(await mayBeWorkedOn(store, businessId, work))) continue;
     try {
       await run();
     } catch (error) {

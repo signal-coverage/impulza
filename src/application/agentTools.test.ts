@@ -265,24 +265,32 @@ describe("quoteService", () => {
 
 // The model only sees a failed tool as text, and may carry on as if it worked.
 describe("a tool that fails", () => {
-  it("hands off when the payment link cannot be made", async () => {
+  it("reports the failure when the payment link cannot be made", async () => {
     const { tools, result, read, deps } = setup(ready);
     deps.payments.createCheckout = async () => {
       throw new Error("Mercado Pago order failed: 500");
     };
     await tools.createPaymentLink();
-    expect(result()).toMatchObject({ paymentUrl: null, handedOff: true });
-    expect((await read()).handoff).toBe(true);
+    expect(result()).toMatchObject({
+      paymentUrl: null,
+      handedOff: false,
+      failed: true,
+    });
+    expect((await read()).handoff).toBe(false);
   });
 
-  it("hands off when the preview cannot be made", async () => {
+  it("reports the failure when the preview cannot be made", async () => {
     const { tools, result, read, deps } = setup();
     deps.store.insertPreview = async () => {
       throw new Error("database down");
     };
     await tools.saveBusinessData({ name: "La Espiga" });
     await tools.renderPreview();
-    expect(result()).toMatchObject({ previewUrl: null, handedOff: true });
-    expect((await read()).handoff).toBe(true);
+    expect(result()).toMatchObject({
+      previewUrl: null,
+      handedOff: false,
+      failed: true,
+    });
+    expect((await read()).handoff).toBe(false);
   });
 });

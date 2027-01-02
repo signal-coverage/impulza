@@ -39,6 +39,10 @@ export async function storeClientPhotos(
     const base = `${clientFilesPrefix(businessId)}${id}.`;
     if (photos.some((photo) => photo.startsWith(PREFIX + base))) continue;
 
+    const optedOut = async () =>
+      Boolean(business.phone && (await store.isOptedOut(business.phone)));
+    // Who had opted out before writing is in a conversation they started.
+    const wasOptedOut = await optedOut();
     const { bytes, mime } = await messenger.downloadMedia(mediaId);
     const extension = EXTENSIONS[mime];
     if (!extension || bytes.length > MAX_BYTES) continue;
@@ -46,7 +50,8 @@ export async function storeClientPhotos(
     await files.put(key, bytes, mime);
     // Deleting a business opts its number out first: a photo that arrived
     // meanwhile is taken back.
-    if (business.phone && (await store.isOptedOut(business.phone))) {
+    const gone = !(await store.getBusiness(businessId));
+    if (gone || (!wasOptedOut && (await optedOut()))) {
       await files.removeByPrefix(key);
       return;
     }

@@ -9,14 +9,15 @@ import type { ReversalKind } from "@/src/domain/types";
 import type { Store } from "@/src/ports/store";
 
 export type PaymentProblem =
-  | "MISMATCH"
-  | "PAID_TWICE"
-  | "OPTED_OUT"
-  | "DELETED"
-  | "EXTRA_REVERSED";
+  "MISMATCH" | "PAID_TWICE" | "OPTED_OUT" | "DELETED" | "EXTRA_REVERSED";
+
+/** Why a client's message was left without an answer. */
+export type ReplyFailure =
+  "NO_AI_KEY" | "NO_SEND_KEY" | "AI_ERROR" | "BAD_REPLY" | "NOT_SENT";
 
 export type OwnerAlert =
   | { kind: "HANDOFF"; businessId: string }
+  | { kind: "REPLY_FAILED"; businessId: string; reason: ReplyFailure }
   | { kind: "DELETION_REQUEST"; businessId: string }
   | { kind: "DELIVERY_FAILED"; businessId: string; orderId: string }
   | {
@@ -81,6 +82,17 @@ const REVERSALS: Record<
   },
 };
 
+const FAILURES: Record<ReplyFailure, string> = {
+  NO_AI_KEY:
+    "Zoe has no key for the chosen AI provider, so no reply was written.",
+  NO_SEND_KEY: "WhatsApp is not set up, so nothing can be sent.",
+  AI_ERROR:
+    "Something failed while Zoe was preparing the reply. Check that the AI provider account has credit and a valid key.",
+  BAD_REPLY:
+    "Zoe's reply could not be used: it was empty, too long or had a link she was not given.",
+  NOT_SENT: "WhatsApp did not take, confirm or deliver the message.",
+};
+
 const ars = (amount: number) => `ARS ${amount.toLocaleString("es-AR")}`;
 
 function contentOf(alert: OwnerAlert): Mail {
@@ -89,6 +101,13 @@ function contentOf(alert: OwnerAlert): Mail {
       return {
         subject: "A chat is waiting for you",
         text: "A conversation was handed to you and gets no automatic answer.",
+      };
+    case "REPLY_FAILED":
+      return {
+        subject: "A message to a client could not be sent",
+        text: `${FAILURES[alert.reason]} The chat is still Zoe's: the client's next message gets another try.`,
+        // One a day per business and cause, however many messages arrive.
+        key: `reply-failed-${alert.reason}-${alert.businessId}`,
       };
     case "DELETION_REQUEST":
       return {

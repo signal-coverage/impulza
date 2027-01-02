@@ -11,6 +11,7 @@ import {
   createOwnerAlerts,
   handOffToOwner,
   type OwnerAlert,
+  type ReplyFailure,
 } from "@/src/application/ownerAlerts";
 import { recordDeliveryFailure } from "@/src/application/recordDeliveryFailure";
 import {
@@ -99,6 +100,7 @@ describe("the alert emails", () => {
       reason: "PAID_TWICE",
     },
     { kind: "DELIVERY_FAILED", businessId: "b1", orderId: "o1" },
+    { kind: "REPLY_FAILED", businessId: "b1", reason: "AI_ERROR" },
     {
       kind: "PAYMENT_REVERSED",
       businessId: "b1",
@@ -131,6 +133,34 @@ describe("the alert emails", () => {
     expect(sent[0].key).toBe("delivery-o1");
   });
 
+  const notSent = async (reason: ReplyFailure) => {
+    const { sent, mailer } = mailbox();
+    await createOwnerAlerts(mailer, env).send({
+      kind: "REPLY_FAILED",
+      businessId: "b1",
+      reason,
+    });
+    return sent[0];
+  };
+
+  it.each([
+    "NO_AI_KEY",
+    "NO_SEND_KEY",
+    "AI_ERROR",
+    "BAD_REPLY",
+    "NOT_SENT",
+  ] as const)(
+    "says why a message was not sent (%s), once per business",
+    async (reason) => {
+      const mail = await notSent(reason);
+      expect(mail.subject).toBe("A message to a client could not be sent");
+      expect(mail.key).toBe(`reply-failed-${reason}-b1`);
+      expect(mail.text).toContain("still Zoe's");
+      // No variable names.
+      expect(mail.text).not.toMatch(/[A-Z]+_[A-Z]+/);
+    },
+  );
+
   const reversed = async (
     reversal: "PARTIAL_REFUND" | "REFUNDED" | "CHARGED_BACK",
     amountArs: number,
@@ -150,13 +180,16 @@ describe("the alert emails", () => {
     ["REFUNDED", "A payment was refunded"],
     ["CHARGED_BACK", "A payment was charged back"],
     ["PARTIAL_REFUND", "Part of a payment was refunded"],
-  ] as const)("reports a %s by order, kind and amount", async (kind, subject) => {
-    const mail = await reversed(kind, 1500);
-    expect(mail.subject).toBe(subject);
-    expect(mail.text).toContain("ARS 1.500");
-    expect(mail.text).toContain("pay-9");
-    expect(mail.key).toBe(`reversal-o1-${kind}-1500`);
-  });
+  ] as const)(
+    "reports a %s by order, kind and amount",
+    async (kind, subject) => {
+      const mail = await reversed(kind, 1500);
+      expect(mail.subject).toBe(subject);
+      expect(mail.text).toContain("ARS 1.500");
+      expect(mail.text).toContain("pay-9");
+      expect(mail.key).toBe(`reversal-o1-${kind}-1500`);
+    },
+  );
 
   it("warns that a chargeback has to be answered", async () => {
     expect((await reversed("CHARGED_BACK", 1500)).text).toMatch(/deadline/);
@@ -271,9 +304,7 @@ describe("what raises an alert", () => {
     const { deps, alerts } = setup({
       businesses: [business("b1", { state: "PAID" })],
       orders: [{ ...order, status: "PAID" }],
-      messages: [
-        message("b1", { kind: "TEXT", body: url, status: "SENDING" }),
-      ],
+      messages: [message("b1", { kind: "TEXT", body: url, status: "SENDING" })],
     });
     await deliverOrder({ ...deps, messenger: createFakeMessenger() }, "o1");
     expect(alerts.raised).toEqual([{ kind: "HANDOFF", businessId: "b1" }]);
@@ -281,14 +312,22 @@ describe("what raises an alert", () => {
 
   it("alerts when WhatsApp reports a reply as not delivered", async () => {
     const { deps, alerts } = setup({
-      messages: [message("b1", { kind: "TEXT", externalId: "wamid.1" })],
+      messages: [
+        message("b1", {
+          author: "AGENT",
+          kind: "TEXT",
+          externalId: "wamid.1",
+        }),
+      ],
     });
     await recordDeliveryFailure(deps, {
       externalId: "wamid.1",
       recipient: "5491123456789",
       reason: "OTHER",
     });
-    expect(alerts.raised).toEqual([{ kind: "HANDOFF", businessId: "b1" }]);
+    expect(alerts.raised).toEqual([
+      { kind: "REPLY_FAILED", businessId: "b1", reason: "NOT_SENT" },
+    ]);
   });
 });
 

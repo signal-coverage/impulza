@@ -5,6 +5,7 @@
  */
 import { clientFilesPrefix } from "@/src/application/clientPhotos";
 import { deliveryKey } from "@/src/application/deliverOrder";
+import { closePending } from "@/src/application/optOut";
 import type { Clock } from "@/src/ports/clock";
 import type { FileStorage } from "@/src/ports/files";
 import type { Store } from "@/src/ports/store";
@@ -38,6 +39,8 @@ export async function deleteBusiness(
   if (business.phone) {
     await store.addOptOut({ phone: business.phone, createdAt: clock.now() });
   }
+  // Zoe answers what is pending, even for an opted-out number.
+  await closePending(store, businessId);
   // Twice: a job already running may write while the first pass runs.
   for (let pass = 0; pass < 2; pass += 1) {
     await removeFiles(deps, businessId);
