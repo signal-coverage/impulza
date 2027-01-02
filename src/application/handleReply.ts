@@ -39,7 +39,7 @@ import { priceFor } from "@/src/domain/price";
 import type { Business, Message, Settings } from "@/src/domain/types";
 import type { Clock } from "@/src/ports/clock";
 import type { FileStorage } from "@/src/ports/files";
-import { NotConfiguredError } from "@/src/ports/errors";
+import { NotConfiguredError, TransientAiError } from "@/src/ports/errors";
 import type { Messenger } from "@/src/ports/messenger";
 import type { Payments } from "@/src/ports/payments";
 import type { SalesAi } from "@/src/ports/salesAi";
@@ -145,10 +145,35 @@ async function knownLinks(deps: Deps, businessId: string): Promise<string[]> {
 const linksIn = (text: string) =>
   (text.match(LINK) ?? []).map((link) => link.replace(/[.,;:!?"'»]+$/, ""));
 
+/**
+ * Tells the owner of a message that every later try left unanswered, unless it
+ * was answered or taken over meanwhile.
+ */
+export async function giveUpReply(
+  deps: { store: Store; alerts?: OwnerAlerts },
+  businessId: string,
+  messageId: string,
+): Promise<void> {
+  const message = await deps.store.getMessage(messageId);
+  if (message?.businessId !== businessId || !isPending(message)) return;
+  const business = await deps.store.getBusiness(businessId);
+  if (!business || business.handoff) return;
+  await deps.alerts?.send({
+    kind: "REPLY_FAILED",
+    businessId,
+    reason: "AI_UNAVAILABLE",
+  });
+}
+
 export async function handleReply(
   deps: Deps,
   businessId: string,
   messageId: string,
+  /**
+   * With `retryTransient` the caller runs this again later, so a passing
+   * failure of the provider is thrown to it instead of reported.
+   */
+  { retryTransient = false }: { retryTransient?: boolean } = {},
 ): Promise<void> {
   const { store, clock, ai } = deps;
   const message = await store.getMessage(messageId);
@@ -240,6 +265,8 @@ export async function handleReply(
     // A quoted service is the owner's, however the turn ended.
     if (askedQuote) return handOff();
     if (handedOff || optedOut) return;
+    // Nothing was sent or claimed, and the tools can run again.
+    if (retryTransient && error instanceof TransientAiError) throw error;
     return report("AI_ERROR");
   }
 

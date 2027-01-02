@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
-import { createInngestClient, createInngestJobs } from "@/src/adapters/inngest/client";
+import {
+  createInngestClient,
+  createInngestJobs,
+} from "@/src/adapters/inngest/client";
 import { createFunctions } from "@/src/adapters/inngest/functions";
+import { TransientAiError } from "@/src/ports/errors";
 
 const handlers = () => ({
   daily: vi.fn(async () => ({})),
   inboundMessage: vi.fn(async () => {}),
+  replyFailed: vi.fn(async () => {}),
   deliverOrder: vi.fn(async () => {}),
   deliveryFailed: vi.fn(async () => {}),
 });
@@ -40,8 +45,48 @@ describe("inngest functions", () => {
       limit: 1,
       key: "event.data.businessId",
     });
-    await inbound.fn({ event: { data: { businessId: "b1", messageId: "m1" } }, step });
+    await inbound.fn({
+      event: { data: { businessId: "b1", messageId: "m1" } },
+      step,
+    });
     expect(run.inboundMessage).toHaveBeenCalledWith("b1", "m1");
+  });
+
+  const data = { businessId: "b1", messageId: "m1" };
+  const answer = (attempt: number) =>
+    inbound.fn({ event: { data }, step, attempt });
+
+  it.each([
+    [0, "60"],
+    [1, "300"],
+    [2, "900"],
+    [3, "1800"],
+  ])(
+    "waits before trying a busy provider again (try %i)",
+    async (attempt, seconds) => {
+      run.inboundMessage.mockRejectedValueOnce(
+        new TransientAiError(new Error("high demand")),
+      );
+      await expect(answer(attempt)).rejects.toMatchObject({
+        name: "RetryAfterError",
+        retryAfter: seconds,
+      });
+      expect(inbound.opts.retries).toBe(4);
+    },
+  );
+
+  it("leaves any other failure as it is", async () => {
+    const failure = new Error("database down");
+    run.inboundMessage.mockRejectedValueOnce(failure);
+    await expect(answer(0)).rejects.toBe(failure);
+  });
+
+  it("gives up on a reply once the retries are used up", async () => {
+    await inbound.opts.onFailure!({
+      event: { data: { event: { data } } },
+      step,
+    });
+    expect(run.replyFailed).toHaveBeenCalledWith("b1", "m1");
   });
 
   it("delivers with retries, one at a time per order", async () => {
@@ -71,7 +116,12 @@ describe("inngest jobs", () => {
     await jobs.inboundMessage("b1", "m1");
     await jobs.deliverOrder("o1");
     expect(send.mock.calls).toEqual([
-      [{ name: "chat/message.received", data: { businessId: "b1", messageId: "m1" } }],
+      [
+        {
+          name: "chat/message.received",
+          data: { businessId: "b1", messageId: "m1" },
+        },
+      ],
       [{ name: "order/paid", data: { orderId: "o1" } }],
     ]);
   });

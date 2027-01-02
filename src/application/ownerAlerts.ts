@@ -13,7 +13,12 @@ export type PaymentProblem =
 
 /** Why a client's message was left without an answer. */
 export type ReplyFailure =
-  "NO_AI_KEY" | "NO_SEND_KEY" | "AI_ERROR" | "BAD_REPLY" | "NOT_SENT";
+  | "NO_AI_KEY"
+  | "NO_SEND_KEY"
+  | "AI_ERROR"
+  | "AI_UNAVAILABLE"
+  | "BAD_REPLY"
+  | "NOT_SENT";
 
 export type OwnerAlert =
   | { kind: "HANDOFF"; businessId: string }
@@ -88,6 +93,8 @@ const FAILURES: Record<ReplyFailure, string> = {
   NO_SEND_KEY: "WhatsApp is not set up, so nothing can be sent.",
   AI_ERROR:
     "Something failed while Zoe was preparing the reply. Check that the AI provider account has credit and a valid key.",
+  AI_UNAVAILABLE:
+    "The AI provider stayed busy or unreachable through every retry, so no reply was written.",
   BAD_REPLY:
     "Zoe's reply could not be used: it was empty, too long or had a link she was not given.",
   NOT_SENT: "WhatsApp did not take, confirm or deliver the message.",

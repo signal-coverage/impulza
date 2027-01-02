@@ -3,7 +3,7 @@ import { createFakeMessenger } from "@/src/adapters/memory/fakes";
 import { createMemoryFiles } from "@/src/adapters/memory/files";
 import { createFakePayments } from "@/src/adapters/memory/payments";
 import type { MemoryData } from "@/src/adapters/memory/store";
-import { handleReply } from "@/src/application/handleReply";
+import { giveUpReply, handleReply } from "@/src/application/handleReply";
 import {
   business,
   hoursAgo,
@@ -27,6 +27,7 @@ import type {
   ReplyInput,
   SalesAi,
 } from "@/src/ports/salesAi";
+import { TransientAiError } from "@/src/ports/errors";
 
 const fromClient = (
   id: string,
@@ -926,5 +927,95 @@ describe("a reply when a key is missing", () => {
       "in1",
     );
     expect((await read()).state).toBe("OPTED_OUT");
+  });
+});
+
+describe("a provider that is busy for a while", () => {
+  const busy = (also?: (tools: AgentTools) => Promise<unknown>) =>
+    scripted(async (tools) => {
+      await also?.(tools);
+      throw new TransientAiError(new Error("high demand"));
+    });
+  const alerted = (options: Parameters<typeof setup>[0]) => {
+    const context = setup(options);
+    const send = vi.fn(async () => {});
+    return { ...context, send, deps: { ...context.deps, alerts: { send } } };
+  };
+  const later = { retryTransient: true };
+
+  it("is tried again, without a word to the owner", async () => {
+    const { deps, send, statusOf, sentBodies } = alerted({ ai: busy() });
+    await expect(handleReply(deps, "b1", "in1", later)).rejects.toThrow(
+      TransientAiError,
+    );
+    expect(send).not.toHaveBeenCalled();
+    expect(sentBodies()).toEqual([]);
+    expect(await statusOf("in1")).toBe("RECEIVED");
+  });
+
+  it("sends one reply once it answers again", async () => {
+    const ai = busy();
+    const { deps, sentBodies } = alerted({ ai });
+    await expect(handleReply(deps, "b1", "in1", later)).rejects.toThrow();
+    ai.reply.mockImplementation(async () => "¡Hola! Zoe, de Impulza");
+    await handleReply(deps, "b1", "in1", later);
+    await handleReply(deps, "b1", "in1", later);
+    expect(sentBodies()).toEqual(["¡Hola! Zoe, de Impulza"]);
+  });
+
+  it("is reported at once where nothing can try later", async () => {
+    const { deps, send } = alerted({ ai: busy() });
+    await handleReply(deps, "b1", "in1");
+    expect(send).toHaveBeenCalledWith({
+      kind: "REPLY_FAILED",
+      businessId: "b1",
+      reason: "AI_ERROR",
+    });
+  });
+
+  it("does not hold back another failure", async () => {
+    const ai = scripted(async () => {
+      throw new Error("no credit");
+    });
+    const { deps, send } = alerted({ ai });
+    await handleReply(deps, "b1", "in1", later);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: "AI_ERROR" }),
+    );
+  });
+
+  it.each([
+    ["the chat was handed off", (tools: AgentTools) => tools.handoff("asked")],
+    ["an opt-out", (tools: AgentTools) => tools.markOptOut()],
+  ])("is not tried again after %s", async (_, tool) => {
+    const { deps } = alerted({ ai: busy(tool) });
+    await expect(
+      handleReply(deps, "b1", "in1", later),
+    ).resolves.toBeUndefined();
+  });
+
+  it("is reported once the tries run out", async () => {
+    const { deps, send, statusOf } = alerted({});
+    await giveUpReply(deps, "b1", "in1");
+    expect(send).toHaveBeenCalledWith({
+      kind: "REPLY_FAILED",
+      businessId: "b1",
+      reason: "AI_UNAVAILABLE",
+    });
+    expect(await statusOf("in1")).toBe("RECEIVED");
+  });
+
+  it.each([
+    ["was answered meanwhile", { status: "HANDLED" as const }, {}],
+    ["is now the owner's", {}, { handoff: true }],
+  ])("is not reported if the message %s", async (_, sent, owner) => {
+    const { deps, send } = alerted({
+      data: {
+        businesses: [business("b1", { state: "REPLIED", ...owner })],
+        messages: [fromClient("in1", "Hola", sent)],
+      },
+    });
+    await giveUpReply(deps, "b1", "in1");
+    expect(send).not.toHaveBeenCalled();
   });
 });
