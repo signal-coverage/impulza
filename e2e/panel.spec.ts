@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 
 // Demo mode: in-memory data and fake services. The walk-through in README.md.
@@ -24,6 +24,12 @@ async function addTarget(page: Page, category: string, zone: string) {
   await expect(
     page.getByText(`${category} · ${zone}`, { exact: true }),
   ).toBeVisible();
+}
+
+/** Chooses in one of HeroUI's selects: a button that opens a list. */
+async function pick(page: Page, select: Locator, option: string) {
+  await select.click();
+  await page.getByRole("option", { name: option, exact: true }).click();
 }
 
 async function replyAsClient(page: Page, body: string) {
@@ -96,8 +102,8 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
     const toolbar = page.getByRole("region", {
       name: "Search queue and filters",
     });
-    const category = toolbar.getByRole("combobox", { name: /^Category/ });
-    const zone = toolbar.getByRole("combobox", { name: /^Zone/ });
+    const category = toolbar.getByRole("button", { name: /Category$/ });
+    const zone = toolbar.getByRole("button", { name: /Zone$/ });
     const clear = toolbar.getByRole("button", { name: "Clear filters" });
     const target = toolbar.getByRole("button", {
       name: /^florería · Almagro/,
@@ -106,8 +112,8 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
 
     await target.click();
     await expect(target).toHaveAttribute("aria-pressed", "true");
-    await expect(category).toHaveValue("florería");
-    await expect(zone).toHaveValue("Almagro");
+    await expect(category).toContainText("florería");
+    await expect(zone).toContainText("Almagro");
     await expect(rows).toHaveCount(6);
     await page.getByText("Select all 6 matching").click();
     await expect(page.getByText("6 selected")).toBeVisible();
@@ -118,19 +124,19 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
       .getByRole("link", { name: /^Contacted/ })
       .click();
     await expect(page).toHaveURL(/show=CONTACTED/);
-    await expect(category).toHaveValue("florería");
+    await expect(category).toContainText("florería");
     await expect(page.getByText("6 selected")).toBeHidden();
     await expect(
       page.getByRole("link", { name: FOUND, exact: true }),
     ).toBeVisible();
 
-    await zone.selectOption("Palermo");
+    await pick(page, zone, "Palermo");
     await expect(page.getByText("No businesses match.")).toBeVisible();
     await expect(page.getByText("Select all 0 matching")).toBeVisible();
     await expect(target).toHaveAttribute("aria-pressed", "false");
 
     await clear.click();
-    await expect(category).toHaveValue("");
+    await expect(category).toContainText("All");
     await expect(rows).toHaveCount(10);
   });
 
@@ -154,12 +160,12 @@ test("finds, contacts, sells and delivers in demo mode", async ({ page }) => {
 
   await test.step("choose the look of the site", async () => {
     await openBusiness(page, "CONTACTED", FOUND);
-    const design = page.getByRole("combobox", { name: /^Website design/ });
-    await expect(design).toHaveValue("");
-    await design.selectOption({ label: "Bold" });
+    const design = page.getByRole("button", { name: /Website design$/ });
+    await expect(design).toContainText("Automatic");
+    await pick(page, design, "Bold");
     await expect(design).toBeEnabled();
     await page.reload();
-    await expect(design).toHaveValue("BOLD");
+    await expect(design).toContainText("Bold");
   });
 
   await test.step("the client replies and gets a preview", async () => {
@@ -292,7 +298,12 @@ const overflowOf = (page: Page) =>
 test("fits the templates page on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/settings/templates");
-  await expect(page.getByText("Message text").first()).toBeVisible();
+  const preview = page.getByRole("button", { name: "Preview First message" });
+  await expect(preview).toBeVisible();
+  expect(await overflowOf(page)).toBe(0);
+
+  await preview.click();
+  await expect(page.getByRole("dialog")).toContainText("Preview of");
   expect(await overflowOf(page)).toBe(0);
 });
 
@@ -350,23 +361,66 @@ test("chooses templates, follows up and resumes in demo mode", async ({
 
   await test.step("choose an approved template", async () => {
     await page.goto("/settings/templates");
-    const first = page.getByRole("combobox", { name: /^First message/ });
-    await first.selectOption({ label: "impulza_presentacion_corta (es_AR)" });
-    await expect(first).toBeEnabled();
+    // Its "Preview" button also ends with the purpose.
+    const first = page.getByRole("button", {
+      name: /(?<!Preview )First message$/,
+    });
+    await first.click();
     // Only approved ones are offered; the others are just listed.
-    await expect(first.getByRole("option", { name: /promo/ })).toHaveCount(0);
-    await expect(page.getByText("impulza_promo (es_AR)")).toBeVisible();
+    await expect(page.getByRole("option", { name: /Promo/ })).toHaveCount(0);
+    await page
+      .getByRole("option", { name: "Presentacion corta (Español AR)" })
+      .click();
+    await expect(first).toBeEnabled();
+    await expect(page.getByText("Promo (Español AR)")).toBeVisible();
+    await expect(page.getByText("In use: First message")).toBeVisible();
     await page.reload();
-    await expect(first).toHaveValue("impulza_presentacion_corta|es_AR");
+    await expect(first).toContainText("Presentacion corta (Español AR)");
+  });
+
+  await test.step("preview the one in use", async () => {
+    await page.getByRole("button", { name: "Preview First message" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(
+      "Preview of Presentacion corta (Español AR)",
+    );
+    await expect(dialog).toContainText("Soy Zoe, de Impulza.");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
   });
 
   await test.step("write a new template", async () => {
     await page.getByRole("button", { name: "New template" }).click();
-    await page.getByLabel(/^Name/).fill("impulza_prueba");
-    await page.getByLabel(/^Body/).fill("Hola, {{1}}. ¿Charlamos?");
-    await page.getByLabel(/^Example/).fill("Panadería Sol");
-    await page.getByRole("button", { name: "Send for review" }).click();
-    await expect(page.getByText("impulza_prueba (es_AR)")).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    // Playwright's name match would also take "Example business name".
+    const name = dialog.getByRole("textbox", { name: "Name", exact: true });
+    const body = dialog.getByRole("textbox", { name: "Body" });
+    await name.fill("Presentación corta");
+    await body.fill("Hola, {{1}}. ¿Charlamos?");
+    await dialog.getByRole("button", { name: "Send for review" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("example");
+
+    // A click outside does not throw the text away.
+    await page.mouse.click(5, 5);
+    await expect(name).toHaveValue("Presentación corta");
+
+    await dialog
+      .getByRole("textbox", { name: "Example business name" })
+      .fill("Panadería Sol");
+    await dialog.getByRole("button", { name: "Send for review" }).click();
+    // Refused by the server: the name is taken.
+    await expect(dialog.getByRole("alert")).toContainText("already one");
+    await expect(body).toHaveValue("Hola, {{1}}. ¿Charlamos?");
+
+    await name.fill("Impulza  prueba nueva");
+    await pick(
+      page,
+      dialog.getByRole("button", { name: /Language$/ }),
+      "English US",
+    );
+    await dialog.getByRole("button", { name: "Send for review" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("Prueba nueva (English US)")).toBeVisible();
   });
 
   await test.step("follow up with a business that never replied", async () => {

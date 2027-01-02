@@ -1,5 +1,10 @@
 "use client";
 
+import { SelectField } from "@/src/ui/SelectField";
+
+// A select's value cannot be empty, and no category or zone is called this.
+const ALL = "__all__";
+
 export function FilterSelect({
   label,
   value,
@@ -13,20 +18,11 @@ export function FilterSelect({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid min-w-0 gap-1 text-xs text-soft">
-      {label}
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-lg border border-line bg-white px-2 py-1.5 text-sm text-ink"
-      >
-        <option value="">All</option>
-        {options.map(([option, text]) => (
-          <option key={option} value={option}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
+    <SelectField
+      label={label}
+      value={value || ALL}
+      options={[[ALL, "All"], ...options]}
+      onChange={(next) => onChange(next === ALL ? "" : next)}
+    />
   );
 }

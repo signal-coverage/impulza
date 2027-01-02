@@ -111,6 +111,14 @@ describe("the setup page", () => {
     ]);
   });
 
+  it("marks the required ones in orange", async () => {
+    const html = render(await settingsWith());
+    const badge = /<span class="([^"]*)">Required<\/span>/.exec(html);
+    expect(badge?.[1].split(" ")).toEqual(
+      expect.arrayContaining(["border-impulse", "text-ember"]),
+    );
+  });
+
   it("says what each field is for", async () => {
     const lines = fields(render(await settingsWith()));
     expect(lines.get("MERCADOPAGO_WEBHOOK_SECRET")).toContain(
@@ -126,7 +134,7 @@ describe("the setup page", () => {
     const html = render(await settingsWith(["GOOGLE_PLACES_API_KEY"]));
 
     expect(textOf(html)).toContain(
-      "Still missing: Anthropic API key, Mercado Pago access token, Mercado Pago webhook secret",
+      "Still missing: Zoe's replies, Mercado Pago",
     );
     expect(disabled(button(html, "Finish setup"))).toBe(true);
     expect(fields(html).get("GOOGLE_PLACES_API_KEY")).toContain("Saved");

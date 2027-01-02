@@ -1,26 +1,77 @@
 "use client";
 
-import { Button } from "@heroui/react";
+import {
+  Button,
+  Description,
+  Input,
+  Label,
+  Modal,
+  TextArea,
+  TextField,
+} from "@heroui/react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { renderTemplate } from "@/src/domain/messages";
 import {
   contentProblems,
   draftProblems,
+  languageLabel,
   TEMPLATE_CATEGORIES,
+  TEMPLATE_LANGUAGES,
   TEMPLATE_LIMITS,
-  trimmedContent,
-  type TemplateCategory,
+  templateLabel,
+  templateName,
   type TemplateDraft,
 } from "@/src/domain/template";
 import { stateLabel } from "@/src/ui/format";
 import { PendingButton } from "@/src/ui/loading/PendingButton";
 import { Notices } from "@/src/ui/Notices";
-import { Field } from "@/src/ui/settings/Field";
+import { SelectField } from "@/src/ui/SelectField";
+import { MessagePreview } from "@/src/ui/settings/MessagePreview";
 import type { AccountTemplate } from "@/src/ui/settings/TemplateList";
 import { useTRPC } from "@/src/ui/trpc";
 
-const box = "rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink";
+const box =
+  "rounded-lg border border-line bg-white text-sm text-ink shadow-none";
+
+// Room for the prefix the name gets when sent.
+const NAME_LENGTH = TEMPLATE_LIMITS.name - templateName("a").length + 1;
+
+function TextInput({
+  label,
+  value,
+  onChange,
+  hint,
+  maxLength,
+  rows,
+  lang,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  hint?: string;
+  maxLength?: number;
+  /** More than one line. */
+  rows?: number;
+  lang?: string;
+}) {
+  return (
+    <TextField
+      fullWidth
+      className="min-w-0 gap-1"
+      value={value}
+      onChange={onChange}
+      maxLength={maxLength}
+    >
+      <Label className="text-xs font-normal text-soft">{label}</Label>
+      {rows ? (
+        <TextArea rows={rows} lang={lang} className={box} />
+      ) : (
+        <Input autoComplete="off" className={box} />
+      )}
+      {hint && <Description className="text-xs text-soft">{hint}</Description>}
+    </TextField>
+  );
+}
 
 const startOf = (template?: AccountTemplate): TemplateDraft => ({
   name: template?.name ?? "",
@@ -33,35 +84,18 @@ const startOf = (template?: AccountTemplate): TemplateDraft => ({
   example: template?.content.example ?? "",
 });
 
-/** The message as a business gets it, with the example in place of {{1}}. */
-function Preview({ draft }: { draft: TemplateDraft }) {
-  const { header, body, footer, example } = trimmedContent(draft);
-  return (
-    <div className="grid content-start gap-2 rounded-xl bg-paper p-4">
-      <p className="text-xs text-soft">Preview</p>
-      <div
-        lang="es"
-        className="grid gap-2 rounded-xl rounded-tl-sm bg-white px-3 py-2 text-sm shadow-[0_8px_20px_-14px_rgb(0_0_0/0.4)] wrap-anywhere whitespace-pre-wrap"
-      >
-        {header && <p className="font-semibold">{header}</p>}
-        <p>
-          {body ? renderTemplate(body, example || "{{1}}") : "Your message"}
-        </p>
-        {footer && <p className="text-xs text-soft">{footer}</p>}
-      </div>
-    </div>
-  );
-}
-
-/** Creates a template, or edits the one given. */
+/** Creates a template, or edits the one given: the content of its modal. */
 export function TemplateForm({
   template,
   onSaved,
   onCancel,
+  onSaving,
 }: {
   template?: AccountTemplate;
   onSaved: (message: string) => void;
   onCancel: () => void;
+  /** So the modal is not closed halfway. */
+  onSaving?: (saving: boolean) => void;
 }) {
   const trpc = useTRPC();
   const [draft, setDraft] = useState(() => startOf(template));
@@ -74,133 +108,138 @@ export function TemplateForm({
   const approved = template?.status === "APPROVED";
   const buttons = template?.buttons ?? [];
 
+  const title = template
+    ? `Edit ${templateLabel(template.name)} (${languageLabel(template.language)})`
+    : "New template";
+
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const found = template ? contentProblems(draft) : draftProblems(draft);
+    // The name is typed in plain words; Meta takes it written its way.
+    const sent = { ...draft, name: templateName(draft.name) };
+    const found = template ? contentProblems(draft) : draftProblems(sent);
     setProblems(found);
     if (found.length > 0) return;
+    onSaving?.(true);
+    const onSettled = () => onSaving?.(false);
     if (template) {
       const { category, header, body, footer, example } = draft;
       edit.mutate(
         { id: template.id, category, header, body, footer, example },
         {
+          onSettled,
           onSuccess: () =>
             onSaved(
-              `Saved "${template.name}". Meta reviews the change before it can be relied on.`,
+              `Saved "${templateLabel(template.name)}". Meta reviews the change before it can be relied on.`,
             ),
         },
       );
     } else {
-      create.mutate(draft, {
+      create.mutate(sent, {
+        onSettled,
         onSuccess: () =>
           onSaved(
-            `Sent "${draft.name}" to Meta for review. It can be chosen once approved.`,
+            `Sent "${templateLabel(sent.name)}" to Meta for review. It can be chosen once approved.`,
           ),
       });
     }
   }
 
+  const error = problems.join(" ") || (create.error ?? edit.error)?.message;
+
   return (
     <form
       onSubmit={submit}
       noValidate
-      aria-label={template ? `Edit ${template.name}` : "New template"}
-      className="panel-in grid gap-4 rounded-xl border border-ink p-5"
+      aria-label={title}
+      // The body scrolls; the title and the buttons stay in sight.
+      className="flex min-h-0 flex-col gap-4"
     >
-      <h2 className="text-base font-medium wrap-anywhere">
-        {template
-          ? `Edit ${template.name} (${template.language})`
-          : "New template"}
-      </h2>
-      {approved && (
-        <p className="text-xs text-soft">
-          Meta reviews the change. An approved template can be edited once every
-          24 hours and 10 times in 30 days.
-        </p>
-      )}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="grid content-start gap-3">
-          {!template && (
-            <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
-              <Field
-                label="Name"
-                hint="Lowercase letters, numbers and underscores."
-                value={draft.name}
-                onChange={(name) => set({ name })}
-                maxLength={TEMPLATE_LIMITS.name}
-                autoComplete="off"
-              />
-              <Field
-                label="Language"
-                value={draft.language}
-                onChange={(language) => set({ language })}
-              />
-            </div>
-          )}
-          <label className="grid gap-1 text-xs text-soft">
-            Category
-            <select
+      <Modal.Header>
+        <Modal.Heading className="pr-8 text-base font-medium wrap-anywhere">
+          {title}
+        </Modal.Heading>
+      </Modal.Header>
+      <Modal.Body className="m-0 grid min-h-0 content-start gap-4 overflow-y-auto p-1">
+        {approved && (
+          <p className="text-xs text-soft">
+            Meta reviews the change. An approved template can be edited once
+            every 24 hours and 10 times in 30 days.
+          </p>
+        )}
+        <div className="grid items-start gap-5 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid content-start gap-3">
+            {!template && (
+              <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                <TextInput
+                  label="Name"
+                  hint="In plain words, for example: Spring offer."
+                  value={draft.name}
+                  onChange={(name) => set({ name })}
+                  maxLength={NAME_LENGTH}
+                />
+                <SelectField
+                  label="Language"
+                  value={draft.language}
+                  options={TEMPLATE_LANGUAGES.map((code) => [
+                    code,
+                    languageLabel(code),
+                  ])}
+                  onChange={(language) => set({ language })}
+                />
+              </div>
+            )}
+            <SelectField
+              label="Category"
               value={draft.category}
-              disabled={approved}
-              onChange={(event) =>
-                set({ category: event.target.value as TemplateCategory })
-              }
-              className={`${box} disabled:opacity-60`}
-            >
-              {TEMPLATE_CATEGORIES.map((category) => (
-                <option key={category} value={category}>
-                  {stateLabel(category)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Field
-            label="Header (optional)"
-            value={draft.header}
-            onChange={(header) => set({ header })}
-            maxLength={TEMPLATE_LIMITS.header}
-          />
-          <label className="grid gap-1 text-xs text-soft">
-            Body
-            <textarea
-              value={draft.body}
-              onChange={(event) => set({ body: event.target.value })}
-              rows={8}
-              maxLength={TEMPLATE_LIMITS.body}
-              lang="es"
-              className={box}
+              options={TEMPLATE_CATEGORIES.map((c) => [c, stateLabel(c)])}
+              isDisabled={approved}
+              onChange={(next) => {
+                const category = TEMPLATE_CATEGORIES.find((c) => c === next);
+                if (category) set({ category });
+              }}
+              className="disabled:opacity-60"
             />
-            <span>
-              Write {"{{1}}"} where the business name goes: exactly once, and
-              not at the start or end.
-            </span>
-          </label>
-          <Field
-            label="Example business name"
-            hint="Meta's reviewers see it in place of the variable."
-            value={draft.example}
-            onChange={(example) => set({ example })}
-            maxLength={TEMPLATE_LIMITS.example}
-          />
-          <Field
-            label="Footer (optional)"
-            value={draft.footer}
-            onChange={(footer) => set({ footer })}
-            maxLength={TEMPLATE_LIMITS.footer}
-          />
-          {buttons.length > 0 && (
-            <p className="text-xs text-soft">
-              Its buttons are kept as they are:{" "}
-              {buttons.map((button) => String(button.text ?? "")).join(", ")}.
-            </p>
-          )}
+            <TextInput
+              label="Header (optional)"
+              value={draft.header}
+              onChange={(header) => set({ header })}
+              maxLength={TEMPLATE_LIMITS.header}
+            />
+            <TextInput
+              label="Body"
+              hint="Write {{1}} where the business name goes: exactly once, and not at the start or end."
+              value={draft.body}
+              onChange={(body) => set({ body })}
+              maxLength={TEMPLATE_LIMITS.body}
+              rows={8}
+              lang="es"
+            />
+            <TextInput
+              label="Example business name"
+              hint="Meta's reviewers see it in place of the variable."
+              value={draft.example}
+              onChange={(example) => set({ example })}
+              maxLength={TEMPLATE_LIMITS.example}
+            />
+            <TextInput
+              label="Footer (optional)"
+              value={draft.footer}
+              onChange={(footer) => set({ footer })}
+              maxLength={TEMPLATE_LIMITS.footer}
+            />
+            {buttons.length > 0 && (
+              <p className="text-xs text-soft">
+                Its buttons are kept as they are:{" "}
+                {buttons.map((button) => String(button.text ?? "")).join(", ")}.
+              </p>
+            )}
+          </div>
+          <MessagePreview content={draft} />
         </div>
-        <Preview draft={draft} />
-      </div>
-      <Notices
-        error={problems.join(" ") || (create.error ?? edit.error)?.message}
-      />
-      <div className="flex flex-wrap justify-end gap-2">
+      </Modal.Body>
+      {/* Outside the body, so it is in sight wherever the fields are. */}
+      {error && <Notices error={error} />}
+      <Modal.Footer className="m-0 flex-wrap justify-end">
         <Button
           variant="tertiary"
           className="rounded-lg"
@@ -217,7 +256,7 @@ export function TemplateForm({
         >
           {template ? "Save changes" : "Send for review"}
         </PendingButton>
-      </div>
+      </Modal.Footer>
     </form>
   );
 }

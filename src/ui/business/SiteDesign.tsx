@@ -1,5 +1,7 @@
-import { Spinner } from "@heroui/react";
 import { DESIGN_IDS, DESIGN_LABELS, type DesignId } from "@/src/domain/design";
+import { SelectField } from "@/src/ui/SelectField";
+
+const AUTOMATIC = "AUTOMATIC";
 
 /** The owner's override of the look of this business's website. */
 export function SiteDesign({
@@ -17,29 +19,19 @@ export function SiteDesign({
 }) {
   return (
     <div className="mt-4 grid gap-1">
-      <label className="grid gap-1 text-xs text-soft">
-        <span className="flex items-center gap-2">
-          Website design
-          {saving && <Spinner size="sm" color="current" />}
-        </span>
-        <select
-          value={design.chosen ?? ""}
-          disabled={saving}
-          onChange={(event) =>
-            onChoose(DESIGN_IDS.find((id) => id === event.target.value) ?? null)
-          }
-          className="rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink"
-        >
-          <option value="">
-            Automatic ({DESIGN_LABELS[design.automatic]})
-          </option>
-          {DESIGN_IDS.map((id) => (
-            <option key={id} value={id}>
-              {DESIGN_LABELS[id]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SelectField
+        label="Website design"
+        saving={saving}
+        value={design.chosen ?? AUTOMATIC}
+        options={[
+          [AUTOMATIC, `Automatic (${DESIGN_LABELS[design.automatic]})`],
+          ...DESIGN_IDS.map((id): [string, string] => [id, DESIGN_LABELS[id]]),
+        ]}
+        isDisabled={saving}
+        onChange={(next) =>
+          onChoose(DESIGN_IDS.find((id) => id === next) ?? null)
+        }
+      />
       <p className="text-xs text-soft">
         {design.sent && `Latest link: ${DESIGN_LABELS[design.sent]}. `}A change
         applies to the next preview. Links already sent keep their design.

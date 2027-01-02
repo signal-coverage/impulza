@@ -143,6 +143,15 @@ describe("a key the app sets", () => {
     ]);
   });
 
+  // Or a short name would leave them above and a long one below.
+  it("puts those two on a row of their own, under the name", () => {
+    const html = line(anthropic(true, { saved: true }));
+    const row = /<span class="([^"]*)"><button[^>]*aria-label="Replace/.exec(
+      html,
+    );
+    expect(row?.[1].split(" ")).toContain("w-full");
+  });
+
   it("can only be removed while nothing can be saved", () => {
     const html = line(anthropic(false, { saved: true }), "No master key.");
     expect(buttons(html).map((b) => b.disabled)).toEqual([true, false]);
@@ -173,10 +182,12 @@ describe("the AI provider", () => {
     );
   const select = (html: string) =>
     /<select[\s\S]*?<\/select>/.exec(html)?.[0] ?? "";
+  const trigger = 'data-slot="select-trigger"';
 
   it("is chosen from a dropdown, with the current one selected", () => {
     const html = row("openai");
     expect(textOf(html)).toContain("AI provider");
+    expect(html).toContain(trigger);
     expect(textOf(select(html))).toBe("Anthropic OpenAI Google Gemini");
     expect(select(html)).toContain(
       '<option value="openai" selected="">OpenAI</option>',
@@ -185,8 +196,8 @@ describe("the AI provider", () => {
 
   it("comes before the input of its key", () => {
     const html = row("openai");
-    expect(html.indexOf("<select")).toBeGreaterThan(-1);
-    expect(html.indexOf("<select")).toBeLessThan(html.indexOf("<input"));
+    expect(html.indexOf(trigger)).toBeGreaterThan(-1);
+    expect(html.indexOf(trigger)).toBeLessThan(html.indexOf("<input"));
   });
 
   it("is not offered for other services", () => {

@@ -9,6 +9,7 @@ import { ResumeChat } from "@/src/ui/business/ResumeChat";
 import { TemplateChoices } from "@/src/ui/settings/TemplateChoices";
 import { TemplateForm } from "@/src/ui/settings/TemplateForm";
 import { TemplateList } from "@/src/ui/settings/TemplateList";
+import { TemplatePreview } from "@/src/ui/settings/TemplatePreviewDialog";
 import { TRPCProvider, type Outputs } from "@/src/ui/trpc";
 
 function render(node: ReactNode): string {
@@ -71,9 +72,23 @@ describe("TemplateChoices", () => {
       ),
     );
     const options = html.match(/<option[^>]*>[^<]*<\/option>/g)!.join("");
-    expect(options).toContain("impulza_presentacion_corta");
-    expect(options).not.toContain("impulza_promo");
-    expect(options).not.toContain("con_imagen");
+    expect(options).toContain("Presentacion corta (Español AR)");
+    expect(options).not.toContain("Promo");
+    expect(options).not.toContain("Con imagen");
+  });
+
+  it("uses HeroUI's select, with readable names", () => {
+    const html = choices(overview({ source: "SETTINGS" }));
+    expect(html).toContain('data-slot="select-trigger"');
+    expect(textOf(html)).toContain("Presentacion zoe (Español AR)");
+    expect(textOf(html)).not.toContain("_zoe");
+    expect(textOf(html)).not.toContain("es_AR");
+  });
+
+  it("offers a preview beside each one, with no text inline", () => {
+    const html = choices(overview({}, { available: null }));
+    expect(html).toContain('aria-label="Preview First message"');
+    expect(textOf(html)).not.toContain("¡Hola, {{1}}!");
   });
 
   it("shows that a choice is being saved", () => {
@@ -95,7 +110,7 @@ describe("TemplateChoices", () => {
         fallback: { name: "otra", language: "es_AR", source: "ENV" },
       }),
     );
-    expect(html).toContain("Set in deployment: otra (es_AR)");
+    expect(html).toContain("Set in deployment: Otra (Español AR)");
   });
 
   it("warns when what is sent is not approved", () => {
@@ -114,7 +129,7 @@ describe("TemplateChoices", () => {
     );
     expect(html).toContain("Meta refused the template list.");
     expect(html).toContain("Sending keeps working");
-    expect(html).toContain("elegida (es_AR)");
+    expect(html).toContain("Elegida (Español AR)");
     expect(html).not.toContain("not on the account");
   });
 });
@@ -148,22 +163,89 @@ const textOf = (html: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+describe("TemplatePreview", () => {
+  const preview = (item: Partial<Overview["current"][number]>, rest = {}) =>
+    render(<TemplatePreview current={overview(item).current[0]} {...rest} />);
+  const listed = {
+    ...FAKE_TEMPLATES[0],
+    content: {
+      header: "Impulza",
+      body: "Hola {{1}}, soy Zoe.",
+      footer: "Zoe",
+      example: "La Espiga",
+    },
+  };
+
+  it("shows the message as a business gets it", () => {
+    const html = preview({}, { available: [listed] });
+    const text = textOf(html);
+    expect(text).toContain("Preview of Presentacion zoe (Español AR)");
+    expect(text).toContain("Impulza Hola La Espiga, soy Zoe. Zoe");
+    // A long one is scrolled to in the modal's body, keyboard included.
+    expect(html).toMatch(/<div[^>]*data-slot="modal-body"[^>]*tabindex="0"/);
+  });
+
+  it.each([
+    ["the list cannot be read", { available: null }],
+    ["it is not on the account", { available: [] }],
+  ])("shows the text kept here when %s", (_, rest) => {
+    expect(textOf(preview({}, rest))).toContain("¡Hola, {{1}}!");
+  });
+
+  it("says so when nothing knows the text", () => {
+    expect(textOf(preview({ text: null }, { available: null }))).toContain(
+      "The text of this template cannot be read",
+    );
+  });
+});
+
 describe("TemplateList", () => {
   const [approved] = FAKE_TEMPLATES;
+  const list = (templates: typeof FAKE_TEMPLATES) =>
+    render(<TemplateList templates={templates} onEdit={() => {}} />);
   const rows = (templates: typeof FAKE_TEMPLATES) =>
-    render(<TemplateList templates={templates} onEdit={() => {}} />)
-      .split("<li")
-      .slice(1);
+    list(templates).split("<li").slice(1);
 
-  it("shows name, status, category, body and why it cannot be used", () => {
+  const chips = (row: string) =>
+    [...row.matchAll(/data-slot="chip-label"[^>]*>([^<]*)</g)].map(
+      (match) => match[1],
+    );
+
+  it("shows name, language and why it cannot be used", () => {
     const [row] = rows([{ ...approved, problem: "Media." }]);
     const text = textOf(row);
-    expect(text).toContain(approved.name);
-    expect(text).toContain("es_AR");
-    expect(text).toContain("Approved");
-    expect(text).toContain("MARKETING");
-    expect(text).toContain("Te contactamos porque creemos");
+    expect(text).toContain("Presentacion zoe (Español AR)");
+    expect(text).not.toContain(approved.name);
+    expect(text).not.toContain("es_AR");
     expect(text).toContain("Media.");
+  });
+
+  it("lists every one with its status and category, without their text", () => {
+    const all = rows([
+      approved,
+      { ...approved, name: "en_revision", status: "PENDING" },
+      { ...approved, name: "rechazada", status: "REJECTED" },
+      { ...approved, name: "pausada", status: "PAUSED", category: "UTILITY" },
+    ]);
+    expect(all.map(chips)).toEqual([
+      ["Approved", "Marketing"],
+      ["Pending", "Marketing"],
+      ["Rejected", "Marketing"],
+      ["Paused", "Utility"],
+    ]);
+    expect(textOf(all.join(""))).not.toContain("Te contactamos porque");
+    expect(all.join("")).not.toContain('data-slot="scroll-shadow"');
+  });
+
+  it("marks the ones in use", () => {
+    const html = render(
+      <TemplateList
+        templates={[approved]}
+        inUse={{ [`${approved.name}|es_AR`]: ["First message", "Follow-up"] }}
+      />,
+    );
+    expect(textOf(html)).toContain("In use: First message, Follow-up");
+    expect(textOf(rows([approved])[0])).not.toContain("In use:");
   });
 
   it("offers editing only where Meta allows it", () => {
@@ -172,7 +254,9 @@ describe("TemplateList", () => {
       { ...approved, name: "en_revision", status: "PENDING" },
       { ...approved, name: "con_video", editBlocker: "It has a video." },
     ]);
-    expect(editable).toContain(`aria-label="Edit ${approved.name}`);
+    expect(editable).toContain(
+      'aria-label="Edit Presentacion zoe (Español AR)"',
+    );
     expect(pending).not.toContain('aria-label="Edit');
     expect(textOf(pending)).toContain("approved, rejected or paused");
     expect(elsewhere).not.toContain('aria-label="Edit');
@@ -180,11 +264,11 @@ describe("TemplateList", () => {
   });
 
   it("says when the account has none", () => {
-    expect(render(<TemplateList templates={[]} onEdit={() => {}} />)).toContain(
-      "No templates yet.",
-    );
+    expect(list([])).toContain("No templates yet.");
   });
 });
+
+const disabledSelect = /<button[^>]*data-slot="select-trigger"[^>]*disabled=""/;
 
 describe("TemplateForm", () => {
   const form = (template?: (typeof FAKE_TEMPLATES)[number]) =>
@@ -212,16 +296,24 @@ describe("TemplateForm", () => {
     }
     expect(text).toContain("{{1}}");
     expect(text).toContain("Send for review");
-    expect(html).toContain('value="es_AR"');
+    // Readable to choose, the code to send.
+    expect(html).toContain(
+      '<option value="es_AR" selected="">Español AR</option>',
+    );
+    expect(html).toContain('<option value="pt_BR">Português BR</option>');
+    expect(html).toContain('data-slot="modal-body"');
+    expect(html).toContain('data-slot="select-trigger"');
+    expect(text).not.toContain("underscore");
   });
 
   it("locks what Meta does not let an edit change", () => {
     const [approved] = FAKE_TEMPLATES;
     const html = form(approved);
     expect(html).not.toContain('value="es_AR"');
-    expect(textOf(html)).toContain(`${approved.name} (es_AR)`);
+    expect(textOf(html)).not.toContain("es_AR");
+    expect(textOf(html)).toContain("Edit Presentacion zoe (Español AR)");
     // The category of an approved one is fixed.
-    expect(html).toMatch(/<select[^>]*disabled=""/);
+    expect(html).toMatch(disabledSelect);
     expect(textOf(html)).toContain("once every 24 hours");
     expect(textOf(html)).toContain("10 times in 30 days");
     expect(textOf(html)).toContain("Save changes");
@@ -229,7 +321,7 @@ describe("TemplateForm", () => {
 
   it("lets a rejected one change category, with no edit limit", () => {
     const html = form({ ...FAKE_TEMPLATES[0], status: "REJECTED" });
-    expect(html).not.toMatch(/<select[^>]*disabled=""/);
+    expect(html).not.toMatch(disabledSelect);
     expect(textOf(html)).not.toContain("once every 24 hours");
   });
 

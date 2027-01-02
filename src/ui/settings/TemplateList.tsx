@@ -1,7 +1,11 @@
 "use client";
 
-import { Button } from "@heroui/react";
-import { editProblem } from "@/src/domain/template";
+import { Button, Chip } from "@heroui/react";
+import {
+  editProblem,
+  languageLabel,
+  templateLabel,
+} from "@/src/domain/template";
 import { stateLabel } from "@/src/ui/format";
 import type { Outputs } from "@/src/ui/trpc";
 
@@ -9,34 +13,45 @@ export type AccountTemplate = NonNullable<
   Outputs["templates"]["get"]["available"]
 >[number];
 
-export const templateKey = ({ name, language }: AccountTemplate) =>
-  `${name}|${language}`;
+export const templateKey = ({
+  name,
+  language,
+}: Pick<AccountTemplate, "name" | "language">) => `${name}|${language}`;
 
-const BADGES: Record<string, string> = {
+// The others, such as pending, are outlined and quiet.
+const STATUS_STYLES: Record<string, string> = {
   APPROVED: "border-ink bg-ink text-white",
-  REJECTED: "border-ember text-ember",
-  PAUSED: "border-ember text-ember",
+  REJECTED: "border-ember bg-transparent text-ember",
+  PAUSED: "border-ember bg-transparent text-ember",
 };
 
-export function StatusBadge({ status }: { status: string }) {
+function Tag({
+  className = "border-line bg-transparent text-soft",
+  children,
+}: {
+  className?: string;
+  children: string;
+}) {
   return (
-    <span
-      className={`rounded-full border px-2 py-0.5 text-xs font-medium ${BADGES[status] ?? "border-line text-soft"}`}
-    >
-      {stateLabel(status)}
-    </span>
+    <Chip size="sm" className={`border ${className}`}>
+      <Chip.Label>{children}</Chip.Label>
+    </Chip>
   );
 }
 
 function Row({
   template,
+  inUse,
   onEdit,
 }: {
   template: AccountTemplate;
+  /** The messages sent with it. */
+  inUse?: string[];
   /** Absent for a user who may not edit them. */
   onEdit?: () => void;
 }) {
-  const { name, language, status, category, text, problem } = template;
+  const { name, language, status, category, problem } = template;
+  const label = `${templateLabel(name)} (${languageLabel(language)})`;
   // Why it cannot be edited is only of use to someone who edits.
   const blocked = onEdit ? editProblem(template) : null;
 
@@ -44,18 +59,15 @@ function Row({
     <li className="grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
       <div className="grid gap-2">
         <p className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium wrap-anywhere">
-            {name} ({language})
-          </span>
-          <StatusBadge status={status} />
-          <span className="text-xs text-soft">{category}</span>
+          <span className="text-sm font-medium wrap-anywhere">{label}</span>
+          <Tag className={STATUS_STYLES[status]}>{stateLabel(status)}</Tag>
+          <Tag>{stateLabel(category)}</Tag>
         </p>
-        <p
-          lang="es"
-          className="line-clamp-4 rounded-xl rounded-tl-sm bg-paper px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap"
-        >
-          {text}
-        </p>
+        {inUse && (
+          <Chip size="sm" variant="secondary" className="justify-self-start">
+            In use: {inUse.join(", ")}
+          </Chip>
+        )}
         {problem && (
           <p className="text-xs font-medium">Cannot be sent: {problem}</p>
         )}
@@ -66,7 +78,7 @@ function Row({
           variant="outline"
           size="sm"
           className="justify-self-start rounded-lg"
-          aria-label={`Edit ${name} (${language})`}
+          aria-label={`Edit ${label}`}
           onPress={onEdit}
         >
           Edit
@@ -79,32 +91,28 @@ function Row({
 /** Every template of the account. */
 export function TemplateList({
   templates,
+  inUse,
   onEdit,
-  editor,
 }: {
   templates: AccountTemplate[];
+  /** By templateKey: the messages sent with each one. */
+  inUse?: Record<string, string[]>;
   /** Absent for a user who may not edit them. */
   onEdit?: (template: AccountTemplate) => void;
-  /** Stands where the row being edited was. */
-  editor?: { key: string; node: React.ReactNode };
 }) {
   if (templates.length === 0) {
     return <p className="text-sm text-soft">No templates yet.</p>;
   }
   return (
     <ul className="grid gap-3">
-      {templates.map((template) => {
-        const key = templateKey(template);
-        return editor?.key === key ? (
-          <li key={key}>{editor.node}</li>
-        ) : (
-          <Row
-            key={key}
-            template={template}
-            onEdit={onEdit && (() => onEdit(template))}
-          />
-        );
-      })}
+      {templates.map((template) => (
+        <Row
+          key={templateKey(template)}
+          template={template}
+          inUse={inUse?.[templateKey(template)]}
+          onEdit={onEdit && (() => onEdit(template))}
+        />
+      ))}
     </ul>
   );
 }

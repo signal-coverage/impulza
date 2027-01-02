@@ -62,14 +62,12 @@ export function ServiceKeyLine({
   const unset = setup ? (setup.required ? "Missing" : "Not set") : missing;
 
   return (
-    <li data-key={name} className="grid gap-2 rounded-lg bg-paper px-3 py-1.5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="mr-auto text-xs font-medium wrap-anywhere">
-          {label}
-        </span>{" "}
+    <li data-key={name} className="grid gap-2 rounded-lg bg-paper px-3 py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+        <span className="text-xs font-medium wrap-anywhere">{label}</span>{" "}
         {setup && (
           <span
-            className={`rounded-full border px-2 text-xs ${setup.required ? "border-ink font-medium" : "border-line text-soft"}`}
+            className={`rounded-full border px-2 text-xs ${setup.required ? "border-impulse font-medium text-ember" : "border-line text-soft"}`}
           >
             {setup.required ? "Required" : "Optional"}
           </span>
@@ -80,7 +78,7 @@ export function ServiceKeyLine({
           {stateOf(set, app, unset)}
         </span>
         {app.saved && !editing && (
-          <span className="flex gap-1">
+          <span className="flex w-full gap-1 py-1.5">
             <Button
               size="sm"
               variant="outline"
