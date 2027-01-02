@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakePlaces, fixedClock } from "@/src/adapters/memory/fakes";
 import { createMemoryStore } from "@/src/adapters/memory/store";
 import { findCandidates } from "@/src/application/findCandidates";
@@ -109,5 +109,52 @@ describe("findCandidates", () => {
   it("updates the target's lastRunAt even with no results", async () => {
     const { target } = await run([]);
     expect((await store.getTarget(target.id))?.lastRunAt).toEqual(now);
+  });
+});
+
+describe("findCandidates of a target with a location", () => {
+  const zone = {
+    placeId: "zone-1",
+    label: "Palermo, CABA",
+    center: { latitude: -34.58, longitude: -58.42 },
+    viewport: {
+      low: { latitude: -34.6, longitude: -58.45 },
+      high: { latitude: -34.57, longitude: -58.39 },
+    },
+  };
+
+  const searched = async (radiusKm: number | null, zones = [zone]) => {
+    const store = createMemoryStore();
+    const target = await store.insertTarget({
+      category: "bakery",
+      zone: "Palermo",
+      zonePlaceId: zone.placeId,
+      radiusKm,
+    });
+    const search = vi.fn(() => [place(1)]);
+    const places = createFakePlaces(search, [], zones);
+    await findCandidates({ store, places, clock: fixedClock(now) }, target);
+    return { search, store };
+  };
+
+  it("searches only inside the zone when there is no radius", async () => {
+    const { search } = await searched(null);
+    expect(search).toHaveBeenCalledWith("bakery", "Palermo", {
+      viewport: zone.viewport,
+    });
+  });
+
+  it("searches only inside the radius around the zone", async () => {
+    const { search } = await searched(5);
+    expect(search).toHaveBeenCalledWith("bakery", "Palermo", {
+      center: zone.center,
+      radiusKm: 5,
+    });
+  });
+
+  it("does not search wider when the location is gone", async () => {
+    await expect(searched(5, [])).rejects.toThrow(
+      /location of .Palermo. is no longer available/,
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { createFakePlaces } from "@/src/adapters/memory/fakes";
 import { describe, expect, it, vi } from "vitest";
 import { createFakeMessenger } from "@/src/adapters/memory/fakes";
 import { createMemoryFiles } from "@/src/adapters/memory/files";
@@ -222,6 +223,7 @@ describe("after a business is deleted", () => {
   ])("is not found again by a search, with %s", async (_, phone) => {
     const deps = await deleted();
     const places: PlacesClient = {
+      ...createFakePlaces(),
       async search() {
         return [
           {

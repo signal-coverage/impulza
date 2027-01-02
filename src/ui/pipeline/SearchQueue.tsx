@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Skeleton, Spinner, Switch } from "@heroui/react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import type { Filters } from "@/src/domain/pipeline";
 import { nextTargets } from "@/src/domain/targets";
@@ -39,7 +39,7 @@ function TargetSkeletons() {
   return (
     <div aria-busy="true" className="flex gap-2 overflow-hidden">
       <p role="status" className="sr-only">
-        Loading the search queue
+        Loading the targets
       </p>
       {[0, 1, 2].map((target) => (
         <Skeleton key={target} className="h-12 w-56 shrink-0 rounded-lg" />
@@ -50,28 +50,39 @@ function TargetSkeletons() {
 
 /** The targets the search takes turns on. Picking one shows its businesses. */
 export function SearchQueue({
-  targets,
-  error,
   filters,
   onFilters,
 }: {
-  /** Absent until they arrive. */
-  targets?: Target[];
-  error?: string;
   filters: Filters;
   onFilters: (filters: Filters) => void;
 }) {
   const trpc = useTRPC();
+  const query = useQuery(trpc.targets.list.queryOptions());
+  /** Absent until they arrive. */
+  const targets = query.data;
+  const error = query.error?.message;
+  // Only targets with a location have anything to ask Google about.
+  const zones = useQuery(
+    trpc.targets.zones.queryOptions(undefined, {
+      enabled: targets?.some((target) => target.zonePlaceId) ?? false,
+    }),
+  );
+  const labelOf = ({ zonePlaceId }: Target) =>
+    zonePlaceId ? zones.data?.[zonePlaceId] : undefined;
   const toggle = useMutation(trpc.targets.toggle.mutationOptions());
   const remove = useMutation(trpc.targets.remove.mutationOptions());
   const [adding, setAdding] = useState(false);
   const formId = useId();
 
   return (
-    <div className="grid grid-cols-1 gap-2">
+    // min-w-0: the targets scroll inside instead of widening the page.
+    <section
+      aria-label="Targets"
+      className="grid min-w-0 grid-cols-1 gap-2 rounded-xl border border-line p-3"
+    >
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-          <h2 className="text-sm font-medium">Search queue</h2>
+          <h2 className="text-sm font-medium">Targets</h2>
           {targets && targets.length > 0 && <NextSearch targets={targets} />}
         </div>
         <Button
@@ -106,7 +117,9 @@ export function SearchQueue({
             const removing =
               remove.isPending && remove.variables.id === target.id;
             const picked = isPicked(filters, target);
-            const name = `${target.category} in ${target.zone}`;
+            const radius = target.radiusKm;
+            const name = `${target.category} in ${target.zone}${radius ? ` within ${radius} km` : ""}`;
+            const label = labelOf(target);
             return (
               <li
                 key={target.id}
@@ -121,7 +134,16 @@ export function SearchQueue({
                 >
                   <span className="block text-sm font-medium">
                     {target.category} · {target.zone}
+                    {radius ? ` · ${radius} km` : ""}
                   </span>
+                  {label && (
+                    <span
+                      className="block max-w-60 truncate text-xs text-soft"
+                      title={label}
+                    >
+                      {label}
+                    </span>
+                  )}
                   <span className="block text-xs text-soft">
                     {searched(target)}
                   </span>
@@ -161,6 +183,9 @@ export function SearchQueue({
           })}
         </ul>
       )}
-    </div>
+      {targets?.some(labelOf) && (
+        <p className="text-right text-xs text-soft">Places from Google Maps</p>
+      )}
+    </section>
   );
 }

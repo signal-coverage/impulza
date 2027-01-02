@@ -14,6 +14,8 @@ describe("createMemoryStore with initial data", () => {
           zone: "Palermo",
           active: true,
           lastRunAt: null,
+          zonePlaceId: null,
+          radiusKm: null,
         },
       ],
       settings: { dailyCap: 3 },

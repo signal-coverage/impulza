@@ -23,6 +23,7 @@ import { DESIGN_IDS } from "@/src/domain/design";
 import { normalizeArPhone } from "@/src/domain/phone";
 import { NO_FILTERS, PAGE_SIZE, SHOWS, SORT_IDS } from "@/src/domain/pipeline";
 import { assertTransition } from "@/src/domain/state";
+import { RADIUS_OPTIONS, ZONE_QUERY_MIN } from "@/src/domain/targets";
 import { REPLY_STYLES } from "@/src/domain/replyStyle";
 import {
   MAX_QUOTE_MESSAGE,
@@ -135,6 +136,19 @@ async function saving<T>(action: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
+
+const newTarget = z
+  .object({
+    category: text,
+    zone: text,
+    zonePlaceId: z.string().min(1).max(300).optional(),
+    radiusKm: z.literal(RADIUS_OPTIONS).optional(),
+    /** Of the suggestions the location was picked from. */
+    sessionToken: z.uuid().optional(),
+  })
+  .refine((target) => !target.radiusKm || target.zonePlaceId, {
+    message: "A radius needs a location picked from the suggestions",
+  });
 
 const listFilters = z
   .object({
@@ -449,9 +463,47 @@ export const appRouter = router({
 
   targets: router({
     list: ownerProcedure.query(({ ctx }) => ctx.container.store.listTargets()),
+    /** The names of the zones targets are limited to, by place id. */
+    zones: ownerProcedure.query(async ({ ctx }) => {
+      const { store, directory } = ctx.container;
+      const ids = (await store.listTargets()).flatMap((target) =>
+        target.zonePlaceId ? [target.zonePlaceId] : [],
+      );
+      const named = await Promise.all(
+        [...new Set(ids)].map(
+          async (id) => [id, await directory.zoneLabel(id)] as const,
+        ),
+      );
+      return Object.fromEntries(
+        named.flatMap(([id, label]) => (label ? [[id, label]] : [])),
+      );
+    }),
+    suggestZones: ownerProcedure
+      .input(
+        z.object({
+          // Billed: nothing is asked for one or two letters.
+          input: z.string().trim().min(ZONE_QUERY_MIN).max(80),
+          sessionToken: z.uuid(),
+        }),
+      )
+      .query(({ ctx, input }) =>
+        ctx.container.places.suggestZones(input.input, input.sessionToken),
+      ),
     add: ownerProcedure
-      .input(z.object({ category: text, zone: text }))
-      .mutation(({ ctx, input }) => ctx.container.store.insertTarget(input)),
+      .input(newTarget)
+      .mutation(async ({ ctx, input: { sessionToken, ...target } }) => {
+        const { places, store } = ctx.container;
+        if (
+          target.zonePlaceId &&
+          !(await places.zone(target.zonePlaceId, sessionToken))
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "That location is no longer available. Pick it again.",
+          });
+        }
+        return store.insertTarget(target);
+      }),
     toggle: ownerProcedure
       .input(byId.extend({ active: z.boolean() }))
       .mutation(async ({ ctx, input }) => {

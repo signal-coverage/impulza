@@ -39,7 +39,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
         splitLink({
           // These ask Meta, which may be slow: nothing else waits for them,
           // above all not the pause switch.
-          condition: (op) => op.path.startsWith("templates."),
+          // So do these two of Google.
+          condition: (op) =>
+            op.path.startsWith("templates.") ||
+            op.path === "targets.zones" ||
+            op.path === "targets.suggestZones",
           true: httpLink({ url: "/api/trpc" }),
           false: httpBatchLink({ url: "/api/trpc" }),
         }),

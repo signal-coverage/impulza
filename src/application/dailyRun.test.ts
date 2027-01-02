@@ -28,6 +28,8 @@ const target = (
   zone: "Palermo",
   active: true,
   lastRunAt: null,
+  zonePlaceId: null,
+  radiusKm: null,
   ...overrides,
 });
 

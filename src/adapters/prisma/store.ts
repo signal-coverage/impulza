@@ -172,6 +172,19 @@ const BEFORE_MESSAGES = [...BEFORE_PROVIDER, "aiProvider"] as const;
 const NO_MESSAGES = { quoteMessage: null, replyStyle: null } as const;
 const NO_PROVIDER = { ...NO_MESSAGES, aiProvider: null } as const;
 
+/** The columns of SearchTarget before a target could have a location. */
+const BEFORE_LOCATION = [
+  "id",
+  "seq",
+  "category",
+  "zone",
+  "active",
+  "lastRunAt",
+  "userId",
+] as const;
+
+const NO_LOCATION = { zonePlaceId: null, radiusKm: null } as const;
+
 /** Runs `query`, or `earlier` where the columns it names are not there yet. */
 async function untilMigrated<T>(
   query: () => Promise<T>,
@@ -268,10 +281,19 @@ export function createPrismaStore(db: Db, userId: string): Store {
     const row = await Order.where({ id }).first();
     return row && toOrder(row);
   };
-  const getTarget = async (id: string) => {
-    const row = await SearchTarget.where({ id }).first();
-    return row && toTarget(row);
-  };
+  const getTarget = (id: string) =>
+    untilMigrated(
+      async () => {
+        const row = await SearchTarget.where({ id }).first();
+        return row && toTarget(row);
+      },
+      async () => {
+        const row = await SearchTarget.where({ id })
+          .select(...BEFORE_LOCATION)
+          .first();
+        return row && toTarget({ ...row, ...NO_LOCATION });
+      },
+    );
 
   return {
     async insertBusiness(input) {
@@ -526,28 +548,65 @@ export function createPrismaStore(db: Db, userId: string): Store {
     },
 
     async insertTarget(input) {
-      return toTarget(
-        await tables.SearchTarget.create({
-          ...input,
-          id: crypto.randomUUID(),
-          active: true,
-          lastRunAt: null,
-          userId,
-        }),
+      const row = {
+        category: input.category,
+        zone: input.zone,
+        id: crypto.randomUUID(),
+        active: true,
+        lastRunAt: null,
+        userId,
+      };
+      const location = {
+        zonePlaceId: input.zonePlaceId ?? null,
+        radiusKm: input.radiusKm ?? null,
+      };
+      return untilMigrated(
+        async () =>
+          toTarget(await tables.SearchTarget.create({ ...row, ...location })),
+        async () => {
+          // A location has nowhere to be kept yet: better to fail than to
+          // store a target that would search wider than asked.
+          if (location.zonePlaceId) {
+            throw new Error(
+              "zonePlaceId cannot be saved: the database is not migrated yet",
+            );
+          }
+          const saved = await tables.SearchTarget.select(
+            ...BEFORE_LOCATION,
+          ).create(row);
+          return toTarget({ ...saved, ...NO_LOCATION });
+        },
       );
     },
     getTarget,
     async listTargets() {
-      const rows = await SearchTarget.orderBy((t) => t.seq.asc()).all();
-      return rows.map(toTarget);
+      const ordered = SearchTarget.orderBy((t) => t.seq.asc());
+      return untilMigrated(
+        async () => (await ordered.all()).map(toTarget),
+        async () =>
+          (await ordered.select(...BEFORE_LOCATION).all()).map((row) =>
+            toTarget({ ...row, ...NO_LOCATION }),
+          ),
+      );
     },
     async updateTarget(id, patch) {
       const data = defined(patch);
       if (Object.keys(data).length === 0) {
         return found(await getTarget(id), id);
       }
-      const [row] = await SearchTarget.where({ id }).updateAll(data);
-      return toTarget(found(row, id));
+      const matching = SearchTarget.where({ id });
+      return untilMigrated(
+        async () => {
+          const [row] = await matching.updateAll(data);
+          return toTarget(found(row, id));
+        },
+        async () => {
+          const [row] = await matching
+            .select(...BEFORE_LOCATION)
+            .updateAll(data);
+          return toTarget({ ...found(row, id), ...NO_LOCATION });
+        },
+      );
     },
     async removeTarget(id) {
       await SearchTarget.where({ id }).deleteAll();

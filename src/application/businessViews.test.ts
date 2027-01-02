@@ -1,3 +1,4 @@
+import { createFakePlaces } from "@/src/adapters/memory/fakes";
 import { describe, expect, it } from "vitest";
 import { createMemoryStore } from "@/src/adapters/memory/store";
 import { listPages, type ListRequest } from "@/src/application/businessViews";
@@ -26,7 +27,7 @@ const many = (count: number, overrides: Partial<Business> = {}) =>
 function setup(businesses: Business[], names: Record<string, string> = {}) {
   const calls: string[] = [];
   const places: PlacesClient = {
-    search: async () => [],
+    ...createFakePlaces(),
     details: async (placeId) => {
       calls.push(placeId);
       const id = placeId.replace("place-", "");

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { NO_FILTERS, type Filters } from "@/src/domain/pipeline";
 import type { AppRouter } from "@/src/server/trpc/router";
 import { BusinessToolbar } from "@/src/ui/pipeline/BusinessToolbar";
+import { SearchQueue } from "@/src/ui/pipeline/SearchQueue";
 import { TRPCProvider, type Outputs } from "@/src/ui/trpc";
 
 type Target = Outputs["targets"]["list"][number];
@@ -21,6 +22,8 @@ const target = (
   zone,
   active: true,
   lastRunAt: "2026-12-12T15:00:00.000Z",
+  zonePlaceId: null,
+  radiusKm: null,
   ...overrides,
 });
 
@@ -34,10 +37,12 @@ function render({
   targets,
   filters = NO_FILTERS,
   loading = false,
+  zones,
 }: {
   targets?: Target[];
   filters?: Filters;
   loading?: boolean;
+  zones?: Outputs["targets"]["zones"];
 }) {
   const client = createTRPCClient<AppRouter>({
     links: [httpBatchLink({ url: "http://unused" })],
@@ -45,9 +50,11 @@ function render({
   const queryClient = new QueryClient();
   const trpc = createTRPCOptionsProxy<AppRouter>({ client, queryClient });
   if (targets) queryClient.setQueryData(trpc.targets.list.queryKey(), targets);
+  if (zones) queryClient.setQueryData(trpc.targets.zones.queryKey(), zones);
   return renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
       <TRPCProvider trpcClient={client} queryClient={queryClient}>
+        <SearchQueue filters={filters} onFilters={() => {}} />
         <BusinessToolbar
           options={{ categories: ["kiosco"], zones: ["Belgrano"] }}
           loading={loading}
@@ -78,7 +85,24 @@ const button = (html: string, text: string) =>
     .match(/<button[\s\S]*?<\/button>/g)
     ?.find((found) => found.includes(text)) ?? "";
 
-describe("the search queue", () => {
+describe("the targets", () => {
+  it("are a section of their own, outside the toolbar of the filters", () => {
+    const html = render({ targets: queue });
+    const section = html.slice(0, html.indexOf('role="toolbar"'));
+    expect(section).toMatch(/<section[^>]*aria-label="Targets"/);
+    expect(section).toContain('aria-label="Search targets"');
+    expect(html.slice(section.length)).not.toContain(
+      'aria-label="Search targets"',
+    );
+  });
+
+  it("come after the fields that add one", () => {
+    const html = render({ targets: queue });
+    expect(html.indexOf('aria-label="Add a search target"')).toBeLessThan(
+      html.indexOf('aria-label="Search targets"'),
+    );
+  });
+
   it("lists each target with when it was searched and whether it is paused", () => {
     const text = textOf(render({ targets: queue }));
     expect(text).toContain("panadería · Palermo Last searched 12 Dec");
@@ -125,7 +149,44 @@ describe("the search queue", () => {
   });
 });
 
+describe("a target with a location", () => {
+  const located = [
+    target("t1", "panadería", "San Martín", {
+      zonePlaceId: "z1",
+      radiusKm: 5,
+    }),
+    target("t2", "gimnasio", "Lanús", { zonePlaceId: "z2" }),
+  ];
+  const zones = { z1: "San Martín, Mendoza", z2: "Lanús, Buenos Aires" };
+
+  it("shows its radius and which place it is, crediting Google Maps", () => {
+    const text = textOf(render({ targets: located, zones }));
+    expect(text).toContain("panadería · San Martín · 5 km");
+    expect(text).toContain("San Martín, Mendoza");
+    expect(text).toContain("gimnasio · Lanús Lanús, Buenos Aires");
+    expect(text).toContain("Google Maps");
+  });
+
+  it("names the radius in the controls of the target", () => {
+    const html = render({ targets: located, zones });
+    expect(html).toContain(
+      'aria-label="Remove panadería in San Martín within 5 km"',
+    );
+  });
+
+  it("credits nobody when nothing of Google's is shown", () => {
+    expect(textOf(render({ targets: queue }))).not.toContain("Google Maps");
+  });
+});
+
 describe("the filters of the list", () => {
+  it("are a toolbar", () => {
+    const html = render({ targets: queue });
+    expect(html).toMatch(
+      /role="toolbar"[^>]*aria-label="Filters"|aria-label="Filters"[^>]*role="toolbar"/,
+    );
+  });
+
   it("offer the categories and zones of businesses and targets", () => {
     const html = render({ targets: queue });
     for (const value of ["kiosco", "panadería", "gimnasio"]) {

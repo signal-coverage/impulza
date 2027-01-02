@@ -1,7 +1,7 @@
 "use client";
 
-import { Button, Dropdown, Popover, Spinner } from "@heroui/react";
-import { FilterIcon, SearchIcon, SortIcon } from "@/src/ui/icons";
+import { Button, Dropdown, Popover, SearchField, Spinner } from "@heroui/react";
+import { FilterIcon, SortIcon } from "@/src/ui/icons";
 import { NO_FILTERS, type Filters, type Sort } from "@/src/domain/pipeline";
 import { FilterSelect } from "@/src/ui/pipeline/FilterSelect";
 import { PageActions } from "@/src/ui/pipeline/PageActions";
@@ -60,9 +60,7 @@ function FilterMenu({
             variant="outline"
             size="sm"
             isDisabled={active === 0}
-            onPress={() =>
-              onChange({ ...NO_FILTERS, query: filters.query })
-            }
+            onPress={() => onChange({ ...NO_FILTERS, query: filters.query })}
           >
             Clear filters
           </Button>
@@ -95,25 +93,30 @@ export function TopBar({
 }) {
   return (
     <header className="flex flex-wrap items-center gap-x-1 gap-y-3">
-      <label className="mr-auto flex min-w-52 flex-1 items-center gap-2.5 text-soft">
-        <SearchIcon />
-        <input
-          type="search"
+      <div className="mr-auto flex min-w-52 flex-1 items-center gap-2.5 text-soft">
+        <SearchField
           aria-label="Search by business name"
-          placeholder="Search business..."
           value={filters.query}
-          onChange={(event) =>
-            onFilters({ ...filters, query: event.target.value })
-          }
-          className="w-full max-w-72 bg-transparent py-1.5 text-sm text-ink placeholder:text-soft"
-        />
+          onChange={(query) => onFilters({ ...filters, query })}
+          className="w-full max-w-80"
+        >
+          {/* A grey ring: the theme's focus colour reads as a black border. */}
+          <SearchField.Group className="w-full bg-transparent shadow-none [--focus:#8f8f8a] data-[focus-within=true]:ring-1">
+            <SearchField.SearchIcon />
+            <SearchField.Input
+              placeholder="Search business..."
+              className="w-full min-w-0 text-ink placeholder:text-soft"
+            />
+            <SearchField.ClearButton />
+          </SearchField.Group>
+        </SearchField>
         {updating && (
           <span role="status" className="flex items-center">
             <Spinner size="sm" color="current" />
             <span className="sr-only">Updating the list</span>
           </span>
         )}
-      </label>
+      </div>
 
       <Dropdown>
         <Button variant="ghost" className={trigger}>

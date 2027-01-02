@@ -113,6 +113,12 @@ describe("access", () => {
       () => api.targets.add({ category: "a", zone: "b" }),
       () => api.targets.toggle({ id: "a", active: false }),
       () => api.targets.remove({ id: "a" }),
+      () => api.targets.zones(),
+      () =>
+        api.targets.suggestZones({
+          input: "pal",
+          sessionToken: crypto.randomUUID(),
+        }),
       () => api.run.findNow(),
       () => api.run.dailyNow(),
       () => api.business.reply({ id: "a", body: "hola" }),
@@ -233,6 +239,8 @@ describe("run.findNow", () => {
       zone: id,
       active,
       lastRunAt,
+      zonePlaceId: null,
+      radiusKm: null,
     });
     const { api } = setup({
       targets: [
@@ -521,6 +529,61 @@ describe("targets", () => {
     await expect(
       setup().api.targets.add({ category: " ", zone: "Palermo" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  const sessionToken = "6f1c2a8e-6a3e-4b0e-9d55-2f0f4d1d9a10";
+  const located = {
+    category: "bakery",
+    zone: "Palermo",
+    zonePlaceId: "demo-zone-palermo",
+  };
+
+  it("suggests zones from three letters on", async () => {
+    const { api } = setup();
+    await expect(
+      api.targets.suggestZones({ input: " pa ", sessionToken }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const found = await api.targets.suggestZones({
+      input: "san mart",
+      sessionToken,
+    });
+    expect(found.length).toBeGreaterThan(1);
+    expect(new Set(found.map((zone) => zone.detail)).size).toBe(found.length);
+  });
+
+  it("keeps the place id and radius, and none of Google's words", async () => {
+    const { api, store } = setup();
+    await api.targets.add({ ...located, radiusKm: 5, sessionToken });
+    expect(await store.listTargets()).toEqual([
+      expect.objectContaining({ ...located, radiusKm: 5 }),
+    ]);
+    expect(JSON.stringify(await store.listTargets())).not.toContain("CABA");
+    expect(await api.targets.zones()).toEqual({
+      "demo-zone-palermo": expect.stringContaining("CABA"),
+    });
+  });
+
+  it("asks nothing about places for targets without a location", async () => {
+    const { api } = setup();
+    await api.targets.add({ category: "bakery", zone: "Palermo" });
+    expect(await api.targets.zones()).toEqual({});
+  });
+
+  it("refuses a location Google does not have", async () => {
+    const { api, store } = setup();
+    await expect(
+      api.targets.add({ ...located, zonePlaceId: "gone" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await store.listTargets()).toEqual([]);
+  });
+
+  it.each([
+    { category: "a", zone: "b", radiusKm: 5 },
+    { ...located, radiusKm: 3 },
+  ])("rejects the radius of %j", async (input) => {
+    await expect(setup().api.targets.add(input as never)).rejects.toMatchObject(
+      { code: "BAD_REQUEST" },
+    );
   });
 });
 

@@ -144,6 +144,9 @@ model SearchTarget {
   active    Boolean
   lastRunAt DateTime?
   userId    String
+  // The Google place id of the zone, the only part of it that may be stored.
+  zonePlaceId String?
+  radiusKm    Int?
 
   @@index([userId])
 }

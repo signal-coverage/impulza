@@ -14,6 +14,7 @@ import { BulkActions, type BulkReport } from "@/src/ui/pipeline/BulkActions";
 import { BusinessToolbar } from "@/src/ui/pipeline/BusinessToolbar";
 import { summaryOf, type Card } from "@/src/ui/pipeline/BusinessCard";
 import { CardMenu, type CardActions } from "@/src/ui/pipeline/CardMenu";
+import { SearchQueue } from "@/src/ui/pipeline/SearchQueue";
 import { ShowMore } from "@/src/ui/pipeline/ShowMore";
 import { TopBar } from "@/src/ui/pipeline/TopBar";
 import { useBusinessData } from "@/src/ui/pipeline/useBusinessData";
@@ -53,9 +54,11 @@ function Row({
 }) {
   return (
     <li
-      className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors ${selected ? "bg-paper" : ""}`}
+      // The link of the name covers the row; the controls sit above it.
+      className={`relative isolate flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-paper ${selected ? "bg-paper" : ""}`}
     >
       <Checkbox
+        className="relative z-10"
         aria-label={`Select ${card.name}`}
         isSelected={selected}
         isDisabled={disabled}
@@ -70,7 +73,7 @@ function Row({
       <div className="min-w-48 flex-1">
         <Link
           href={`/businesses/${card.id}`}
-          className="text-sm font-medium hover:underline"
+          className="text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-[#8f8f8a] focus-visible:after:ring-inset"
         >
           {card.name}
         </Link>
@@ -90,7 +93,9 @@ function Row({
       <span className="w-24 text-xs text-soft">
         {card.contactedAt ? formatShortDate(card.contactedAt) : "—"}
       </span>
-      <CardMenu business={card} actions={actions} />
+      <div className="relative z-10">
+        <CardMenu business={card} actions={actions} />
+      </div>
     </li>
   );
 }
@@ -153,6 +158,8 @@ export function BusinessList({ show }: { show?: string }) {
         filters={data.filters}
         onFilters={data.setFilters}
       />
+
+      <SearchQueue filters={data.filters} onFilters={data.setFilters} />
 
       <nav aria-label="State" className="flex flex-wrap gap-2">
         {TABS.map(([id, label]) => (

@@ -112,6 +112,8 @@ export interface Store {
   insertTarget(input: {
     category: string;
     zone: string;
+    zonePlaceId?: string | null;
+    radiusKm?: number | null;
   }): Promise<SearchTarget>;
   getTarget(id: string): Promise<SearchTarget | null>;
   listTargets(): Promise<SearchTarget[]>;

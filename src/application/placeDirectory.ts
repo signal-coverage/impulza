@@ -12,6 +12,8 @@ export interface PlaceDirectory {
   /** Only what is cached: never fetches. */
   peek(placeId: string): PlaceSummary | null;
   remember(place: PlaceSummary): void;
+  /** The name of a zone with its province, or null when it cannot be read. */
+  zoneLabel(placeId: string): Promise<string | null>;
 }
 
 export function createPlaceDirectory(
@@ -55,9 +57,32 @@ export function createPlaceDirectory(
     }
   };
 
+  const zones = new Map<string, { label: string; expiresAt: number }>();
+
+  const zoneLabel = async (placeId: string) => {
+    const cached = zones.get(placeId);
+    if (cached && cached.expiresAt > clock.now().getTime()) return cached.label;
+    zones.delete(placeId);
+    try {
+      const zone = await places.zone(placeId);
+      if (!zone) return null;
+      zones.set(placeId, {
+        label: zone.label,
+        expiresAt: clock.now().getTime() + ttlMs,
+      });
+      return zone.label;
+    } catch (error) {
+      if (!(error instanceof NotConfiguredError)) {
+        console.warn("Zone lookup failed", error);
+      }
+      return null;
+    }
+  };
+
   return {
     remember,
     peek,
+    zoneLabel,
     async get(placeId) {
       // There is no listing to ask for, and asking is billed.
       if (isInboundPlaceId(placeId)) return null;
